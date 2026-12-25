@@ -15,6 +15,13 @@
       "when": 1798201860312,
       "tag": "0001_gifted_redwing",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798206177283,
+      "tag": "0002_cool_blizzard",
+      "breakpoints": true
     }
   ]
 }

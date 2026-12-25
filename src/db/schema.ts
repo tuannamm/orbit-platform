@@ -1,4 +1,5 @@
-import { bigint, boolean, date, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -66,11 +67,57 @@ export const tasks = pgTable("tasks", {
   notes: text("notes").notNull().default(""),
   plannedDate: date("planned_date"),
   dueDate: date("due_date"),
+  startTime: time("start_time"),
+  durationMinutes: integer("duration_minutes"),
+  travelMinutes: integer("travel_minutes").notNull().default(0),
+  remindMinutes: integer("remind_minutes").default(15),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt,
-}, (t) => [index("tasks_user_id_idx").on(t.userId)]);
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+}, (t) => [
+  index("tasks_user_id_idx").on(t.userId),
+  check("tasks_timed_requires_date_duration", sql`"start_time" is null or ("planned_date" is not null and "duration_minutes" is not null)`),
+  check("tasks_duration_range", sql`"duration_minutes" is null or ("duration_minutes" >= 1 and "duration_minutes" <= 1440)`),
+  check("tasks_travel_range", sql`"travel_minutes" >= 0 and "travel_minutes" <= 720`),
+  check("tasks_remind_range", sql`"remind_minutes" is null or ("remind_minutes" >= 0 and "remind_minutes" <= 1440)`),
+]);
 
 export type Task = typeof tasks.$inferSelect;
+
+export const events = pgTable("events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: userId(),
+  title: text("title").notNull(),
+  location: text("location").notNull().default(""),
+  date: date("date").notNull(),
+  startTime: time("start_time").notNull(),
+  durationMinutes: integer("duration_minutes").notNull().default(60),
+  travelMinutes: integer("travel_minutes").notNull().default(0),
+  remindMinutes: integer("remind_minutes").default(15),
+  repeatsWeekly: boolean("repeats_weekly").notNull().default(false),
+  repeatUntil: date("repeat_until"),
+  createdAt,
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+}, (t) => [
+  index("events_user_date_idx").on(t.userId, t.date),
+  check("events_title_length", sql`char_length(btrim("title")) >= 1 and char_length("title") <= 500`),
+  check("events_location_length", sql`char_length("location") <= 500`),
+  check("events_duration_range", sql`"duration_minutes" >= 1 and "duration_minutes" <= 1440`),
+  check("events_travel_range", sql`"travel_minutes" >= 0 and "travel_minutes" <= 720`),
+  check("events_remind_range", sql`"remind_minutes" is null or ("remind_minutes" >= 0 and "remind_minutes" <= 1440)`),
+  check("events_repeat_until_valid", sql`"repeat_until" is null or ("repeats_weekly" and "repeat_until" >= "date")`),
+]);
+
+export type EventRow = typeof events.$inferSelect;
+
+export const eventCancellations = pgTable("event_cancellations", {
+  eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.eventId, t.date] }),
+]);
+
+export type EventCancellation = typeof eventCancellations.$inferSelect;
 
 export const pushSubscriptions = pgTable("push_subscriptions", {
   userId: userId(),

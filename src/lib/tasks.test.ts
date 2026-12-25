@@ -2,20 +2,40 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   ACTION_ERROR,
+  EVENT_DURATION_DEFAULT,
+  LOCATION_MAX,
   NOTES_MAX,
+  REMIND_DEFAULT,
   TITLE_MAX,
   ValidationError,
   callTaskAction,
   formatLogError,
   groupTasks,
   localDate,
+  localTimeMinutes,
+  mergeEventUpdate,
+  mergeTaskUpdate,
+  parseAddEventForm,
   parseAddTaskForm,
   parseDate,
   parseDone,
+  parseDuration,
+  parseEventId,
+  parseFormBoolean,
+  parseLocation,
+  parseMonth,
   parseNotes,
+  parseRemind,
+  parseRequiredDate,
+  parseRequiredDuration,
+  parseRequiredTime,
   parseTaskId,
+  parseTime,
   parseTitle,
+  parseTravel,
+  parseUpdateEventForm,
   parseUpdateTaskForm,
+  runDataAction,
   runTaskAction,
 } from "./tasks.ts";
 
@@ -81,11 +101,57 @@ test("parseNotes validates string type, null bytes, and length limit", () => {
   }
 });
 
-test("parseAddTaskForm and parseUpdateTaskForm validate FormData boundaries", () => {
+test("parseAddTaskForm and parseUpdateTaskForm handle optional fields, absent vs empty, and invalid combinations", () => {
   const addForm = new FormData();
   addForm.set("title", "  Mua sữa ");
-  assert.deepEqual(parseAddTaskForm(addForm), { title: "Mua sữa" });
+  assert.deepEqual(parseAddTaskForm(addForm), {
+    title: "Mua sữa",
+    notes: "",
+    plannedDate: null,
+    dueDate: null,
+    startTime: null,
+    durationMinutes: null,
+    travelMinutes: 0,
+    remindMinutes: REMIND_DEFAULT,
+  });
 
+  const timedAdd = new FormData();
+  timedAdd.set("title", "Viết báo cáo");
+  timedAdd.set("notes", "Chi tiết");
+  timedAdd.set("plannedDate", "2026-12-28");
+  timedAdd.set("dueDate", "2026-12-26"); // planned after due allowed
+  timedAdd.set("startTime", "09:30");
+  timedAdd.set("durationMinutes", "90");
+  timedAdd.set("travelMinutes", "15");
+  timedAdd.set("remindMinutes", ""); // explicit empty = no reminder
+  assert.deepEqual(parseAddTaskForm(timedAdd), {
+    title: "Viết báo cáo",
+    notes: "Chi tiết",
+    plannedDate: "2026-12-28",
+    dueDate: "2026-12-26",
+    startTime: "09:30",
+    durationMinutes: 90,
+    travelMinutes: 15,
+    remindMinutes: null,
+  });
+
+  const untimedDuration = new FormData();
+  untimedDuration.set("title", "Đọc sách");
+  untimedDuration.set("durationMinutes", "45");
+  untimedDuration.set("remindMinutes", "0");
+  assert.equal(parseAddTaskForm(untimedDuration).durationMinutes, 45);
+  assert.equal(parseAddTaskForm(untimedDuration).remindMinutes, 0);
+
+  for (const badAdd of [
+    { title: "Thiếu ngày", startTime: "09:00", durationMinutes: "30" },
+    { title: "Thiếu thời lượng", plannedDate: "2026-12-25", startTime: "09:00" },
+  ]) {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(badAdd)) f.set(k, v);
+    assert.throws(() => parseAddTaskForm(f), ValidationError);
+  }
+
+  // Legacy 4-field form keeps omitted timing fields untouched.
   const updateForm = new FormData();
   updateForm.set("title", "  Mua sữa tươi ");
   updateForm.set("notes", "Ghi chú\nDòng 2");
@@ -98,39 +164,329 @@ test("parseAddTaskForm and parseUpdateTaskForm validate FormData boundaries", ()
     dueDate: "2026-12-30",
   });
 
+  const partialClear = new FormData();
+  partialClear.set("remindMinutes", "");
+  partialClear.set("travelMinutes", "");
+  partialClear.set("startTime", "");
+  assert.deepEqual(parseUpdateTaskForm(partialClear), {
+    startTime: null,
+    travelMinutes: 0,
+    remindMinutes: null,
+  });
+
+  const emptyForm = new FormData();
+  assert.throws(() => parseUpdateTaskForm(emptyForm), ValidationError);
+
+  const contradictory = new FormData();
+  contradictory.set("plannedDate", "");
+  contradictory.set("startTime", "09:00");
+  assert.throws(() => parseUpdateTaskForm(contradictory), ValidationError);
+
+  const contradictoryDuration = new FormData();
+  contradictoryDuration.set("startTime", "09:00");
+  contradictoryDuration.set("durationMinutes", "");
+  assert.throws(() => parseUpdateTaskForm(contradictoryDuration), ValidationError);
+
   for (const bad of [null, undefined, { title: "Việc" }, "title=Việc"]) {
     assert.throws(() => parseAddTaskForm(bad), ValidationError);
     assert.throws(() => parseUpdateTaskForm(bad), ValidationError);
   }
 
-  for (const field of ["title", "notes", "plannedDate"]) {
+  for (const field of ["title", "notes", "plannedDate", "startTime", "durationMinutes", "travelMinutes", "remindMinutes"]) {
     const fileForm = new FormData();
     fileForm.set("title", "Việc");
-    fileForm.set("notes", "");
-    fileForm.set("plannedDate", "");
-    fileForm.set("dueDate", "");
     fileForm.set(field, new Blob(["data"]), "file.txt");
     assert.throws(() => parseUpdateTaskForm(fileForm), ValidationError);
-    if (field === "title") assert.throws(() => parseAddTaskForm(fileForm), ValidationError);
+    assert.throws(() => parseAddTaskForm(fileForm), ValidationError);
   }
 
   const blankTitleForm = new FormData();
   blankTitleForm.set("title", "   ");
-  blankTitleForm.set("notes", "Ghi chú");
-  blankTitleForm.set("plannedDate", "");
-  blankTitleForm.set("dueDate", "");
   assert.throws(() => parseUpdateTaskForm(blankTitleForm), ValidationError);
 
   const badDateForm = new FormData();
-  badDateForm.set("title", "Việc");
-  badDateForm.set("notes", "");
   badDateForm.set("plannedDate", "2026-02-30");
-  badDateForm.set("dueDate", "");
   assert.throws(() => parseUpdateTaskForm(badDateForm), ValidationError);
+});
 
-  const missingFieldsForm = new FormData();
-  missingFieldsForm.set("title", "Việc");
-  assert.throws(() => parseUpdateTaskForm(missingFieldsForm), ValidationError);
+test("step 2 scalar parsers and localTimeMinutes enforce bounds", () => {
+  assert.equal(localTimeMinutes(new Date("2026-12-25T16:59:59Z")), 23 * 60 + 59);
+  assert.equal(localTimeMinutes(new Date("2026-12-25T17:00:00Z")), 0);
+
+  assert.equal(parseEventId("550e8400-e29b-41d4-a716-446655440000"), "550e8400-e29b-41d4-a716-446655440000");
+  assert.throws(() => parseEventId("not-a-uuid"), ValidationError);
+  assert.equal(parseRequiredDate("2026-12-25"), "2026-12-25");
+  assert.throws(() => parseRequiredDate(""), ValidationError);
+
+  assert.equal(parseMonth("2026-12"), "2026-12");
+  for (const bad of ["", "2026-00", "2026-13", "0000-01", "2026-1", "2026-12-01", null]) {
+    assert.throws(() => parseMonth(bad), ValidationError);
+  }
+
+  assert.equal(parseTime(""), null);
+  assert.equal(parseTime("09:05"), "09:05");
+  assert.equal(parseTime("09:05:00"), "09:05");
+  assert.equal(parseRequiredTime("23:59"), "23:59");
+  assert.throws(() => parseRequiredTime(""), ValidationError);
+  for (const bad of ["9:05", "24:00", "09:60", "09:05:15", "09:05:0", null]) {
+    assert.throws(() => parseTime(bad), ValidationError);
+  }
+
+  assert.equal(parseDuration(""), null);
+  assert.equal(parseDuration("1"), 1);
+  assert.equal(parseDuration("1440"), 1440);
+  assert.equal(parseRequiredDuration("60"), 60);
+  assert.throws(() => parseRequiredDuration(""), ValidationError);
+  for (const bad of ["0", "-1", "1441", "1.5", "abc", " 60 ", null]) {
+    assert.throws(() => parseDuration(bad), ValidationError);
+  }
+
+  assert.equal(parseTravel(""), 0);
+  assert.equal(parseTravel("0"), 0);
+  assert.equal(parseTravel("720"), 720);
+  for (const bad of ["-1", "721", "12.5", "abc", null]) {
+    assert.throws(() => parseTravel(bad), ValidationError);
+  }
+
+  assert.equal(parseRemind(""), null);
+  assert.equal(parseRemind("0"), 0);
+  assert.equal(parseRemind("1440"), 1440);
+  for (const bad of ["-1", "1441", "15.5", "abc", null]) {
+    assert.throws(() => parseRemind(bad), ValidationError);
+  }
+
+  assert.equal(parseLocation(""), "");
+  assert.equal(parseLocation("  Phòng họp A "), "Phòng họp A");
+  assert.equal(parseLocation("a".repeat(LOCATION_MAX)).length, LOCATION_MAX);
+  for (const bad of ["a".repeat(LOCATION_MAX + 1), "abc\0def", null, 123]) {
+    assert.throws(() => parseLocation(bad), ValidationError);
+  }
+
+  assert.equal(parseFormBoolean("true"), true);
+  assert.equal(parseFormBoolean(""), false);
+  assert.equal(parseFormBoolean("false"), false);
+  for (const bad of ["1", "0", "yes", "on", null]) {
+    assert.throws(() => parseFormBoolean(bad), ValidationError);
+  }
+});
+
+test("mergeTaskUpdate auto-clears startTime when plannedDate is cleared without startTime and validates merged combinations", () => {
+  const timedExisting = {
+    title: "Việc có giờ",
+    notes: "",
+    plannedDate: "2026-12-25",
+    dueDate: null,
+    startTime: "09:00:00",
+    durationMinutes: 60,
+    travelMinutes: 15,
+    remindMinutes: 15,
+  };
+  const clearedDate = mergeTaskUpdate(timedExisting, { plannedDate: null });
+  assert.equal(clearedDate.plannedDate, null);
+  assert.equal(clearedDate.startTime, null);
+  assert.equal(clearedDate.durationMinutes, 60);
+
+  // Keeping existing timing when only title/notes change.
+  const kept = mergeTaskUpdate(timedExisting, { title: "Đổi tên" });
+  assert.equal(kept.startTime, "09:00");
+  assert.equal(kept.plannedDate, "2026-12-25");
+
+  // Reject clearing duration while startTime remains set.
+  assert.throws(() => mergeTaskUpdate(timedExisting, { durationMinutes: null }), ValidationError);
+
+  // Setting startTime on an existing task that already has plannedDate + duration succeeds.
+  const untimedReady = { ...timedExisting, startTime: null };
+  assert.equal(mergeTaskUpdate(untimedReady, { startTime: "10:00" }).startTime, "10:00");
+
+  // Setting startTime on an inbox task fails.
+  const inbox = { ...timedExisting, plannedDate: null, startTime: null, durationMinutes: null };
+  assert.throws(() => mergeTaskUpdate(inbox, { startTime: "10:00" }), ValidationError);
+});
+
+test("event form parsing and mergeEventUpdate handle defaults, absent vs empty, and contradictions", () => {
+  const minimal = new FormData();
+  minimal.set("title", "  Họp nhóm ");
+  minimal.set("date", "2026-12-25");
+  minimal.set("startTime", "14:00");
+  assert.deepEqual(parseAddEventForm(minimal), {
+    title: "Họp nhóm",
+    location: "",
+    date: "2026-12-25",
+    startTime: "14:00",
+    durationMinutes: EVENT_DURATION_DEFAULT,
+    travelMinutes: 0,
+    remindMinutes: REMIND_DEFAULT,
+    repeatsWeekly: false,
+    repeatUntil: null,
+  });
+
+  const weekly = new FormData();
+  weekly.set("title", "Họp tuần");
+  weekly.set("location", "VP");
+  weekly.set("date", "2026-12-25");
+  weekly.set("startTime", "10:00");
+  weekly.set("durationMinutes", "45");
+  weekly.set("travelMinutes", "20");
+  weekly.set("remindMinutes", "");
+  weekly.set("repeatsWeekly", "true");
+  weekly.set("repeatUntil", "2026-12-25"); // equal to date is valid
+  assert.deepEqual(parseAddEventForm(weekly), {
+    title: "Họp tuần",
+    location: "VP",
+    date: "2026-12-25",
+    startTime: "10:00",
+    durationMinutes: 45,
+    travelMinutes: 20,
+    remindMinutes: null,
+    repeatsWeekly: true,
+    repeatUntil: "2026-12-25",
+  });
+
+  // Invalid add combinations.
+  for (const patch of [
+    { repeatUntil: "2027-01-01", repeatsWeekly: "" },
+    { repeatUntil: "2026-12-24", repeatsWeekly: "true" },
+    { durationMinutes: "" },
+  ]) {
+    const f = new FormData();
+    f.set("title", "Họp");
+    f.set("date", "2026-12-25");
+    f.set("startTime", "10:00");
+    for (const [k, v] of Object.entries(patch)) f.set(k, v);
+    assert.throws(() => parseAddEventForm(f), ValidationError);
+  }
+
+  // Absent vs empty on update.
+  const updEmpty = new FormData();
+  assert.throws(() => parseUpdateEventForm(updEmpty), ValidationError);
+
+  const updContradict = new FormData();
+  updContradict.set("repeatsWeekly", "");
+  updContradict.set("repeatUntil", "2027-01-01");
+  assert.throws(() => parseUpdateEventForm(updContradict), ValidationError);
+
+  const updOff = new FormData();
+  updOff.set("repeatsWeekly", "");
+  const existing = {
+    title: "Họp tuần",
+    location: "VP",
+    date: "2026-12-25",
+    startTime: "10:00:00",
+    durationMinutes: 60,
+    travelMinutes: 0,
+    remindMinutes: 15,
+    repeatsWeekly: true,
+    repeatUntil: "2027-01-15",
+  };
+  const turnedOff = mergeEventUpdate(existing, parseUpdateEventForm(updOff));
+  assert.equal(turnedOff.repeatsWeekly, false);
+  assert.equal(turnedOff.repeatUntil, null);
+
+  // Moving date past existing repeatUntil is rejected.
+  assert.throws(() => mergeEventUpdate(existing, { date: "2027-01-16" }), ValidationError);
+  // Setting repeatUntil before existing date is rejected.
+  assert.throws(() => mergeEventUpdate(existing, { repeatUntil: "2026-12-24" }), ValidationError);
+});
+
+test("parseAddTaskForm and parseAddEventForm accept optional client id and reject invalid ids (Amendment 4)", () => {
+  const validId = "550e8400-e29b-41d4-a716-446655440000";
+
+  const taskWithoutId = new FormData();
+  taskWithoutId.set("title", "Việc");
+  assert.equal("id" in parseAddTaskForm(taskWithoutId), false);
+
+  const taskEmptyId = new FormData();
+  taskEmptyId.set("title", "Việc");
+  taskEmptyId.set("id", "");
+  assert.equal("id" in parseAddTaskForm(taskEmptyId), false);
+
+  const taskWithId = new FormData();
+  taskWithId.set("title", "Việc");
+  taskWithId.set("id", validId);
+  assert.equal(parseAddTaskForm(taskWithId).id, validId);
+
+  const badTaskId = new FormData();
+  badTaskId.set("title", "Việc");
+  badTaskId.set("id", "not-a-uuid");
+  assert.throws(() => parseAddTaskForm(badTaskId), ValidationError);
+
+  const blobTaskId = new FormData();
+  blobTaskId.set("title", "Việc");
+  blobTaskId.set("id", new Blob(["x"]), "id.txt");
+  assert.throws(() => parseAddTaskForm(blobTaskId), ValidationError);
+
+  const eventWithoutId = new FormData();
+  eventWithoutId.set("title", "Họp");
+  eventWithoutId.set("date", "2026-12-25");
+  eventWithoutId.set("startTime", "10:00");
+  assert.equal("id" in parseAddEventForm(eventWithoutId), false);
+
+  const eventEmptyId = new FormData();
+  eventEmptyId.set("title", "Họp");
+  eventEmptyId.set("date", "2026-12-25");
+  eventEmptyId.set("startTime", "10:00");
+  eventEmptyId.set("id", "");
+  assert.equal("id" in parseAddEventForm(eventEmptyId), false);
+
+  const eventWithId = new FormData();
+  eventWithId.set("title", "Họp");
+  eventWithId.set("date", "2026-12-25");
+  eventWithId.set("startTime", "10:00");
+  eventWithId.set("id", validId);
+  assert.equal(parseAddEventForm(eventWithId).id, validId);
+
+  const badEventId = new FormData();
+  badEventId.set("title", "Họp");
+  badEventId.set("date", "2026-12-25");
+  badEventId.set("startTime", "10:00");
+  badEventId.set("id", "not-a-uuid");
+  assert.throws(() => parseAddEventForm(badEventId), ValidationError);
+
+  const blobEventId = new FormData();
+  blobEventId.set("title", "Họp");
+  blobEventId.set("date", "2026-12-25");
+  blobEventId.set("startTime", "10:00");
+  blobEventId.set("id", new Blob(["x"]), "id.txt");
+  assert.throws(() => parseAddEventForm(blobEventId), ValidationError);
+});
+
+test("runDataAction returns typed data on success and redacts errors", async () => {
+  const ok = await runDataAction({
+    parse: () => "2026-12",
+    getUser: async () => ({ id: "u1" }),
+    run: async (_user, month) => ({ [`${month}-01`]: 2 }),
+    fallbackError: ACTION_ERROR.load,
+  });
+  assert.deepEqual(ok, { ok: true, data: { "2026-12-01": 2 } });
+
+  const invalid = await runDataAction({
+    parse: () => {
+      throw new ValidationError("Tháng không hợp lệ.");
+    },
+    getUser: async () => ({ id: "u1" }),
+    run: async () => ({}),
+    fallbackError: ACTION_ERROR.load,
+  });
+  assert.deepEqual(invalid, { ok: false, code: "invalid", error: "Tháng không hợp lệ." });
+
+  const unauth = await runDataAction({
+    parse: () => "2026-12",
+    getUser: async () => undefined,
+    run: async () => ({}),
+    fallbackError: ACTION_ERROR.load,
+  });
+  assert.deepEqual(unauth, { ok: false, code: "unauthenticated", error: ACTION_ERROR.sessionExpired });
+
+  const failed = await runDataAction({
+    parse: () => "2026-12",
+    getUser: async () => ({ id: "u1" }),
+    run: async () => {
+      throw new Error("SECRET_LOCATION_7788");
+    },
+    fallbackError: ACTION_ERROR.load,
+  });
+  assert.deepEqual(failed, { ok: false, code: "error", error: ACTION_ERROR.load });
+  assert.equal(JSON.stringify(failed).includes("SECRET_LOCATION_7788"), false);
 });
 
 test("runTaskAction handles validation, auth, database, not-found, and success paths", async () => {
@@ -338,6 +694,24 @@ test("formatLogError logs context, error names, and code without leaking message
   assert.ok(poolFormatted.includes("DatabaseError"));
   assert.ok(poolFormatted.includes("code=57P01"));
   assert.equal(poolFormatted.includes("terminating connection"), false);
+
+  const eventError = Object.assign(
+    new Error('Failed query: insert into "events" values ($1, $2)\nparams: CANARY_EVENT_TITLE,CANARY_SECRET_LOCATION'),
+    {
+      name: "DrizzleQueryError",
+      params: ["CANARY_EVENT_TITLE", "CANARY_SECRET_LOCATION"],
+      cause: Object.assign(new Error("check constraint violated"), {
+        name: "error",
+        code: "23514",
+        detail: "Key (location)=(CANARY_SECRET_LOCATION)",
+      }),
+    },
+  );
+  const eventFormatted = formatLogError("addEvent", eventError);
+  assert.ok(eventFormatted.includes("[addEvent]"));
+  assert.ok(eventFormatted.includes("code=23514"));
+  assert.equal(eventFormatted.includes("CANARY_EVENT_TITLE"), false);
+  assert.equal(eventFormatted.includes("CANARY_SECRET_LOCATION"), false);
 
   assert.equal(formatLogError("addTask", "RAW_SECRET_TEXT"), "[addTask] string");
 });

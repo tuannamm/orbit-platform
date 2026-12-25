@@ -26,16 +26,20 @@ export function LoginForm() {
 
   return (
     <form method="post" onSubmit={submit} className="flex flex-col gap-4">
-      <label className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1 text-sm font-semibold">
         Email
-        <input className="field" name="email" type="email" autoComplete="username" required />
+        <input className="field font-normal" name="email" type="email" autoComplete="username" required />
       </label>
-      <label className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1 text-sm font-semibold">
         Mật khẩu
-        <input className="field" name="password" type="password" autoComplete="current-password" required />
+        <input className="field font-normal" name="password" type="password" autoComplete="current-password" required />
       </label>
-      <p role="alert" className="text-danger empty:hidden">{error}</p>
-      <button className="button button-primary" disabled={pending}>{pending ? "Đang đăng nhập…" : "Đăng nhập"}</button>
+      <p role="alert" className="text-sm text-danger empty:hidden">
+        {error}
+      </p>
+      <button type="submit" className="button button-primary w-full" disabled={pending}>
+        {pending ? "Đang đăng nhập…" : "Đăng nhập"}
+      </button>
     </form>
   );
 }
