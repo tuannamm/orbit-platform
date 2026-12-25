@@ -23,7 +23,7 @@ const INTEGER_RE = /^\d+$/;
 export type ActionErrorCode = "invalid" | "unauthenticated" | "not_found" | "error";
 
 export type ActionResult<T = undefined> =
-  | ([T] extends [undefined] ? { ok: true } : { ok: true; data: T })
+  | ([T] extends [undefined] ? { ok: true; reminderWarning?: true } : { ok: true; data: T; reminderWarning?: true })
   | { ok: false; code: ActionErrorCode; error: string };
 
 export const ACTION_ERROR = {
@@ -63,6 +63,12 @@ export function localTimeMinutes(at = new Date()): number {
 
 export function formatDate(date: string) {
   return date.split("-").reverse().join("/");
+}
+
+export function parseCategoryId(value: unknown): string | null {
+  if (value === "" || value === null) return null;
+  if (typeof value !== "string" || !UUID_RE.test(value)) throw new ValidationError("Mã danh mục không hợp lệ.");
+  return value.toLowerCase();
 }
 
 export function parseTaskId(value: unknown): string {
@@ -206,6 +212,7 @@ export function parseFormBoolean(value: unknown): boolean {
 }
 
 export type TaskValues = {
+  categoryId?: string | null;
   title: string;
   notes: string;
   plannedDate: string | null;
@@ -219,6 +226,7 @@ export type TaskValues = {
 export type TaskPatch = Partial<TaskValues>;
 
 export type EventValues = {
+  categoryId?: string | null;
   title: string;
   location: string;
   date: string;
@@ -263,6 +271,7 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
   const rawId = data.get("id");
   const id = data.has("id") && rawId !== "" ? parseTaskId(rawId) : undefined;
   const values: TaskValues = {
+    ...(data.has("categoryId") && { categoryId: parseCategoryId(data.get("categoryId")) }),
     title: parseTitle(data.get("title")),
     notes: data.has("notes") ? parseNotes(data.get("notes")) : "",
     plannedDate: data.has("plannedDate") ? parseDate(data.get("plannedDate")) : null,
@@ -279,6 +288,7 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
 export function parseUpdateTaskForm(form: unknown): TaskPatch {
   const data = parseFormData(form);
   const patch: TaskPatch = {};
+  if (data.has("categoryId")) patch.categoryId = parseCategoryId(data.get("categoryId"));
   if (data.has("title")) patch.title = parseTitle(data.get("title"));
   if (data.has("notes")) patch.notes = parseNotes(data.get("notes"));
   if (data.has("plannedDate")) patch.plannedDate = parseDate(data.get("plannedDate"));
@@ -302,6 +312,7 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
 
 export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch): TaskValues {
   const next: TaskValues = {
+    ...(patch.categoryId !== undefined && { categoryId: patch.categoryId }),
     title: patch.title ?? existing.title,
     notes: patch.notes ?? existing.notes,
     plannedDate: patch.plannedDate !== undefined ? patch.plannedDate : existing.plannedDate,
@@ -328,6 +339,7 @@ export function parseAddEventForm(form: unknown): AddEventValues {
   const rawId = data.get("id");
   const id = data.has("id") && rawId !== "" ? parseEventId(rawId) : undefined;
   const values: EventValues = {
+    ...(data.has("categoryId") && { categoryId: parseCategoryId(data.get("categoryId")) }),
     title: parseEventTitle(data.get("title")),
     location: data.has("location") ? parseLocation(data.get("location")) : "",
     date: parseRequiredDate(data.get("date")),
@@ -345,6 +357,7 @@ export function parseAddEventForm(form: unknown): AddEventValues {
 export function parseUpdateEventForm(form: unknown): EventPatch {
   const data = parseFormData(form);
   const patch: EventPatch = {};
+  if (data.has("categoryId")) patch.categoryId = parseCategoryId(data.get("categoryId"));
   if (data.has("title")) patch.title = parseEventTitle(data.get("title"));
   if (data.has("location")) patch.location = parseLocation(data.get("location"));
   if (data.has("date")) patch.date = parseRequiredDate(data.get("date"));
@@ -366,6 +379,7 @@ export function parseUpdateEventForm(form: unknown): EventPatch {
 
 export function mergeEventUpdate(existing: EventValues, patch: EventPatch): EventValues {
   const next: EventValues = {
+    ...(patch.categoryId !== undefined && { categoryId: patch.categoryId }),
     title: patch.title ?? existing.title,
     location: patch.location ?? existing.location,
     date: patch.date ?? existing.date,

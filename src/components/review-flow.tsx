@@ -1,10 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { CategoryLabel } from "@/components/category-label";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Task } from "@/db/schema";
-import { ActionAlert, type InlineError } from "@/components/action-alert";
+import {
+  ActionAlert,
+  type InlineError,
+  REMINDER_WARNING_TEXT,
+  withReminderWarning,
+} from "@/components/action-alert";
 import { DatePickerDialog } from "@/components/date-picker";
 import { DayView } from "@/components/day-view";
 import {
@@ -22,6 +28,7 @@ import {
 } from "@/components/review-contract";
 import { useUndo } from "@/components/undo-toast";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
+import { decidedStorageKey, readDecidedIds } from "@/components/review-storage";
 import { reviewAgeLabel } from "@/lib/review-age";
 import { diffDays, type TimedItem } from "@/lib/schedule";
 import { ACTION_ERROR, callTaskAction, formatDate, localDate } from "@/lib/tasks";
@@ -30,21 +37,6 @@ import { formatDurationVi, formatShortTaskDate } from "@/lib/ui-dates";
 
 function currentReviewDay(now = new Date()): string {
   return localDate(new Date(now.getTime() - 3 * 3_600_000));
-}
-
-function decidedStorageKey(userId: string, reviewDay: string): string {
-  return `orbit:review:decided:${userId}:${reviewDay}`;
-}
-
-function readDecidedIds(key: string): string[] {
-  try {
-    const raw = window.sessionStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
-  } catch {
-    return [];
-  }
 }
 
 function writeDecidedIds(key: string, ids: string[]): void {
@@ -336,7 +328,7 @@ export function ReviewFlow({
         router.refresh();
 
         const undoToken = result.data.undo;
-        notify(label, async () => {
+        notify(withReminderWarning(label, result.reminderWarning), async () => {
           const undone = await callTaskAction(
             () => actions.undoDecision(undoToken),
             ACTION_ERROR.update,
@@ -347,6 +339,7 @@ export function ReviewFlow({
             });
             return;
           }
+          if (undone.reminderWarning) notify(REMINDER_WARNING_TEXT);
           updateDecidedIds((ids) => ids.filter((id) => id !== task.id));
           router.refresh();
         });
@@ -691,19 +684,23 @@ function ReviewPlanning({
         }
         router.refresh();
         const undoToken = result.data.undo;
-        notify(`Đã thêm vào ngày mai: ${task.title}`, async () => {
-          const undone = await callTaskAction(
-            () => actions.undoDecision(undoToken),
-            ACTION_ERROR.update,
-          );
-          if (!undone.ok) {
-            notify(undone.error, undefined, {
-              unauthenticated: undone.code === "unauthenticated",
-            });
-          } else {
-            router.refresh();
-          }
-        });
+        notify(
+          withReminderWarning(`Đã thêm vào ngày mai: ${task.title}`, result.reminderWarning),
+          async () => {
+            const undone = await callTaskAction(
+              () => actions.undoDecision(undoToken),
+              ACTION_ERROR.update,
+            );
+            if (!undone.ok) {
+              notify(undone.error, undefined, {
+                unauthenticated: undone.code === "unauthenticated",
+              });
+            } else {
+              if (undone.reminderWarning) notify(REMINDER_WARNING_TEXT);
+              router.refresh();
+            }
+          },
+        );
       } finally {
         inFlightRef.current = false;
         setPending(false);
@@ -864,7 +861,7 @@ function ReviewPlanning({
               <li key={task.id} className="px-3 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="wrap-anywhere font-medium text-ink">{task.title}</p>
+                    <p className="wrap-anywhere font-medium text-ink">{task.title}</p><CategoryLabel categoryId={task.categoryId} />
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                       {task.durationMinutes ? <span>{formatDurationVi(task.durationMinutes)}</span> : null}
                       <DueDateLabel task={task} today={reviewDay} />
@@ -888,7 +885,7 @@ function ReviewPlanning({
           {inbox.map((task) => (
             <li key={task.id} className="flex items-center justify-between gap-3 px-3 py-3">
               <div className="min-w-0">
-                <p className="wrap-anywhere text-ink">{task.title}</p>
+                <p className="wrap-anywhere text-ink">{task.title}</p><CategoryLabel categoryId={task.categoryId} />
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                   {task.durationMinutes ? <span>{formatDurationVi(task.durationMinutes)}</span> : null}
                   <DueDateLabel task={task} today={reviewDay} />
@@ -971,7 +968,7 @@ function CompactTimeEditor({
     closeDraft(key);
   }
 
-  function saveValues(nextTime: string, nextDuration: string) {
+  function saveValues(nextTime: string, nextDuration: string, closeWhenUnchanged = false) {
     const prevTime = baselineTask.startTime ? baselineTask.startTime.slice(0, 5) : "";
     const prevDuration = baselineTask.durationMinutes ? String(baselineTask.durationMinutes) : "";
 
@@ -985,6 +982,7 @@ function CompactTimeEditor({
     // Do nothing if unchanged compared to the opened item baseline (F14).
     if (nextTime === prevTime && effectiveDuration === prevDuration) {
       setError(null);
+      if (closeWhenUnchanged) closeEditor();
       return;
     }
 
@@ -1021,7 +1019,7 @@ function CompactTimeEditor({
         const label = nextTime
           ? `Đã lưu giờ ${nextTime}: ${task.title}`
           : `Đã xóa giờ: ${task.title}`;
-        notify(label, async () => {
+        notify(withReminderWarning(label, result.reminderWarning), async () => {
           const undoForm = new FormData();
           undoForm.set("plannedDate", baselineTask.plannedDate ?? "");
           undoForm.set("startTime", prevTime);
@@ -1035,6 +1033,7 @@ function CompactTimeEditor({
               unauthenticated: undone.code === "unauthenticated",
             });
           } else {
+            if (undone.reminderWarning) notify(REMINDER_WARNING_TEXT);
             router.refresh();
           }
         });
@@ -1053,12 +1052,14 @@ function CompactTimeEditor({
   }
 
   return (
-    <div className="mt-2">
+    <div className="mt-2" onBlur={(e) => {
+      if (open && !e.currentTarget.contains(e.relatedTarget as Node | null)) saveValues(time, duration);
+    }}>
       <button
         type="button"
         className="min-h-11 cursor-pointer rounded border border-line bg-surface px-3 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
         aria-expanded={open}
-        onClick={() => (open ? closeEditor() : openEditor())}
+        onClick={() => (open ? saveValues(time, duration, true) : openEditor())}
       >
         {open ? "Đóng chỉnh giờ" : task.startTime ? "Đổi giờ" : "Xếp giờ"}
       </button>
@@ -1066,10 +1067,6 @@ function CompactTimeEditor({
       {open && (
         <div
           className="mt-2 flex flex-wrap items-end gap-2 rounded border border-line bg-bg p-3"
-          onBlur={(e) => {
-            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-            saveValues(time, duration);
-          }}
         >
           {error && <ActionAlert error={error} className="w-full" />}
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-ink">

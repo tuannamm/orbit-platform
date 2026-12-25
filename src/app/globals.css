@@ -20,6 +20,22 @@
   --ok-ink: light-dark(#0b6b5c, #6cd0bd);
   --danger: light-dark(#b3341f, #ff9c87);
   --danger-bg: light-dark(#fceee9, #2f1b17);
+  --cat-teal: light-dark(#0b6b5c, #6cd0bd);
+  --cat-teal-soft: light-dark(#e6f4f1, #132824);
+  --cat-blue: light-dark(#245ca6, #93bfff);
+  --cat-blue-soft: light-dark(#eaf1fb, #18293f);
+  --cat-violet: light-dark(#7345a3, #c9a5ef);
+  --cat-violet-soft: light-dark(#f3ecfa, #30213e);
+  --cat-pink: light-dark(#a33372, #efa5d0);
+  --cat-pink-soft: light-dark(#fbeaf3, #3c2032);
+  --cat-red: light-dark(#b3341f, #ff9c87);
+  --cat-red-soft: light-dark(#fceee9, #2f1b17);
+  --cat-orange: light-dark(#9b4c0f, #f6b078);
+  --cat-orange-soft: light-dark(#fff0e4, #382719);
+  --cat-yellow: light-dark(#795b00, #e4ca70);
+  --cat-yellow-soft: light-dark(#fbf4d9, #332c15);
+  --cat-slate: light-dark(#52636b, #afc2ca);
+  --cat-slate-soft: light-dark(#edf1f3, #252e33);
   --scrim: light-dark(rgba(23, 33, 31, 0.42), rgba(0, 0, 0, 0.62));
 }
 
@@ -42,6 +58,22 @@
   --color-ok-ink: var(--ok-ink);
   --color-danger: var(--danger);
   --color-danger-bg: var(--danger-bg);
+  --color-cat-teal: var(--cat-teal);
+  --color-cat-teal-soft: var(--cat-teal-soft);
+  --color-cat-blue: var(--cat-blue);
+  --color-cat-blue-soft: var(--cat-blue-soft);
+  --color-cat-violet: var(--cat-violet);
+  --color-cat-violet-soft: var(--cat-violet-soft);
+  --color-cat-pink: var(--cat-pink);
+  --color-cat-pink-soft: var(--cat-pink-soft);
+  --color-cat-red: var(--cat-red);
+  --color-cat-red-soft: var(--cat-red-soft);
+  --color-cat-orange: var(--cat-orange);
+  --color-cat-orange-soft: var(--cat-orange-soft);
+  --color-cat-yellow: var(--cat-yellow);
+  --color-cat-yellow-soft: var(--cat-yellow-soft);
+  --color-cat-slate: var(--cat-slate);
+  --color-cat-slate-soft: var(--cat-slate-soft);
   --font-sans: var(--font-vietnam), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
@@ -122,4 +154,31 @@ dialog.dp-dialog::backdrop {
   .bloc-count {
     @apply shrink-0 text-sm font-normal text-muted tabular-nums;
   }
+}
+
+.date-field { container-type: inline-size; }
+@container (max-width: 140px) {
+  .date-field-icon { display: none; }
+}
+
+/* Keep unchecked task controls outlined in both system colour schemes. */
+input[type="checkbox"]:not([role="switch"]) {
+  appearance: none;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  background-color: transparent;
+  display: inline-grid;
+  place-content: center;
+}
+input[type="checkbox"]:not([role="switch"]):checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+input[type="checkbox"]:not([role="switch"]):checked::after {
+  content: "";
+  width: 8px;
+  height: 5px;
+  border-left: 2px solid var(--on-accent);
+  border-bottom: 2px solid var(--on-accent);
+  transform: translateY(-1px) rotate(-45deg);
 }

@@ -1,8 +1,13 @@
 "use client";
 
+import { CategoryPicker } from "@/components/category-picker";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { addEvent, deleteEvent, restoreEvent, updateEvent } from "@/app/actions";
-import { ActionAlert, type InlineError } from "@/components/action-alert";
+import { addEvent, updateEvent } from "@/app/actions";
+import {
+  ActionAlert,
+  type InlineError,
+  withReminderWarning,
+} from "@/components/action-alert";
 import { DatePickerField } from "@/components/date-picker";
 import {
   eventDraftKey,
@@ -22,15 +27,19 @@ const TRAVEL_PRESETS = [0, 15, 30, 40, 60];
 export function EventForm({
   event,
   initialDate,
+  initialStartTime,
   today,
   onDone,
   onCancel,
+  inlineTitle = false,
 }: {
   event?: EventRow;
   initialDate: string;
+  initialStartTime?: string;
   today: string;
   onDone?: () => void;
   onCancel?: () => void;
+  inlineTitle?: boolean;
 }) {
   const { notify } = useUndo();
   const {
@@ -48,10 +57,11 @@ export function EventForm({
   const draftIdRef = useRef<string>("");
 
   const [localFields, setLocalFields] = useState<EventDraftFields>(() => ({
+    categoryId: null,
     title: "",
     location: "",
     date: initialDate,
-    startTime: "09:00",
+    startTime: initialStartTime ?? "09:00",
     durationMinutes: "60",
     travelMinutes: "0",
     remindMinutes: "15",
@@ -111,6 +121,7 @@ export function EventForm({
           repeatUntil: nextRepeatUntil,
         },
       );
+      if (fields.categoryId !== baselineEvent.categoryId) changedEntries.push(["categoryId", fields.categoryId ?? ""]);
       if (changedEntries.length === 0) {
         releaseFlight(key);
         closeDraft(key);
@@ -123,6 +134,7 @@ export function EventForm({
     } else {
       if (!draftIdRef.current) draftIdRef.current = crypto.randomUUID();
       form.set("id", draftIdRef.current);
+      form.set("categoryId", fields.categoryId ?? "");
       form.set("title", fields.title);
       form.set("location", fields.location);
       form.set("date", nextDate);
@@ -151,9 +163,12 @@ export function EventForm({
         if (event) closeDraft(key);
         else draftIdRef.current = crypto.randomUUID();
         notify(
-          event
-            ? `Đã cập nhật lịch hẹn "${fields.title.trim()}".`
-            : `Đã thêm lịch hẹn "${fields.title.trim()}".`,
+          withReminderWarning(
+            event
+              ? `Đã cập nhật lịch hẹn "${fields.title.trim()}".`
+              : `Đã thêm lịch hẹn "${fields.title.trim()}".`,
+            result.reminderWarning,
+          ),
         );
         onDone?.();
       } finally {
@@ -162,36 +177,6 @@ export function EventForm({
     });
   }
 
-  function handleDelete() {
-    if (!event || !acquireFlight(key)) return;
-    setError(null);
-    startTransition(async () => {
-      try {
-        const result = await callTaskAction(
-          () => deleteEvent(event.id),
-          ACTION_ERROR.delete,
-        );
-        if (!result.ok) {
-          setError({
-            message: result.error,
-            unauthenticated: result.code === "unauthenticated",
-          });
-          return;
-        }
-        closeDraft(key);
-        onDone?.();
-        notify(`Đã xóa lịch hẹn "${event.title}".`, async () => {
-          const restored = await callTaskAction(
-            () => restoreEvent(event.id),
-            ACTION_ERROR.update,
-          );
-          if (!restored.ok) notify(restored.error);
-        });
-      } finally {
-        releaseFlight(key);
-      }
-    });
-  }
 
   return (
     <form
@@ -208,7 +193,7 @@ export function EventForm({
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
+          {!inlineTitle && <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
             Tên lịch hẹn
             <input
               className="field font-normal"
@@ -219,7 +204,7 @@ export function EventForm({
               placeholder="Ví dụ: Họp với khách hàng"
               aria-required="true"
             />
-          </label>
+          </label>}
 
           <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
             <DatePickerField
@@ -271,9 +256,13 @@ export function EventForm({
                 step={5}
                 inputMode="numeric"
                 placeholder="Không nhắc"
+                aria-describedby={`event-remind-hint-${key}`}
                 value={fields.remindMinutes}
                 onChange={(e) => patchFields({ remindMinutes: e.target.value })}
               />
+              <span id={`event-remind-hint-${key}`} className="text-xs font-normal text-muted">
+                Để trống là không nhắc.
+              </span>
             </label>
           </div>
         </div>
@@ -359,6 +348,7 @@ export function EventForm({
         </div>
       </div>
 
+      <CategoryPicker value={fields.categoryId} onChange={categoryId => patchFields({ categoryId })} disabled={pending} />
       {error && <ActionAlert error={error} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -366,7 +356,7 @@ export function EventForm({
           <button type="submit" className="button button-primary" disabled={pending}>
             {isEditing ? "Lưu lịch hẹn" : "Thêm lịch hẹn"}
           </button>
-          {onCancel && (
+          {onCancel && !inlineTitle && (
             <button
               type="button"
               className="button button-quiet"
@@ -376,20 +366,10 @@ export function EventForm({
                 onCancel();
               }}
             >
-              Hủy
+              {isEditing ? "Đóng" : "Hủy"}
             </button>
           )}
         </div>
-        {isEditing && (
-          <button
-            type="button"
-            className="button button-danger"
-            disabled={pending}
-            onClick={handleDelete}
-          >
-            Xóa lịch hẹn
-          </button>
-        )}
       </div>
     </form>
   );

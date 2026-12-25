@@ -9,6 +9,8 @@ import {
   formatCompactDate,
   formatFullDateAria,
   formatMonthLabel,
+  formatShortTaskDate,
+  WEEKDAYS_SHORT_VI,
   monthKeyFromDate,
   nextMondayIso,
   parseIsoDate,
@@ -50,7 +52,7 @@ export function DatePickerField({
   const isSunday = Boolean(value && parseIsoDate(value).dayOfWeek === 0);
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="date-field flex min-w-0 flex-col gap-1">
       <label htmlFor={fieldId} className="text-sm font-semibold text-ink">
         {label}
       </label>
@@ -59,18 +61,19 @@ export function DatePickerField({
         ref={triggerRef}
         id={fieldId}
         type="button"
+        aria-label={value ? `${label}: ${formatFullDateAria(value, today)}` : `${label}: Chưa chọn`}
         onClick={() => setOpen(true)}
-        className="field flex cursor-pointer items-center justify-between gap-2 text-left hover:bg-surface-2"
+        className="field flex flex-1 cursor-pointer items-center justify-between gap-[8px] px-[8px] text-left hover:bg-surface-2"
       >
         <span
-          className={`truncate whitespace-nowrap ${
+          className={`min-w-0 break-words ${
             !value ? "font-normal text-quiet" : isSunday ? "font-semibold text-sunday" : "font-semibold text-ink"
           }`}
         >
-          {formatCompactDate(value)}
+          {value ? `${WEEKDAYS_SHORT_VI[parseIsoDate(value).dayOfWeek]}, ${formatShortTaskDate(value, localDate() || today)}` : "Chưa chọn"}
         </span>
         <svg
-          className="size-4 shrink-0 text-muted"
+          className="date-field-icon size-[16px] shrink-0 text-muted"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

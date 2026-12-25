@@ -436,12 +436,19 @@ test("database check constraints, actions, day view, month counts, soft delete/r
   assert.equal((await actions.updateTask(oldUntimed.id, formData({ title: "Edit deleted" }))).ok, false);
   assert.equal((await actions.setTaskDone(oldUntimed.id, true)).ok, false);
   assert.equal((await actions.planToday(oldUntimed.id)).ok, false);
+  activeUser = { id: userB };
   assert.equal((await actions.deleteTask(oldUntimed.id)).ok, false);
+  activeUser = { id: userA };
+  assert.deepEqual(await actions.deleteTask(oldUntimed.id), { ok: true });
   assert.deepEqual(await actions.restoreTask(oldUntimed.id), { ok: true });
   assert.equal((await getDay(userA, "2026-12-25", currentNow)).untimed.some((x) => x.id === oldUntimed.id), true);
 
   // Soft delete event hides occurrences and keeps cancellations intact across restore.
   assert.deepEqual(await actions.cancelOccurrence(weekly.id, "2027-01-05"), { ok: true });
+  assert.deepEqual(await actions.deleteEvent(weekly.id), { ok: true });
+  activeUser = { id: userB };
+  assert.equal((await actions.deleteEvent(weekly.id)).ok, false);
+  activeUser = { id: userA };
   assert.deepEqual(await actions.deleteEvent(weekly.id), { ok: true });
   assert.equal((await getMonthCounts(userA, "2026-12"))["2026-12-29"], 0);
   assert.equal((await actions.updateEvent(weekly.id, formData({ title: "Edit deleted" }))).ok, false);

@@ -10,8 +10,8 @@ import { TaskEditorForm } from "@/components/task-item";
  * so unsaved drafts are never lost.
  */
 export function OrphanedDrafts() {
-  const { drafts, mountedKeys, closeDraft } = useDraftStore();
-  const orphans = Object.values(drafts).filter((d) => !mountedKeys.has(d.key));
+  const { drafts, mountedKeys, closeDraft, hiddenDraftKeys } = useDraftStore();
+  const orphans = Object.values(drafts).filter((d) => !mountedKeys.has(d.key) && !hiddenDraftKeys.has(d.key));
 
   if (orphans.length === 0) return null;
 

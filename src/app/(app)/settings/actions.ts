@@ -2,12 +2,15 @@
 
 import { eq } from "drizzle-orm";
 import { db, redactFailure } from "@/db";
-import { pushSubscriptions } from "@/db/schema";
+import { pushSubscriptions, userSettings } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { allowed, revoke, send, startRun, subscription } from "@/lib/push";
-import { publish } from "@/lib/qstash";
+import { ensureDaily, publish } from "@/lib/qstash";
 
-export async function registerPush(data: PushSubscriptionJSON) {
+import { settingsFor, scheduleUser, planOnOpen } from "@/lib/reminders";
+import { parseRequiredTime } from "@/lib/tasks";
+
+export async function registerPush(data: PushSubscriptionJSON): Promise<{ reminderWarning?: true }> {
   const { id: userId } = await requireUser();
   const { endpoint, keys } = data;
   const p256dh = keys?.p256dh,
@@ -22,6 +25,8 @@ export async function registerPush(data: PushSubscriptionJSON) {
     !/^[\w-]{22}$/.test(auth)
   )
     throw Error("Invalid subscription");
+  const [known] = await db.select({ userId: pushSubscriptions.userId }).from(pushSubscriptions)
+    .where(eq(pushSubscriptions.endpoint, endpoint)).catch(redactFailure);
   const rows = await db
     .insert(pushSubscriptions)
     .values({ userId, endpoint, p256dh, auth })
@@ -33,6 +38,7 @@ export async function registerPush(data: PushSubscriptionJSON) {
     .returning()
     .catch(redactFailure);
   if (!rows.length) throw Error("Device already registered");
+  return known ? {} : scheduleUser(userId, new Date());
 }
 
 export async function testPush(endpoint: string) {
@@ -49,4 +55,30 @@ export async function begin(endpoint: string, retryRun?: string) {
 export async function removePush(endpoint: string) {
   const { id } = await requireUser();
   await revoke(id, endpoint).catch(redactFailure);
+}
+
+export async function reminderSettings() {
+  const { id } = await requireUser();
+  return settingsFor(id).catch(redactFailure);
+}
+
+export async function checkDailySchedule() {
+  const { id } = await requireUser();
+  try {
+    const plan = await planOnOpen(id, new Date(), undefined, ensureDaily);
+    return !plan.reminderWarning;
+  } catch {
+    return false;
+  }
+}
+
+export async function saveReminderSettings(enabled: boolean, time: string) {
+  const { id: userId } = await requireUser();
+  if (typeof enabled !== "boolean") throw Error("Invalid switch");
+  const reviewTime = parseRequiredTime(time);
+  const old = await settingsFor(userId).catch(redactFailure);
+  await db.insert(userSettings).values({ userId, enabled, reviewTime })
+    .onConflictDoUpdate({ target: userSettings.userId, set: { enabled, reviewTime } }).catch(redactFailure);
+  if (!enabled || (old.enabled && old.reviewTime === reviewTime)) return {};
+  return scheduleUser(userId, new Date(), old.enabled ? { kind: "review" } : undefined);
 }

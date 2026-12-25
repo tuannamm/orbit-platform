@@ -8,14 +8,17 @@ type UndoItem = {
   onUndo?: () => Promise<void> | void;
   busy?: boolean;
   unauthenticated?: boolean;
+  warning?: boolean;
 };
 
 type NotifyOptions = {
   unauthenticated?: boolean;
+  warning?: boolean;
 };
 
 type UndoContextValue = {
-  notify: (message: string, onUndo?: () => Promise<void> | void, options?: NotifyOptions) => void;
+  notify: (message: string, onUndo?: () => Promise<void> | void, options?: NotifyOptions) => number;
+  dismiss: (id: number) => void;
   hasToasts: boolean;
 };
 
@@ -24,7 +27,7 @@ const UndoContext = createContext<UndoContextValue | null>(null);
 export function useUndo() {
   const ctx = useContext(UndoContext);
   if (!ctx) {
-    return { notify: () => {}, hasToasts: false };
+    return { notify: () => 0, dismiss: () => {}, hasToasts: false };
   }
   return ctx;
 }
@@ -54,14 +57,15 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
       const id = ++seqRef.current;
       setItems((prev) => [
         ...prev.slice(-2),
-        { id, message, onUndo, busy: false, unauthenticated: options?.unauthenticated },
+        { id, message, onUndo, busy: false, unauthenticated: options?.unauthenticated, warning: options?.warning },
       ]);
       const timer = setTimeout(() => {
         timersRef.current.delete(id);
         undoInFlightRef.current.delete(id);
         setItems((prev) => prev.filter((item) => item.id !== id));
-      }, UNDO_TIMEOUT_MS);
+      }, onUndo || options?.unauthenticated || options?.warning ? UNDO_TIMEOUT_MS : 3000);
       timersRef.current.set(id, timer);
+      return id;
     },
     [],
   );
@@ -73,11 +77,14 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
       queueMicrotask(() => setSpacerHeight(0));
       return;
     }
-    const update = () => setSpacerHeight(el.getBoundingClientRect().height + 16);
+    const update = () => setSpacerHeight(
+      Array.from(el.children).reduce((height, child) => height + child.getBoundingClientRect().height, 0) +
+        Math.max(0, el.children.length - 1) * 8 + 16,
+    );
     update();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);
-    observer.observe(el);
+    for (const child of el.children) observer.observe(child);
     return () => observer.disconnect();
   }, [items.length]);
 
@@ -106,7 +113,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <UndoContext.Provider value={{ notify, hasToasts: items.length > 0 }}>
+    <UndoContext.Provider value={{ notify, dismiss: remove, hasToasts: items.length > 0 }}>
       {children}
       {spacerHeight > 0 && (
         <div
@@ -121,16 +128,16 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
         aria-live="polite"
         className={
           items.length > 0
-            ? "fixed right-4 left-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-col gap-2 lg:right-6 lg:bottom-6 lg:left-auto lg:w-[400px]"
+            ? "pointer-events-none fixed top-0 right-4 left-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-col-reverse gap-2 lg:right-6 lg:bottom-6 lg:left-auto lg:w-[400px]"
             : "sr-only"
         }
       >
         {items.map((item) => (
           <div
             key={item.id}
-            className="flex items-center justify-between gap-2 rounded-xl bg-accent px-3.5 py-2.5 text-on-accent"
+            className={`pointer-events-auto flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 shadow-lg ${item.warning ? "border-warn-line bg-warn-bg text-warn-ink" : "border-line bg-surface text-ink"}`}
           >
-            <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-sm font-medium">
+            <span className="min-w-0 flex-1 wrap-anywhere text-sm font-medium">
               {item.message}
               {item.unauthenticated && (
                 <>
@@ -144,7 +151,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
             {item.onUndo && (
               <button
                 type="button"
-                className="min-h-11 shrink-0 cursor-pointer rounded border border-on-accent px-3 py-2 text-sm font-semibold text-on-accent hover:opacity-85 disabled:opacity-60"
+                className="min-h-11 shrink-0 cursor-pointer rounded border border-accent px-3 py-2 text-sm font-semibold text-accent hover:opacity-85 disabled:opacity-60"
                 disabled={item.busy}
                 onClick={() => handleUndo(item)}
               >
@@ -154,7 +161,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               aria-label="Đóng thông báo"
-              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded text-on-accent hover:opacity-80"
+              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:text-ink"
               onClick={() => remove(item.id)}
             >
               <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">

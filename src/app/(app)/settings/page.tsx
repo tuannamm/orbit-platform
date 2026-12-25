@@ -1,5 +1,9 @@
+import { CategoryManager } from "@/components/category-manager";
+import { getCategories } from "@/lib/categories";
+import Link from "next/link";
 import { ExportButton } from "@/components/export-button";
-import { Settings } from "@/components/settings";
+import { ReminderSettings } from "@/components/reminder-settings";
+import { AccountSection, Settings } from "@/components/settings";
 import { latest, verdict, retryStatus } from "@/lib/push";
 import { requireUser } from "@/lib/session";
 
@@ -17,26 +21,21 @@ function delay(time: Date | null, planned: Date) {
 }
 
 export default async function Page() {
-  const rows = await latest((await requireUser()).id);
+  const user = await requireUser();
+  const rows = await latest(user.id);
   const count = rows.filter((r) => r.displayedAt).length;
   const result = verdict(rows);
   const retry = retryStatus(rows);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto -mt-4 max-w-2xl space-y-6">
       <header className="border-b border-line pb-3">
+        <Link href="/" className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent">← Về Hôm nay</Link>
         <h1 className="text-2xl font-bold tracking-tight">Cài đặt</h1>
-        <p className="mt-1 text-sm text-muted">
-          Thử thông báo trên thiết bị này. Đạt khi máy chủ nhận đủ 20 xác nhận từ thiết bị, mỗi lần trễ không quá 2 phút.
-        </p>
-        {retry.retryAt && (
-          <p className="mt-2 text-sm text-warn-ink">
-            Từ {clock.format(retry.retryAt)} (giờ Việt Nam), hãy cập nhật kết quả để thử lại nếu lịch vẫn chưa được xác nhận.
-          </p>
-        )}
       </header>
 
-      <Settings retryRun={retry.runId} publicKey={process.env.VAPID_PUBLIC_KEY ?? ""} />
+      <ReminderSettings publicKey={process.env.VAPID_PUBLIC_KEY ?? ""} />
+      <CategoryManager categories={await getCategories(user.id)} />
 
       <section className="space-y-2">
         <div className="bloc-heading-row">
@@ -44,6 +43,23 @@ export default async function Page() {
         </div>
         <ExportButton />
       </section>
+
+      <section className="space-y-2">
+        <div className="bloc-heading-row">
+          <h2 className="bloc-heading">Thử thông báo (2 ngày)</h2>
+        </div>
+        <p className="text-sm text-muted">
+          Thử thông báo trên thiết bị này. Đạt khi máy chủ nhận đủ 20 xác nhận từ thiết bị, mỗi lần trễ không quá 2 phút.
+        </p>
+        {retry.retryAt && (
+          <p className="text-sm text-warn-ink">
+            Từ {clock.format(retry.retryAt)} (giờ Việt Nam), hãy cập nhật kết quả để thử lại nếu lịch vẫn chưa được xác nhận.
+          </p>
+        )}
+        <Settings retryRun={retry.runId} publicKey={process.env.VAPID_PUBLIC_KEY ?? ""} />
+      </section>
+
+
 
       {!!rows.length && (
         <section className="space-y-2">
@@ -82,6 +98,7 @@ export default async function Page() {
           </div>
         </section>
       )}
+      <AccountSection email={user.email} />
     </div>
   );
 }

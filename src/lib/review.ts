@@ -1,3 +1,5 @@
+import { checkCategory } from "./categories.ts";
+import { runReminderAction, scheduleUser } from "./reminders.ts";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { db, redactFailure } from "../db/index.ts";
 import { events, tasks, type Task } from "../db/schema.ts";
@@ -8,7 +10,7 @@ import {
 } from "./schedule.ts";
 import {
   ACTION_ERROR, ValidationError, localDate, localTimeMinutes, parseRequiredDate,
-  parseRequiredDuration, parseRequiredTime, parseTaskId, parseTitle, runDataAction, runTaskAction,
+  parseCategoryId, parseRequiredDuration, parseRequiredTime, parseTaskId, parseTitle, runDataAction,
 } from "./tasks.ts";
 
 export type Decision = { to: "date"; date: string } | { to: "inbox" } | { to: "drop" } | { to: "done" };
@@ -21,6 +23,7 @@ export type TaskState = {
 export type TaskUndo = { id: string; version: string; before: TaskState };
 export type UrgentPreview = { startTime: string; overlapping: TimedItem[]; others: Task[]; events: TimedItem[] };
 export type UrgentInput = {
+  categoryId?: string | null;
   id: string;
   title: string;
   durationMinutes: number;
@@ -175,7 +178,7 @@ function parseUrgent(input: UrgentInput) {
     if (item?.to !== "tomorrow" && item?.to !== "inbox") invalid();
     return { id: parseTaskId(item.id).toLowerCase(), to: item.to };
   });
-  return { id, displaced, title: parseTitle(input.title), durationMinutes: duration(input.durationMinutes) };
+  return { id, displaced, categoryId: parseCategoryId(input.categoryId ?? null), title: parseTitle(input.title), durationMinutes: duration(input.durationMinutes) };
 }
 
 const version = sql<string>`xmin::text`;
@@ -184,7 +187,8 @@ async function saveUrgent(userId: string, input: UrgentInput, at: Date): Promise
   const { id, title, durationMinutes } = input;
   const { today, startTime, eligible } = urgentWindow(at, durationMinutes);
   return db.transaction(async tx => {
-    const [inserted] = await tx.insert(tasks).values({ id, userId, title, durationMinutes, plannedDate: today, startTime })
+    await checkCategory(tx, userId, input.categoryId);
+    const [inserted] = await tx.insert(tasks).values({ id, userId, categoryId: input.categoryId, title, durationMinutes, plannedDate: today, startTime })
       .onConflictDoNothing({ target: tasks.id }).returning({ version });
     if (!inserted) {
       if (!(await lock(tx, userId, id))) throw new Error("Duplicate id");
@@ -238,11 +242,12 @@ export function createReviewActions(deps: {
       });
     },
     undoDecision(undo: TaskUndo) {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         ...common, parse: () => parseUndo(undo), onSuccess: deps.revalidate,
         mutate: async (user, input) => {
           await db.transaction(tx => restore(tx, user.id, input));
-          return true;
+          return { kind: "task", id: input.id };
         },
       });
     },
@@ -252,19 +257,24 @@ export function createReviewActions(deps: {
         run: (user, value) => preview(user.id, now(), value),
       });
     },
-    addUrgent(input: UrgentInput) {
-      return runDataAction({
+    async addUrgent(input: UrgentInput) {
+      let warning = false;
+      const saved = await runDataAction({
         ...common, fallbackError: ACTION_ERROR.save, sessionError: ACTION_ERROR.sessionExpiredWithDraft,
         parse: () => parseUrgent(input),
         run: async (user, parsed) => {
+          // Urgent tasks start now, so their default lead is already past. Displaced tasks lose their start.
           const result = await saveUrgent(user.id, parsed, now());
+          if (!result.undo) warning = !!(await scheduleUser(user.id, now(), {kind:"task", id:parsed.id})).reminderWarning;
           deps.revalidate();
           return result;
         },
       });
+      return saved.ok && warning ? { ...saved, reminderWarning: true as const } : saved;
     },
     undoUrgent(undo: UrgentUndo) {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         ...common, onSuccess: deps.revalidate,
         parse: () => {
           const id = parseTaskId(undo?.id).toLowerCase();
@@ -277,7 +287,8 @@ export function createReviewActions(deps: {
           if (!removed) invalid(stale);
           for (const item of input.displaced) await restore(tx, user.id, item);
           await purge(tx, user.id, at);
-          return true;
+          const ids = input.displaced.filter(item => item.before.startTime).map(item => item.id);
+          return ids.length ? { kind: "tasks" as const, ids } : true;
         }),
       });
     },

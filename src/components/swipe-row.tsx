@@ -1,0 +1,118 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { deleteEvent, deleteTask, restoreEvent, restoreTask } from "@/app/actions";
+import { ActionAlert, type InlineError } from "@/components/action-alert";
+import { useDraftStore } from "@/components/draft-store";
+import { useUndo } from "@/components/undo-toast";
+import { ACTION_ERROR, callTaskAction, type ActionResult } from "@/lib/tasks";
+
+export function SwipeRow({ children, id, title, kind, editing = false, weekly = false, onCancelOccurrence, onDelete, className = "" }: {
+  children: React.ReactNode; id: string; title: string; kind: "task" | "event" | "category"; onDelete?: () => Promise<ActionResult>;
+  editing?: boolean; weekly?: boolean; onCancelOccurrence?: () => void; className?: string;
+}) {
+  const { notify } = useUndo();
+  const { setDraftHidden } = useDraftStore();
+  const row = useRef<HTMLLIElement>(null);
+  const gesture = useRef<{ id: number; x: number; y: number; at: number; active: boolean } | null>(null);
+  const blockClick = useRef(false);
+  const busy = useRef(false);
+  const [offset, setOffset] = useState(0);
+  const [choices, setChoices] = useState(false);
+  const [error, setError] = useState<InlineError | null>(null);
+  const [pending, setPending] = useState(false);
+  const [threshold, setThreshold] = useState(144);
+  const [dragging, setDragging] = useState(false);
+
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    if (!editing || kind !== "task") return;
+    const key = `orbit:swipe-hint:${document.querySelector("[data-user-id]")?.getAttribute("data-user-id")}`;
+    try {
+      if (!localStorage.getItem(key)) {
+        queueMicrotask(() => setHint(true));
+        localStorage.setItem(key, "1");
+      }
+    } catch { /* Storage may be unavailable in private browsing. */ }
+    return () => setHint(false);
+  }, [editing, kind]);
+
+  async function remove(series = false) {
+    if (busy.current) return;
+    if (weekly && !series) { setChoices(true); setOffset(0); return; }
+    busy.current = true;
+    setPending(true);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setOffset(-(row.current?.clientWidth ?? 400));
+    setError(null);
+    const next = row.current?.nextElementSibling?.querySelector<HTMLElement>("button, [tabindex]");
+    const result = await callTaskAction(() => onDelete ? onDelete() : kind === "task" ? deleteTask(id) : deleteEvent(id), ACTION_ERROR.delete);
+    if (!result.ok) {
+      setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
+      setOffset(0);
+    } else if (kind !== "category") {
+      setDraftHidden(`${kind}:${id}`, true);
+      if (kind === "task") {
+        try { localStorage.setItem(`orbit:swipe-hint:${document.querySelector("[data-user-id]")?.getAttribute("data-user-id")}`, "1"); } catch { /* Storage may be unavailable. */ }
+      }
+      next?.focus();
+      notify(kind === "task" ? "Đã xóa việc." : "Đã xóa lịch hẹn.", async () => {
+        const restored = await callTaskAction(() => kind === "task" ? restoreTask(id) : restoreEvent(id), ACTION_ERROR.save);
+        if (restored.ok) setDraftHidden(`${kind}:${id}`, false);
+        if (!restored.ok) notify(restored.error, undefined, { unauthenticated: restored.code === "unauthenticated" });
+      });
+    }
+    busy.current = false;
+    setPending(false);
+  }
+
+  return <li ref={row} tabIndex={0} className={`group relative overflow-hidden ${className}`} onKeyDown={event => {
+    if (event.key === "Delete" && event.target === event.currentTarget) { event.preventDefault(); void remove(); }
+  }}>
+    <div aria-hidden="true" className="absolute inset-0 flex items-center justify-end gap-2 bg-danger px-5 text-surface">
+      <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
+      {offset <= -threshold ? "Thả để xóa" : "Xóa"}
+    </div>
+    <div className="relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none" style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined }}
+      onClickCapture={event => { if (blockClick.current) { event.preventDefault(); event.stopPropagation(); blockClick.current = false; } }}
+      onPointerDown={event => {
+        if (!event.isPrimary) { gesture.current = null; blockClick.current = false; setDragging(false); setOffset(0); return; }
+        if (pending || event.button !== 0 || (event.target as HTMLElement).closest("form")) return;
+        setThreshold(event.currentTarget.clientWidth * .4);
+        gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), active: false };
+      }}
+      onPointerMove={event => {
+        const start = gesture.current;
+        if (!start || start.id !== event.pointerId) return;
+        const dx = event.clientX - start.x, dy = event.clientY - start.y;
+        if (!start.active) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { gesture.current = null; return; }
+          if (dx >= -10 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+          start.active = true;
+          setDragging(true);
+          blockClick.current = true;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
+        setOffset(Math.min(0, dx));
+      }}
+      onPointerUp={event => {
+        const start = gesture.current;
+        if (!start || start.id !== event.pointerId) return;
+        gesture.current = null;
+        setDragging(false);
+        setTimeout(() => { blockClick.current = false; }, 0);
+        if (start.active) {
+          const dx = event.clientX - start.x;
+          if (-dx >= threshold || (-dx > 50 && -dx / (performance.now() - start.at) > .6)) void remove();
+          else setOffset(0);
+        }
+      }}
+      onPointerCancel={() => { blockClick.current = false; setDragging(false); gesture.current = null; setOffset(0); }}>
+      {children}
+      {hint && editing && <p className="px-3 pb-3 text-sm text-muted">Kéo dòng này sang trái để xóa.</p>}
+      <button type="button" aria-label={`${kind === "task" ? "Xóa việc" : kind === "category" ? "Xóa category" : "Xóa lịch hẹn"}: ${title}`} disabled={pending} onClick={() => void remove()} className="absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100">
+        <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
+      </button>
+    </div>
+    {choices && <div className="relative flex flex-wrap gap-2 bg-surface p-3"><button className="button button-danger" type="button" onClick={() => { setChoices(false); onCancelOccurrence?.(); }}>Hủy buổi này</button><button className="button button-danger" type="button" onClick={() => void remove(true)}>Xóa cả chuỗi</button><button className="button" type="button" onClick={() => setChoices(false)}>Giữ lại</button></div>}
+    {error && <div className="relative bg-surface p-3"><ActionAlert error={error}/></div>}
+  </li>;
+}

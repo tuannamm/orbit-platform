@@ -23,7 +23,7 @@ export default async function TodayPage({
     <DayView
       data={data}
       initialNowMs={now.getTime()}
-      hasOpenReview={Boolean(review && review.tasks.length > 0)}
+      review={review ? { userId: user.id, day: review.reviewDay, taskIds: review.tasks.map((task) => task.id) } : null}
     />
   );
 }

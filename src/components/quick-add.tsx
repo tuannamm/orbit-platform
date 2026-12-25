@@ -1,9 +1,16 @@
 "use client";
 
+import { CategoryPicker } from "@/components/category-picker";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { addTask } from "@/app/actions";
-import { ActionAlert, type InlineError } from "@/components/action-alert";
+import {
+  ActionAlert,
+  type InlineError,
+  withReminderWarning,
+} from "@/components/action-alert";
 import { DatePickerField } from "@/components/date-picker";
+import { useUndo } from "@/components/undo-toast";
+import { usePathname } from "next/navigation";
 import { useDraftStore } from "@/components/draft-store";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
 import { ACTION_ERROR, callTaskAction, localDate, TITLE_MAX } from "@/lib/tasks";
@@ -35,14 +42,16 @@ function formatQuickSummary(
 
 export function QuickAdd({ today }: { today: string }) {
   const { acquireFlight, releaseFlight } = useDraftStore();
+  const { notify } = useUndo();
+  const pathname = usePathname();
   const draftIdRef = useRef<string>("");
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [plannedDate, setPlannedDate] = useState<string | null>(null);
   const [startTime, setStartTime] = useState("");
   const [durationMinutes, setDurationMinutes] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState<InlineError | null>(null);
-  const [savedMessage, setSavedMessage] = useState("");
   const [pending, startTransition] = useTransition();
 
   // Live snapshot ref so delayed async responses never read stale closure values.
@@ -69,12 +78,12 @@ export function QuickAdd({ today }: { today: string }) {
 
     const submitted = { title, plannedDate, startTime, durationMinutes };
     const form = new FormData(event.currentTarget);
+    form.set("categoryId", categoryId ?? "");
     form.set("id", draftIdRef.current);
     form.set("plannedDate", submitted.plannedDate ?? "");
     form.set("startTime", submitted.startTime);
     form.set("durationMinutes", submitted.durationMinutes);
     setError(null);
-    setSavedMessage("");
 
     startTransition(async () => {
       try {
@@ -86,6 +95,7 @@ export function QuickAdd({ today }: { today: string }) {
           });
           return;
         }
+        setCategoryId(null);
         draftIdRef.current = crypto.randomUUID();
         const cur = latestRef.current;
         const detailsUnchanged =
@@ -98,12 +108,14 @@ export function QuickAdd({ today }: { today: string }) {
         if (cur.startTime === submitted.startTime) setStartTime("");
         if (cur.durationMinutes === submitted.durationMinutes) setDurationMinutes("");
         if (detailsUnchanged) setExpanded(false);
-        setSavedMessage(submitted.plannedDate ? "Đã thêm việc." : "Đã lưu vào Inbox.");
+        notify(withReminderWarning(submitted.plannedDate ? "Đã thêm việc." : "Đã lưu vào Inbox.", result.reminderWarning));
       } finally {
         releaseFlight("quick-add");
       }
     });
   }
+
+  if (pathname === "/settings") return null;
 
   return (
     <form noValidate data-quick-add="true" onSubmit={handleSubmit} className="space-y-2">
@@ -213,15 +225,8 @@ export function QuickAdd({ today }: { today: string }) {
         </div>
       )}
 
-      {error ? (
-        <ActionAlert error={error} />
-      ) : (
-        (pending || savedMessage) && (
-          <p role="status" className="text-sm text-ok-ink">
-            {pending ? "Đang lưu…" : savedMessage}
-          </p>
-        )
-      )}
+      {(title.trim() || categoryId || expanded) && <CategoryPicker value={categoryId} onChange={setCategoryId} disabled={pending} />}
+      {error && <ActionAlert error={error} />}
     </form>
   );
 }

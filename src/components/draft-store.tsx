@@ -1,9 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { localDate } from "@/lib/tasks";
 import type { EventRow, Task } from "@/db/schema";
 
 export type TaskDraftFields = {
+  categoryId: string | null;
   title: string;
   notes: string;
   plannedDate: string | null;
@@ -15,6 +17,7 @@ export type TaskDraftFields = {
 };
 
 export type EventDraftFields = {
+  categoryId: string | null;
   title: string;
   location: string;
   date: string | null;
@@ -32,6 +35,7 @@ export type StoredDraft =
       kind: "task";
       item: Task;
       fields: TaskDraftFields;
+      previousPlannedDate: string | null;
       today: string;
     }
   | {
@@ -44,9 +48,12 @@ export type StoredDraft =
     };
 
 type DraftContextValue = {
+  hiddenDraftKeys: Set<string>;
+  setDraftHidden: (key: string, hidden: boolean) => void;
   drafts: Record<string, StoredDraft>;
   openTask: (task: Task, today: string) => void;
   openEvent: (event: EventRow, initialDate: string, today: string) => void;
+  setTaskToday: (id: string, today: string, enabled: boolean) => void;
   updateTaskDraft: (id: string, patch: Partial<TaskDraftFields>) => void;
   updateEventDraft: (id: string, patch: Partial<EventDraftFields>) => void;
   closeDraft: (key: string) => void;
@@ -69,6 +76,7 @@ export function eventDraftKey(id: string) {
 
 export function initialTaskFields(task: Task): TaskDraftFields {
   return {
+    categoryId: task.categoryId,
     title: task.title,
     notes: task.notes,
     plannedDate: task.plannedDate,
@@ -82,6 +90,7 @@ export function initialTaskFields(task: Task): TaskDraftFields {
 
 export function initialEventFields(event: EventRow, initialDate: string): EventDraftFields {
   return {
+    categoryId: event.categoryId,
     title: event.title,
     location: event.location,
     date: event.date || initialDate,
@@ -103,6 +112,12 @@ export function useDraftStore() {
 }
 
 export function DraftProvider({ children }: { children: React.ReactNode }) {
+  const [hiddenDraftKeys, setHiddenDraftKeys] = useState<Set<string>>(new Set());
+  const setDraftHidden = useCallback((key: string, hidden: boolean) => setHiddenDraftKeys(prev => {
+    const next = new Set(prev);
+    if (hidden) next.add(key); else next.delete(key);
+    return next;
+  }), []);
   const [drafts, setDrafts] = useState<Record<string, StoredDraft>>({});
   const [mountedCounts, setMountedCounts] = useState<Record<string, number>>({});
   const inFlightRef = useRef<Set<string>>(new Set());
@@ -118,6 +133,7 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
           kind: "task",
           item: task,
           fields: initialTaskFields(task),
+          previousPlannedDate: task.plannedDate === today ? null : task.plannedDate,
           today,
         },
       };
@@ -149,8 +165,21 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
       if (!current || current.kind !== "task") return prev;
       return {
         ...prev,
-        [key]: { ...current, fields: { ...current.fields, ...patch } },
+        [key]: { ...current, previousPlannedDate: patch.plannedDate === localDate() && current.fields.plannedDate !== localDate() ? current.fields.plannedDate : current.previousPlannedDate, fields: { ...current.fields, ...patch } },
       };
+    });
+  }, []);
+
+  const setTaskToday = useCallback((id: string, today: string, enabled: boolean) => {
+    const key = taskDraftKey(id);
+    setDrafts((prev) => {
+      const current = prev[key];
+      if (!current || current.kind !== "task") return prev;
+      return { ...prev, [key]: {
+        ...current,
+        previousPlannedDate: enabled ? current.fields.plannedDate : current.previousPlannedDate,
+        fields: { ...current.fields, plannedDate: enabled ? today : current.previousPlannedDate },
+      } };
     });
   }, []);
 
@@ -212,9 +241,12 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<DraftContextValue>(
     () => ({
       drafts,
+      hiddenDraftKeys,
+      setDraftHidden,
       openTask,
       openEvent,
       updateTaskDraft,
+      setTaskToday,
       updateEventDraft,
       closeDraft,
       clearAllDrafts,
@@ -225,9 +257,12 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       drafts,
+      hiddenDraftKeys,
+      setDraftHidden,
       openTask,
       openEvent,
       updateTaskDraft,
+      setTaskToday,
       updateEventDraft,
       closeDraft,
       clearAllDrafts,

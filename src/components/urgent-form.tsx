@@ -1,8 +1,14 @@
 "use client";
 
+import { CategoryPicker } from "@/components/category-picker";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ActionAlert, type InlineError } from "@/components/action-alert";
+import {
+  ActionAlert,
+  type InlineError,
+  REMINDER_WARNING_TEXT,
+  withReminderWarning,
+} from "@/components/action-alert";
 import {
   raceWithTimeout,
   TIMEOUT_ERROR,
@@ -47,9 +53,10 @@ export function UrgentForm({
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const draftIdRef = useRef("");
   const attemptedRef = useRef<UrgentInput | null>(null);
-  const laterDraftRef = useRef<{ id: string; title: string; duration: string } | null>(null);
+  const laterDraftRef = useRef<{ id: string; title: string; duration: string; categoryId: string | null } | null>(null);
   const inFlightRef = useRef(false);
 
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [duration, setDuration] = useState("30");
   const [mode, setMode] = useState<"now" | "later">("now");
@@ -116,8 +123,9 @@ export function UrgentForm({
       return;
     }
     if (!draftIdRef.current) draftIdRef.current = crypto.randomUUID();
-    const draft = laterDraftRef.current ?? { id: draftIdRef.current, title, duration };
+    const draft = laterDraftRef.current ?? { id: draftIdRef.current, title, duration, categoryId };
     const form = new FormData();
+    form.set("categoryId", draft.categoryId ?? "");
     form.set("id", draft.id);
     form.set("title", draft.title);
     form.set("durationMinutes", draft.duration);
@@ -157,8 +165,11 @@ export function UrgentForm({
         }
         laterDraftRef.current = null;
         setUncertain(false);
-        notify(`Đã cất vào Inbox: ${draft.title.trim()}`);
+        notify(
+          withReminderWarning(`Đã cất vào Inbox: ${draft.title.trim()}`, result.reminderWarning),
+        );
         draftIdRef.current = "";
+        setCategoryId(null);
         setTitle("");
         setDuration("30");
         router.refresh();
@@ -176,6 +187,7 @@ export function UrgentForm({
     const input: UrgentInput = attemptedRef.current ?? {
       id: draftIdRef.current,
       title,
+      categoryId,
       durationMinutes: Number(duration),
       displaced: Object.entries(choices).flatMap(([taskId, to]) =>
         to === "leave" ? [] : [{ id: taskId, to }],
@@ -224,23 +236,30 @@ export function UrgentForm({
         setUncertain(false);
         if (result.data.undo) {
           const undoToken = result.data.undo;
-          notify(`Đã thêm việc gấp: ${input.title.trim()}`, async () => {
-            const undone = await callTaskAction(
-              () => actions.undoUrgent(undoToken),
-              ACTION_ERROR.update,
-            );
-            if (!undone.ok) {
-              notify(undone.error, undefined, {
-                unauthenticated: undone.code === "unauthenticated",
-              });
-            } else {
-              router.refresh();
-            }
-          });
+          notify(
+            withReminderWarning(`Đã thêm việc gấp: ${input.title.trim()}`, result.reminderWarning),
+            async () => {
+              const undone = await callTaskAction(
+                () => actions.undoUrgent(undoToken),
+                ACTION_ERROR.update,
+              );
+              if (!undone.ok) {
+                notify(undone.error, undefined, {
+                  unauthenticated: undone.code === "unauthenticated",
+                });
+              } else {
+                if (undone.reminderWarning) notify(REMINDER_WARNING_TEXT);
+                router.refresh();
+              }
+            },
+          );
         } else {
-          notify(`Đã lưu việc gấp: ${input.title.trim()}`);
+          notify(
+            withReminderWarning(`Đã lưu việc gấp: ${input.title.trim()}`, result.reminderWarning),
+          );
         }
         draftIdRef.current = "";
+        setCategoryId(null);
         setTitle("");
         setDuration("30");
         setPreview(null);
@@ -331,6 +350,7 @@ export function UrgentForm({
         </p>
       </header>
 
+      <CategoryPicker value={categoryId} onChange={setCategoryId} disabled={pending} />
       {error && <ActionAlert error={error} />}
 
       <div className="space-y-4 rounded-xl border border-line bg-surface p-3.5 sm:p-5">

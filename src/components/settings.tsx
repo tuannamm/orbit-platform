@@ -2,13 +2,14 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { useUndo } from "@/components/undo-toast";
 import { useDraftStore } from "@/components/draft-store";
 import { authClient } from "@/lib/auth-client";
 import { registerPush, removePush, testPush, begin } from "@/app/(app)/settings/actions";
 
 export function Settings({ publicKey, retryRun }: { publicKey: string; retryRun?: string }) {
   const router = useRouter();
-  const { clearAllDrafts } = useDraftStore();
+  const { notify } = useUndo();
 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -17,38 +18,27 @@ export function Settings({ publicKey, retryRun }: { publicKey: string; retryRun?
     () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !matchMedia("(display-mode: standalone)").matches,
     () => false,
   );
-  async function run(action: "enable" | "test" | "start") {
+  async function run(action: "test" | "start") {
     setBusy(true);
     setMessage("");
     try {
       const unsupported = "Thiết bị hoặc máy chủ chưa hỗ trợ thông báo.";
       if (!publicKey || !("Notification" in window) || !navigator.serviceWorker || !window.PushManager)
         return setMessage(unsupported);
-      if (action === "enable" && (await Notification.requestPermission()) !== "granted")
-        return setMessage("Hãy cho phép thông báo trong cài đặt thiết bị.");
       await navigator.serviceWorker.register("/sw.js");
       const { pushManager } = await navigator.serviceWorker.ready;
       if (!pushManager) return setMessage(unsupported);
-      const sub =
-        (await pushManager.getSubscription()) ??
-        (action === "enable"
-          ? await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })
-          : null);
+      const sub = await pushManager.getSubscription();
       if (!sub) return setMessage("Hãy bật thông báo trên thiết bị này trước.");
       await registerPush(sub.toJSON());
-      if (action === "enable") setMessage("Đã bật thông báo.");
-      if (action === "test")
-        setMessage(
-          (await testPush(sub.endpoint))
-            ? "Đã gửi thử. Hãy kiểm tra thông báo."
-            : "Máy chủ chưa gửi được thông báo. Hãy thử lại sau hoặc bật lại thông báo.",
-        );
-      if (action === "start")
-        setMessage(
-          (await begin(sub.endpoint, retryRun))
-            ? "Đã tạo đợt thử. Kiểm tra lịch bên dưới."
-            : "Đã có đợt thử đang chạy.",
-        );
+      if (action === "test") {
+        if (await testPush(sub.endpoint)) notify("Đã gửi thử. Hãy kiểm tra thông báo.");
+        else setMessage("Máy chủ chưa gửi được thông báo. Hãy thử lại sau hoặc bật lại thông báo.");
+      }
+      if (action === "start") {
+        if (await begin(sub.endpoint, retryRun)) notify("Đã tạo đợt thử. Kiểm tra lịch bên dưới.");
+        else setMessage("Đã có đợt thử đang chạy.");
+      }
       router.refresh();
     } catch {
       setMessage("Máy chủ không xử lý được yêu cầu. Kiểm tra kết nối và quyền thông báo rồi thử lại.");
@@ -61,14 +51,11 @@ export function Settings({ publicKey, retryRun }: { publicKey: string; retryRun?
       <div className="overflow-hidden rounded-xl border border-line bg-surface">
         {install ? (
           <div className="border-b border-line p-4 text-sm">
-            Trong Safari, nhấn Chia sẻ, chọn Thêm vào Màn hình chính, rồi mở Orbit từ biểu tượng mới để bật
+            Trong Safari, nhấn Chia sẻ, chọn Thêm vào Màn hình chính, rồi mở Orbit từ biểu tượng mới để thử
             thông báo.
           </div>
         ) : (
           <div className="flex flex-wrap gap-2 border-b border-line p-4">
-            <button type="button" className="button button-primary" disabled={busy} onClick={() => run("enable")}>
-              Bật thông báo
-            </button>
             <button type="button" className="button" disabled={busy} onClick={() => run("test")}>
               Gửi thử
             </button>
@@ -86,12 +73,35 @@ export function Settings({ publicKey, retryRun }: { publicKey: string; retryRun?
           <button type="button" className="button button-quiet" onClick={() => router.refresh()}>
             Cập nhật kết quả
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AccountSection({ email }: { email: string }) {
+  const router = useRouter();
+  const { clearAllDrafts } = useDraftStore();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  return (
+    <section className="space-y-2" aria-labelledby="account-heading">
+      <div className="bloc-heading-row">
+        <h2 id="account-heading" className="bloc-heading">
+          Tài khoản
+        </h2>
+      </div>
+      <div className="rounded-xl border border-line bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <p className="min-w-0 wrap-anywhere text-sm font-medium text-ink">{email}</p>
           <button
             type="button"
-            className="button button-quiet"
+            className="button button-quiet shrink-0"
             disabled={busy}
             onClick={async () => {
               setBusy(true);
+              setMessage("");
               try {
                 const registration = await navigator.serviceWorker?.getRegistration("/");
                 const sub = await registration?.pushManager?.getSubscription();
@@ -110,10 +120,15 @@ export function Settings({ publicKey, retryRun }: { publicKey: string; retryRun?
               }
             }}
           >
-            Đăng xuất
+            {busy ? "Đang đăng xuất…" : "Đăng xuất"}
           </button>
         </div>
+        {message && (
+          <p role="alert" className="border-t border-danger bg-danger-bg px-4 py-3 text-sm text-danger">
+            {message}
+          </p>
+        )}
       </div>
-    </div>
+    </section>
   );
 }

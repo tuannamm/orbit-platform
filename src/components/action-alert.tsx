@@ -3,6 +3,12 @@ export type InlineError = {
   unauthenticated: boolean;
 };
 
+export const REMINDER_WARNING_TEXT = "Đã lưu, nhưng có thể thiếu lời nhắc.";
+
+export function withReminderWarning(message: string, warning?: boolean): string {
+  return warning ? `${message} ${REMINDER_WARNING_TEXT}` : message;
+}
+
 export function ActionAlert({ error, className = "" }: { error: InlineError; className?: string }) {
   return (
     <p

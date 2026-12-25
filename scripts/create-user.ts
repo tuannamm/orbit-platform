@@ -1,3 +1,4 @@
+import { createDefaultCategories } from "../src/lib/categories.ts";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { betterAuth } from "better-auth";
@@ -21,7 +22,8 @@ const auth = betterAuth({
   emailAndPassword: { ...authOptions.emailAndPassword, disableSignUp: false, autoSignIn: false },
 });
 try {
-  await auth.api.signUpEmail({ body: { email, password, name: email.split("@")[0] } });
+  const { user } = await auth.api.signUpEmail({ body: { email, password, name: email.split("@")[0] } });
+  await createDefaultCategories(user.id);
   console.log(`Created ${email}`);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

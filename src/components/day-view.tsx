@@ -1,12 +1,20 @@
 "use client";
 
+import { SwipeRow } from "@/components/swipe-row";
 import Link from "next/link";
+import { CategoryLabel } from "@/components/category-label";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
-import { ActionAlert, type InlineError } from "@/components/action-alert";
+import {
+  ActionAlert,
+  type InlineError,
+  REMINDER_WARNING_TEXT,
+  withReminderWarning,
+} from "@/components/action-alert";
 import { DatePickerDialog } from "@/components/date-picker";
 import { eventDraftKey, taskDraftKey, useDraftStore } from "@/components/draft-store";
+import { decidedStorageKey, readDecidedIds } from "@/components/review-storage";
 import { EventForm } from "@/components/event-form";
 import { TaskEditorForm } from "@/components/task-item";
 import { TaskList } from "@/components/task-list";
@@ -58,16 +66,28 @@ function TimedItemRow({
   onToggleTaskDone: (id: string, done: boolean) => void;
   onCancelOccurrence: (id: string, title: string) => void;
 }) {
-  const { drafts, openTask, openEvent, closeDraft, registerMounted } = useDraftStore();
+  const { drafts, openTask, openEvent, closeDraft, registerMounted, updateTaskDraft, updateEventDraft } = useDraftStore();
+  const openButtonRef = useRef<HTMLButtonElement>(null);
   const key = item.kind === "task" ? taskDraftKey(item.id) : eventDraftKey(item.id);
   const isEditing = Boolean(drafts[key]);
   const hasOverlap = item.overlaps.length > 0;
+  const categoryId = item.kind === "task" ? item.task.categoryId : item.event.categoryId;
+  const repeats = item.kind === "event" && item.event.repeatsWeekly;
+  const metadata = (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+              <CategoryLabel categoryId={categoryId} />
+              {repeats && <span>{categoryId ? "· " : ""}Lặp hằng tuần</span>}
+              <span>{categoryId || repeats ? "· " : ""}{formatDurationVi(item.durationMinutes)}</span>
+              {item.kind === "event" && item.event.location && <span className="wrap-anywhere">· {item.event.location}</span>}
+            </div>
+  );
 
   useEffect(() => registerMounted(key), [registerMounted, key]);
 
   function toggleEdit() {
     if (isEditing) {
       closeDraft(key);
+      requestAnimationFrame(() => openButtonRef.current?.focus());
     } else if (item.kind === "task") {
       openTask(item.task, today);
     } else {
@@ -76,14 +96,14 @@ function TimedItemRow({
   }
 
   return (
-    <li className="border-b border-line last:border-b-0">
+    <SwipeRow editing={isEditing} id={item.id} title={item.title} kind={item.kind} weekly={item.kind === "event" && Boolean(item.event.repeatsWeekly)} onCancelOccurrence={() => onCancelOccurrence(item.id, item.title)} className="border-b border-line last:border-b-0">
       <div
-        className={`grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-3 px-2 py-3 sm:grid-cols-[84px_minmax(0,1fr)] ${
+        className={`grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-3 px-2 py-2 sm:grid-cols-[84px_minmax(0,1fr)] ${
           hasOverlap && !item.leaveTime ? "bg-warn-bg" : ""
         }`}
       >
         <div
-          className={`text-sm font-bold leading-snug tabular-nums ${
+          className={`pt-1.5 text-sm font-semibold leading-snug tabular-nums ${
             hasOverlap ? "text-warn-ink" : "text-ink"
           }`}
         >
@@ -96,10 +116,10 @@ function TimedItemRow({
 
         <div className="flex min-w-0 items-start gap-2">
           {item.kind === "task" && (
-            <label className="mt-[-6px] flex size-11 shrink-0 cursor-pointer items-center justify-center">
+            <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
               <input
                 type="checkbox"
-                className="size-5 accent-accent"
+                className="size-[20px] accent-accent"
                 aria-label={`Xong: ${item.title}`}
                 checked={item.done}
                 disabled={pending}
@@ -108,40 +128,20 @@ function TimedItemRow({
             </label>
           )}
           <div className="min-w-0 flex-1">
-            <button
-              type="button"
-              className="min-h-11 w-full cursor-pointer text-left"
-              aria-expanded={isEditing}
-              onClick={toggleEdit}
-            >
-              <span
-                className={`block wrap-anywhere text-base font-semibold ${
-                  item.done ? "text-muted line-through" : "text-ink"
-                }`}
-              >
-                {item.title}
-              </span>
-              {item.kind === "event" && (item.event.repeatsWeekly || item.event.location) && (
-                <span className="mt-0.5 block wrap-anywhere text-xs text-muted">
-                  {item.event.repeatsWeekly && item.event.location
-                    ? `Lặp hằng tuần (${item.event.location})`
-                    : item.event.repeatsWeekly
-                      ? "Lặp hằng tuần"
-                      : item.event.location}
-                </span>
-              )}
-            </button>
+            {isEditing && drafts[key] ? (
+              <div className="flex items-start gap-2">
+                <textarea autoFocus aria-label={item.kind === "task" ? "Tên việc" : "Tên lịch hẹn"} name="title" rows={1} maxLength={500} value={drafts[key].fields.title} onChange={(event) => item.kind === "task" ? updateTaskDraft(item.id, { title: event.target.value }) : updateEventDraft(item.id, { title: event.target.value })} className="min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-semibold text-ink [field-sizing:content]" />
+                <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label="Đóng" onClick={toggleEdit}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
+              </div>
+            ) : (
+              <button ref={openButtonRef} type="button" className="min-h-11 w-full cursor-pointer py-1.5 text-left" aria-expanded={false} onClick={toggleEdit}>
+                <span className={`block wrap-anywhere text-base font-semibold ${item.done ? "text-muted line-through" : "text-ink"}`}>{item.title}</span>
 
-            {item.kind === "event" && item.event.repeatsWeekly && (
-              <button
-                type="button"
-                className="button button-quiet mt-2 px-3"
-                disabled={pending}
-                onClick={() => onCancelOccurrence(item.id, item.title)}
-              >
-                Hủy buổi này
+                {metadata}
               </button>
             )}
+
+            {isEditing && metadata}
           </div>
         </div>
       </div>
@@ -149,36 +149,46 @@ function TimedItemRow({
       {isEditing && item.kind === "task" && (
         <TaskEditorForm
           task={item.task}
+          inlineTitle
           today={today}
           onSaved={() => closeDraft(key)}
           onDeleted={() => closeDraft(key)}
-          onCancel={() => closeDraft(key)}
+          onCancel={toggleEdit}
         />
       )}
+      {isEditing && item.kind === "event" && item.event.repeatsWeekly && <div className="px-3 py-2"><button type="button" className="button button-quiet" disabled={pending} onClick={() => onCancelOccurrence(item.id, item.title)}>Hủy buổi này</button></div>}
       {isEditing && item.kind === "event" && (
         <EventForm
           event={item.event}
+          inlineTitle
           initialDate={date}
           today={today}
           onDone={() => closeDraft(key)}
-          onCancel={() => closeDraft(key)}
+          onCancel={toggleEdit}
         />
       )}
-    </li>
+    </SwipeRow>
   );
 }
 
 export function DayView({
   data,
   initialNowMs,
-  hasOpenReview = false,
+  review = null,
 }: {
   data: DayData;
   initialNowMs: number;
-  hasOpenReview?: boolean;
+  review?: { userId: string; day: string; taskIds: string[] } | null;
 }) {
   const router = useRouter();
   const { notify } = useUndo();
+
+  const [decided, setDecided] = useState<{ key: string; ids: string[] } | null>(null);
+  const reviewKey = review ? decidedStorageKey(review.userId, review.day) : null;
+  useEffect(() => {
+    if (reviewKey) queueMicrotask(() => setDecided({ key: reviewKey, ids: readDecidedIds(reviewKey) }));
+  }, [reviewKey]);
+  const hasOpenReview = Boolean(review && decided?.key === reviewKey && review.taskIds.some((id) => !decided.ids.includes(id)));
 
   const [nowMs, setNowMs] = useState(initialNowMs);
   const [addingEvent, setAddingEvent] = useState(false);
@@ -249,6 +259,8 @@ export function DayView({
       const res = await callTaskAction(() => setTaskDone(id, nextDone), ACTION_ERROR.update);
       if (!res.ok) {
         setRowError({ message: res.error, unauthenticated: res.code === "unauthenticated" });
+      } else if (res.reminderWarning) {
+        notify(REMINDER_WARNING_TEXT);
       }
     });
   }
@@ -268,17 +280,22 @@ export function DayView({
           setRowError({ message: res.error, unauthenticated: res.code === "unauthenticated" });
           return;
         }
-        notify(`Đã hủy buổi "${title}".`, async () => {
-          const restored = await callTaskAction(
-            () => restoreOccurrence(eventId, data.date),
-            ACTION_ERROR.update,
-          );
-          if (!restored.ok) {
-            notify(restored.error, undefined, {
-              unauthenticated: restored.code === "unauthenticated",
-            });
-          }
-        });
+        notify(
+          withReminderWarning(`Đã hủy buổi "${title}".`, res.reminderWarning),
+          async () => {
+            const restored = await callTaskAction(
+              () => restoreOccurrence(eventId, data.date),
+              ACTION_ERROR.update,
+            );
+            if (!restored.ok) {
+              notify(restored.error, undefined, {
+                unauthenticated: restored.code === "unauthenticated",
+              });
+            } else if (restored.reminderWarning) {
+              notify(REMINDER_WARNING_TEXT);
+            }
+          },
+        );
       } finally {
         cancelFlightRef.current.delete(flightKey);
       }
@@ -388,9 +405,9 @@ export function DayView({
         )}
 
         {/* Quiet total line */}
-        <p className="text-sm text-muted tabular-nums">
-          Đã xếp {formatDurationVi(totalMinutes)} ({isToday ? "hôm nay" : "ngày này"}) · {formatDurationVi(data.totals.durationMinutes)} việc và lịch, {formatDurationVi(data.totals.travelMinutes)} di chuyển
-        </p>
+        {totalMinutes > 0 && <p className="text-sm text-muted tabular-nums">
+          Đã xếp {formatDurationVi(totalMinutes)}{data.totals.travelMinutes > 0 && `, gồm ${formatDurationVi(data.totals.travelMinutes)} di chuyển`}
+        </p>}
 
         {/* Quiet actions row */}
         <div className="flex flex-wrap items-center gap-3">

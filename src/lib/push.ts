@@ -114,10 +114,14 @@ export async function startRun(
 }
 
 type Sub = typeof s.$inferSelect;
-export async function push(sub: Sub, id?: string, token?: string) {
+export async function push(sub: Sub, id?: string, token?: string, reminder?: {
+  title: string; body: string; url: string; tag: string; ttl: number;
+}) {
   const origin = new URL(process.env.BETTER_AUTH_URL!);
   if (origin.protocol !== "https:" || !allowed(sub.endpoint)) throw Error("Invalid origin");
-  const notification = {
+  const notification = reminder ? {
+    title: reminder.title, body: reminder.body, tag: reminder.tag, navigate: origin.origin + reminder.url,
+  } : {
     title: "Orbit",
     body: id ? "Nhắc thử theo lịch" : "Thông báo thử",
     navigate: origin.origin + "/settings",
@@ -135,6 +139,7 @@ export async function push(sub: Sub, id?: string, token?: string) {
           privateKey: process.env.VAPID_PRIVATE_KEY!,
         },
         timeout: 10000,
+        ...(reminder ? { TTL: reminder.ttl } : {}),
         urgency: "high",
       },
     );

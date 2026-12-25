@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { getCategories } from "@/lib/categories";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { TaskList } from "@/components/task-list";
 import { db } from "@/db";
@@ -5,8 +7,11 @@ import { tasks } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { localDate } from "@/lib/tasks";
 
-export default async function InboxPage() {
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
   const user = await requireUser();
+  const categories = await getCategories(user.id);
+  const { category } = await searchParams;
+  const selected = categories.find(row => row.id === category)?.id;
   const rows = await db
     .select()
     .from(tasks)
@@ -17,11 +22,13 @@ export default async function InboxPage() {
     <div className="mx-auto max-w-2xl space-y-6">
       <header className="border-b border-line pb-3">
         <h1 className="text-2xl font-bold tracking-tight">Inbox</h1>
-        <p className="mt-1 text-sm text-muted">Việc chưa xếp ngày. Chạm để chọn ngày làm hoặc giờ cụ thể.</p>
       </header>
+      {rows.some(row => row.categoryId) && <nav aria-label="Lọc Inbox theo category" className="flex max-w-full gap-2 overflow-x-auto pb-1">
+        {[{ id: "", name: "Tất cả" }, ...categories.filter(category => rows.some(row => row.categoryId === category.id))].map(category => <Link key={category.id} href={category.id ? `/inbox?category=${category.id}` : "/inbox"} aria-current={(selected ?? "") === category.id ? "page" : undefined} className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-line px-3 text-sm text-muted aria-[current=page]:border-accent aria-[current=page]:bg-surface-2 aria-[current=page]:text-accent">{category.name}</Link>)}
+      </nav>}
       <TaskList
         title="Chưa xếp ngày"
-        tasks={rows}
+        tasks={selected ? rows.filter(row => row.categoryId === selected) : rows}
         today={localDate()}
         empty="Inbox trống. Nghĩ ra gì thì ghi vào ô phía trên."
       />

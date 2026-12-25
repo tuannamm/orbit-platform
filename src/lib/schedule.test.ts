@@ -18,6 +18,7 @@ import {
 
 function makeTask(overrides: Partial<Task> & { id: string; title?: string }): Task {
   return {
+    categoryId: null, categoryUndoId: null,
     userId: "u1",
     title: overrides.title ?? overrides.id,
     notes: "",
@@ -36,6 +37,7 @@ function makeTask(overrides: Partial<Task> & { id: string; title?: string }): Ta
 
 function makeEvent(overrides: Partial<EventRow> & { id: string; title?: string }): EventRow {
   return {
+    categoryId: null, categoryUndoId: null,
     userId: "u1",
     title: overrides.title ?? overrides.id,
     location: "",

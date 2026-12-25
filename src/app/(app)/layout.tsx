@@ -1,8 +1,11 @@
+import { CategoryProvider } from "@/components/category-store";
+import { getCategories } from "@/lib/categories";
 import { AppRefresh } from "@/components/app-refresh";
 import { DraftProvider } from "@/components/draft-store";
 import { BottomNav, TopNav } from "@/components/nav";
 import { OrphanedDrafts } from "@/components/orphaned-drafts";
 import { QuickAdd } from "@/components/quick-add";
+import { ReminderRefresh } from "@/components/reminder-settings";
 import { UndoProvider } from "@/components/undo-toast";
 import { requireUser } from "@/lib/session";
 import { localDate } from "@/lib/tasks";
@@ -10,8 +13,9 @@ import { localDate } from "@/lib/tasks";
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   const today = localDate();
+  const categories = await getCategories(user.id);
   return (
-    <DraftProvider key={user.id}>
+    <CategoryProvider value={categories}><DraftProvider key={user.id}>
       <UndoProvider key={user.id}>
         <AppRefresh serverToday={today} />
         <a
@@ -20,11 +24,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         >
           Tới nội dung chính
         </a>
-        <div className="flex min-h-dvh flex-col pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8">
+        <div data-user-id={user.id} className="flex min-h-dvh flex-col pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8">
           <TopNav />
+          <ReminderRefresh />
           <div className="mx-auto w-full max-w-[1180px] flex-1 px-4 pt-4 lg:px-5 lg:pt-6">
             <QuickAdd today={today} />
-            <main id="main-content" className="mt-5 lg:mt-6" tabIndex={-1}>
+            <main id="main-content" className="mt-2 lg:mt-4" tabIndex={-1}>
               <OrphanedDrafts />
               {children}
             </main>
@@ -32,6 +37,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <BottomNav />
         </div>
       </UndoProvider>
-    </DraftProvider>
+    </DraftProvider></CategoryProvider>
   );
 }

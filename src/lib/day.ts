@@ -1,3 +1,5 @@
+import { checkCategory } from "./categories.ts";
+import { runReminderAction } from "./reminders.ts";
 import { and, asc, between, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { type EventRow, type Task, eventCancellations, events, tasks } from "../db/schema.ts";
@@ -30,21 +32,25 @@ import {
   parseUpdateEventForm,
   parseUpdateTaskForm,
   runDataAction,
-  runTaskAction,
 } from "./tasks.ts";
 
 const PURGE_AFTER_MS = 24 * 60 * 60 * 1000;
 
-function normalizeTask(row: Task): Task {
+export function normalizeTask(row: Task): Task {
   return row.startTime === null ? row : { ...row, startTime: normalizeTime(row.startTime) };
 }
 
-function normalizeEvent(row: EventRow): EventRow {
+export function normalizeEvent(row: EventRow): EventRow {
   return { ...row, startTime: normalizeTime(row.startTime) };
 }
 
 function ownTask(id: string, userId: string) {
   return and(eq(tasks.id, id), eq(tasks.userId, userId), isNull(tasks.deletedAt));
+}
+
+async function taskExists(id: string, userId: string) {
+  const [row] = await db.select({ id: tasks.id }).from(tasks).where(ownTask(id, userId));
+  return !!row;
 }
 
 function ownDeletedTask(id: string, userId: string) {
@@ -59,7 +65,7 @@ function ownDeletedEvent(id: string, userId: string) {
   return and(eq(events.id, id), eq(events.userId, userId), isNotNull(events.deletedAt));
 }
 
-function eventOverlapsRange(userId: string, rangeStart: string, rangeEnd: string) {
+export function eventOverlapsRange(userId: string, rangeStart: string, rangeEnd: string) {
   return and(
     eq(events.userId, userId),
     isNull(events.deletedAt),
@@ -74,7 +80,7 @@ function eventOverlapsRange(userId: string, rangeStart: string, rangeEnd: string
   );
 }
 
-async function cancellationsByEvent(
+export async function cancellationsByEvent(
   eventRows: EventRow[],
   rangeStart: string,
   rangeEnd: string,
@@ -255,28 +261,30 @@ export function createActions(deps: {
 
   return {
     addTask(form: FormData): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => parseAddTaskForm(form),
         getUser: deps.getUser,
-        mutate: async (user, input) => {
+        mutate: async (user, input) => db.transaction(async tx => {
+          await checkCategory(tx, user.id, input.categoryId);
           if (!input.id) {
-            await db.insert(tasks).values({ userId: user.id, ...input });
-            return true;
+            const [row] = await tx.insert(tasks).values({ userId: user.id, ...input }).returning({ id: tasks.id });
+            return { kind: "task", id: row.id };
           }
-          const inserted = await db
+          const inserted = await tx
             .insert(tasks)
             .values({ userId: user.id, ...input })
             .onConflictDoNothing({ target: tasks.id })
             .returning({ id: tasks.id });
-          if (inserted.length > 0) return true;
+          if (inserted.length > 0) return { kind: "task", id: inserted[0].id };
           // Includes soft-deleted rows owned by this user so retries stay idempotent without restoring.
-          const [existing] = await db
+          const [existing] = await tx
             .select({ id: tasks.id })
             .from(tasks)
             .where(and(eq(tasks.id, input.id), eq(tasks.userId, user.id)));
-          if (existing) return true;
+          if (existing) return { kind: "task", id: existing.id };
           throw new Error("Duplicate id");
-        },
+        }),
         onSuccess: deps.revalidate,
         onError: logError("addTask"),
         fallbackError: ACTION_ERROR.save,
@@ -285,11 +293,13 @@ export function createActions(deps: {
     },
 
     updateTask(id: string, form: FormData): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => ({ id: parseTaskId(id), patch: parseUpdateTaskForm(form) }),
         getUser: deps.getUser,
         mutate: async (user, input) =>
           db.transaction(async (tx) => {
+            await checkCategory(tx, user.id, input.patch.categoryId);
             const [existing] = await tx
               .select()
               .from(tasks)
@@ -299,10 +309,14 @@ export function createActions(deps: {
             const next = mergeTaskUpdate(existing, input.patch);
             const updated = await tx
               .update(tasks)
-              .set(next)
+              .set(input.patch.categoryId === undefined ? next : { ...next, categoryUndoId: null })
               .where(ownTask(input.id, user.id))
               .returning({ id: tasks.id });
-            return updated.length > 0;
+            if (!updated.length) return false;
+            const changed = existing.plannedDate !== next.plannedDate ||
+              existing.startTime?.slice(0, 5) !== next.startTime?.slice(0, 5) ||
+              existing.travelMinutes !== next.travelMinutes || existing.remindMinutes !== next.remindMinutes;
+            return changed ? { kind: "task" as const, id: input.id } : true;
           }),
         onSuccess: deps.revalidate,
         onError: logError("updateTask"),
@@ -312,7 +326,8 @@ export function createActions(deps: {
     },
 
     deleteTask(id: string): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => parseTaskId(id),
         getUser: deps.getUser,
         mutate: async (user, taskId) =>
@@ -323,7 +338,10 @@ export function createActions(deps: {
               .set({ deletedAt: at })
               .where(ownTask(taskId, user.id))
               .returning({ id: tasks.id });
-            if (deleted.length === 0) return false;
+            if (deleted.length === 0) {
+              const [existing] = await tx.select({ id: tasks.id }).from(tasks).where(ownDeletedTask(taskId, user.id));
+              return Boolean(existing);
+            }
             await purgeOldDeleted(tx, user.id, at);
             return true;
           }),
@@ -335,7 +353,8 @@ export function createActions(deps: {
     },
 
     restoreTask(id: string): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => parseTaskId(id),
         getUser: deps.getUser,
         mutate: async (user, taskId) => {
@@ -344,7 +363,7 @@ export function createActions(deps: {
             .set({ deletedAt: null })
             .where(ownDeletedTask(taskId, user.id))
             .returning({ id: tasks.id });
-          return restored.length > 0;
+          return restored.length > 0 && { kind: "task", id: taskId };
         },
         onSuccess: deps.revalidate,
         onError: logError("restoreTask"),
@@ -354,7 +373,8 @@ export function createActions(deps: {
     },
 
     setTaskDone(id: string, done: boolean): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => ({ id: parseTaskId(id), done: parseDone(done) }),
         getUser: deps.getUser,
         mutate: async (user, input) => {
@@ -363,9 +383,10 @@ export function createActions(deps: {
             .set({
               completedAt: input.done ? sql`coalesce(${tasks.completedAt}, ${now().toISOString()}::timestamptz)` : null,
             })
-            .where(ownTask(input.id, user.id))
+            .where(and(ownTask(input.id, user.id), input.done ? undefined : isNotNull(tasks.completedAt)))
             .returning({ id: tasks.id });
-          return updated.length > 0;
+          if (!updated.length) return taskExists(input.id, user.id);
+          return input.done || { kind: "task", id: input.id };
         },
         onSuccess: deps.revalidate,
         onError: logError("setTaskDone"),
@@ -375,16 +396,19 @@ export function createActions(deps: {
     },
 
     planToday(id: string): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => parseTaskId(id),
         getUser: deps.getUser,
         mutate: async (user, taskId) => {
+          const today = localDate(now());
           const updated = await db
             .update(tasks)
-            .set({ plannedDate: localDate(now()) })
-            .where(ownTask(taskId, user.id))
+            .set({ plannedDate: today })
+            .where(and(ownTask(taskId, user.id), sql`${tasks.plannedDate} is distinct from ${today}::date`))
             .returning({ id: tasks.id });
-          return updated.length > 0;
+          if (!updated.length) return taskExists(taskId, user.id);
+          return { kind: "task", id: taskId };
         },
         onSuccess: deps.revalidate,
         onError: logError("planToday"),
@@ -394,27 +418,29 @@ export function createActions(deps: {
     },
 
     addEvent(form: FormData): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => parseAddEventForm(form),
         getUser: deps.getUser,
-        mutate: async (user, input) => {
+        mutate: async (user, input) => db.transaction(async tx => {
+          await checkCategory(tx, user.id, input.categoryId);
           if (!input.id) {
-            await db.insert(events).values({ userId: user.id, ...input });
-            return true;
+            const [row] = await tx.insert(events).values({ userId: user.id, ...input }).returning({ id: events.id });
+            return { kind: "event", id: row.id };
           }
-          const inserted = await db
+          const inserted = await tx
             .insert(events)
             .values({ userId: user.id, ...input })
             .onConflictDoNothing({ target: events.id })
             .returning({ id: events.id });
-          if (inserted.length > 0) return true;
-          const [existing] = await db
+          if (inserted.length > 0) return { kind: "event", id: inserted[0].id };
+          const [existing] = await tx
             .select({ id: events.id })
             .from(events)
             .where(and(eq(events.id, input.id), eq(events.userId, user.id)));
-          if (existing) return true;
+          if (existing) return { kind: "event", id: existing.id };
           throw new Error("Duplicate id");
-        },
+        }),
         onSuccess: deps.revalidate,
         onError: logError("addEvent"),
         fallbackError: ACTION_ERROR.save,
@@ -423,11 +449,13 @@ export function createActions(deps: {
     },
 
     updateEvent(id: string, form: FormData): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => ({ id: parseEventId(id), patch: parseUpdateEventForm(form) }),
         getUser: deps.getUser,
         mutate: async (user, input) =>
           db.transaction(async (tx) => {
+            await checkCategory(tx, user.id, input.patch.categoryId);
             const [existing] = await tx
               .select()
               .from(events)
@@ -437,10 +465,14 @@ export function createActions(deps: {
             const next = mergeEventUpdate(existing, input.patch);
             const updated = await tx
               .update(events)
-              .set(next)
+              .set(input.patch.categoryId === undefined ? next : { ...next, categoryUndoId: null })
               .where(ownEvent(input.id, user.id))
               .returning({ id: events.id });
-            return updated.length > 0;
+            if (!updated.length) return false;
+            const changed = existing.date !== next.date || existing.repeatsWeekly !== next.repeatsWeekly || existing.repeatUntil !== next.repeatUntil ||
+              existing.startTime?.slice(0, 5) !== next.startTime?.slice(0, 5) ||
+              existing.travelMinutes !== next.travelMinutes || existing.remindMinutes !== next.remindMinutes;
+            return changed ? { kind: "event" as const, id: input.id } : true;
           }),
         onSuccess: deps.revalidate,
         onError: logError("updateEvent"),
@@ -451,7 +483,8 @@ export function createActions(deps: {
     },
 
     deleteEvent(id: string): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => parseEventId(id),
         getUser: deps.getUser,
         mutate: async (user, eventId) =>
@@ -462,7 +495,10 @@ export function createActions(deps: {
               .set({ deletedAt: at })
               .where(ownEvent(eventId, user.id))
               .returning({ id: events.id });
-            if (deleted.length === 0) return false;
+            if (deleted.length === 0) {
+              const [existing] = await tx.select({ id: events.id }).from(events).where(ownDeletedEvent(eventId, user.id));
+              return Boolean(existing);
+            }
             await purgeOldDeleted(tx, user.id, at);
             return true;
           }),
@@ -475,7 +511,8 @@ export function createActions(deps: {
     },
 
     restoreEvent(id: string): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => parseEventId(id),
         getUser: deps.getUser,
         mutate: async (user, eventId) => {
@@ -484,7 +521,7 @@ export function createActions(deps: {
             .set({ deletedAt: null })
             .where(ownDeletedEvent(eventId, user.id))
             .returning({ id: events.id });
-          return restored.length > 0;
+          return restored.length > 0 && { kind: "event", id: eventId };
         },
         onSuccess: deps.revalidate,
         onError: logError("restoreEvent"),
@@ -495,7 +532,8 @@ export function createActions(deps: {
     },
 
     cancelOccurrence(id: string, date: string): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => ({ id: parseEventId(id), date: parseRequiredDate(date) }),
         getUser: deps.getUser,
         mutate: async (user, input) =>
@@ -527,7 +565,8 @@ export function createActions(deps: {
     },
 
     restoreOccurrence(id: string, date: string): Promise<ActionResult> {
-      return runTaskAction({
+      return runReminderAction({
+        now,
         parse: () => ({ id: parseEventId(id), date: parseRequiredDate(date) }),
         getUser: deps.getUser,
         mutate: async (user, input) =>
@@ -541,7 +580,7 @@ export function createActions(deps: {
               .delete(eventCancellations)
               .where(and(eq(eventCancellations.eventId, event.id), eq(eventCancellations.date, input.date)))
               .returning({ date: eventCancellations.date });
-            return deleted.length > 0;
+            return deleted.length > 0 && { kind: "event" as const, id: input.id, date: input.date };
           }),
         onSuccess: deps.revalidate,
         onError: logError("restoreOccurrence"),

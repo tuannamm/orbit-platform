@@ -8,6 +8,8 @@ import { addUrgent, previewUrgent, undoUrgent } from "@/app/review-actions";
 import { UrgentForm } from "@/components/urgent-form";
 
 const links = [
+  { href: "/overview", label: "Tổng quan", icon: <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7" /></svg> },
+  { href: "/calendar", label: "Lịch", icon: <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> },
   {
     href: "/",
     label: "Hôm nay",
@@ -38,16 +40,7 @@ const links = [
       </svg>
     ),
   },
-  {
-    href: "/settings",
-    label: "Cài đặt",
-    icon: (
-      <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2 2-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21h-3v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06-2-2 .06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3v-3h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06 2-2 .06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3h3v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06 2 2-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21v3h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
-    ),
-  },
+
 ];
 
 export function TopNav() {
@@ -59,6 +52,11 @@ export function TopNav() {
   function openUrgent() {
     setUrgentOpened(true);
     dialogRef.current?.showModal();
+    const input = dialogRef.current?.querySelector<HTMLInputElement>("input");
+    if (input && !input.disabled) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
   }
 
   function closeUrgent() {
@@ -68,23 +66,27 @@ export function TopNav() {
 
   return (
     <header className="border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex min-h-14 max-w-[1180px] items-center justify-between gap-3 px-4">
+      <div className="mx-auto flex min-h-14 max-w-[1180px] flex-wrap items-center justify-between gap-3 px-4">
         <Link href="/" className="flex min-h-11 items-center text-lg font-semibold tracking-tight text-ink">
           Orbit
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
             {links.map(({ href, label }) => (
               <Link
                 key={href}
                 href={href}
                 aria-current={path === href ? "page" : undefined}
-                className="flex min-h-11 items-center rounded px-3 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-bold aria-[current=page]:text-ink"
+                className="flex min-h-11 items-center rounded px-3 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-medium aria-[current=page]:text-ink"
               >
                 {label}
               </Link>
             ))}
           </nav>
+          <Link href="/settings" aria-label="Cài đặt" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface-2"><svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2 2-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21h-3v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06-2-2 .06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3v-3h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06 2-2 .06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3h3v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06 2 2-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21v3h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg></Link>
           <button
             ref={triggerRef}
             type="button"
@@ -135,16 +137,16 @@ export function BottomNav() {
       aria-label="Điều hướng chính trên điện thoại"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 px-2 py-1">
+      <div className="mx-auto flex max-w-lg overflow-x-auto px-1 py-1">
         {links.map(({ href, label, icon }) => (
           <Link
             key={href}
             href={href}
             aria-current={path === href ? "page" : undefined}
-            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded px-1 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-bold aria-[current=page]:text-ink"
+            className="flex min-h-14 min-w-max flex-1 flex-col items-center justify-center gap-0.5 rounded px-1 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-medium aria-[current=page]:text-ink"
           >
             {icon}
-            <span className="truncate">{label}</span>
+            <span className="whitespace-nowrap text-center leading-tight">{label}</span>
           </Link>
         ))}
       </div>

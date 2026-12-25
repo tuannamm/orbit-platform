@@ -1,8 +1,16 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { deleteTask, restoreTask, setTaskDone, updateTask } from "@/app/actions";
-import { ActionAlert, type InlineError } from "@/components/action-alert";
+import { SwipeRow } from "@/components/swipe-row";
+import { CategoryPicker } from "@/components/category-picker";
+import { CategoryLabel } from "@/components/category-label";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { setTaskDone, updateTask } from "@/app/actions";
+import {
+  ActionAlert,
+  type InlineError,
+  REMINDER_WARNING_TEXT,
+  withReminderWarning,
+} from "@/components/action-alert";
 import { DatePickerField } from "@/components/date-picker";
 import {
   initialTaskFields,
@@ -48,20 +56,22 @@ export function TaskEditorForm({
   task,
   today,
   onSaved,
-  onDeleted,
   onCancel,
+  inlineTitle = false,
 }: {
   task: Task;
   today: string;
   onSaved?: () => void;
   onDeleted?: () => void;
   onCancel?: () => void;
+  inlineTitle?: boolean;
 }) {
   const { notify } = useUndo();
   const {
     drafts,
     openTask,
     updateTaskDraft,
+    setTaskToday,
     closeDraft,
     acquireFlight,
     releaseFlight,
@@ -83,20 +93,14 @@ export function TaskEditorForm({
     if (!stored) openTask(task, today);
   }, [stored, openTask, task, today]);
 
-  const done = task.completedAt !== null;
   const liveToday = localDate();
-  // Base "Hôm nay" visibility on the opened item's saved date so typing startTime never hides it before saving.
-  const showPlanToday = !done && baselineTask.plannedDate !== liveToday;
   const dateConflict = Boolean(
     fields.plannedDate && fields.dueDate && fields.plannedDate > fields.dueDate,
   );
 
-  function submitUpdate(overridePlannedDate?: string) {
+  function submitUpdate() {
     if (!acquireFlight(key)) return;
-    const effectivePlannedDate =
-      overridePlannedDate !== undefined
-        ? overridePlannedDate
-        : (fields.plannedDate ?? "");
+    const effectivePlannedDate = fields.plannedDate ?? "";
 
     const changedEntries = buildTaskUpdateFields(baseline, {
       title: fields.title,
@@ -109,6 +113,7 @@ export function TaskEditorForm({
       remindMinutes: fields.remindMinutes,
     });
 
+    if (fields.categoryId !== baselineTask.categoryId) changedEntries.push(["categoryId", fields.categoryId ?? ""]);
     if (changedEntries.length === 0) {
       releaseFlight(key);
       closeDraft(key);
@@ -137,9 +142,10 @@ export function TaskEditorForm({
         }
         closeDraft(key);
         notify(
-          overridePlannedDate !== undefined
-            ? `Đã lưu "${fields.title.trim() || task.title}" vào hôm nay.`
-            : `Đã lưu "${fields.title.trim() || task.title}".`,
+          withReminderWarning(
+            `Đã lưu "${fields.title.trim() || task.title}".`,
+            result.reminderWarning,
+          ),
         );
         onSaved?.();
       } finally {
@@ -153,40 +159,6 @@ export function TaskEditorForm({
     submitUpdate();
   }
 
-  function handlePlanToday() {
-    submitUpdate(localDate());
-  }
-
-  function handleDelete() {
-    if (!acquireFlight(key)) return;
-    setError(null);
-    startTransition(async () => {
-      try {
-        const result = await callTaskAction(
-          () => deleteTask(task.id),
-          ACTION_ERROR.delete,
-        );
-        if (!result.ok) {
-          setError({
-            message: result.error,
-            unauthenticated: result.code === "unauthenticated",
-          });
-          return;
-        }
-        closeDraft(key);
-        onDeleted?.();
-        notify(`Đã xóa "${task.title}".`, async () => {
-          const restored = await callTaskAction(
-            () => restoreTask(task.id),
-            ACTION_ERROR.update,
-          );
-          if (!restored.ok) notify(restored.error);
-        });
-      } finally {
-        releaseFlight(key);
-      }
-    });
-  }
 
   return (
     <form
@@ -195,6 +167,7 @@ export function TaskEditorForm({
       noValidate
       onSubmit={handleSave}
     >
+      <CategoryPicker value={fields.categoryId} onChange={categoryId => updateTaskDraft(task.id, { categoryId })} disabled={pending} />
       {dateConflict && fields.plannedDate && fields.dueDate && (
         <p
           role="status"
@@ -207,7 +180,7 @@ export function TaskEditorForm({
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
+          {!inlineTitle && <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
             Tên việc
             <input
               className="field font-normal"
@@ -219,9 +192,18 @@ export function TaskEditorForm({
               maxLength={TITLE_MAX}
               aria-required="true"
             />
+          </label>}
+
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-semibold text-ink">
+            Làm hôm nay
+            <span className="relative inline-flex h-7 w-12 shrink-0 items-center">
+              <input type="checkbox" role="switch" className="peer sr-only" checked={fields.plannedDate === liveToday} onChange={(event) => setTaskToday(task.id, localDate(), event.target.checked)} />
+              <span aria-hidden="true" className="h-7 w-12 rounded-full border border-line bg-surface-2 peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent" />
+              <span aria-hidden="true" className="pointer-events-none absolute left-1 size-5 rounded-full bg-muted transition-transform peer-checked:translate-x-5 peer-checked:bg-on-accent" />
+            </span>
           </label>
 
-          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-2">
               <DatePickerField
                 name="plannedDate"
@@ -237,16 +219,7 @@ export function TaskEditorForm({
                   })
                 }
               />
-              {showPlanToday && (
-                <button
-                  type="button"
-                  className="button button-quiet w-fit px-3"
-                  disabled={pending}
-                  onClick={handlePlanToday}
-                >
-                  Hôm nay
-                </button>
-              )}
+
             </div>
             <DatePickerField
               name="dueDate"
@@ -331,11 +304,15 @@ export function TaskEditorForm({
                 step={5}
                 inputMode="numeric"
                 placeholder="Không nhắc"
+                aria-describedby={`task-remind-hint-${task.id}`}
                 value={fields.remindMinutes}
                 onChange={(event) =>
                   updateTaskDraft(task.id, { remindMinutes: event.target.value })
                 }
               />
+              <span id={`task-remind-hint-${task.id}`} className="text-xs font-normal text-muted">
+                Để trống là không nhắc.
+              </span>
             </label>
           </div>
 
@@ -362,7 +339,7 @@ export function TaskEditorForm({
           <button type="submit" className="button button-primary" disabled={pending}>
             Lưu thay đổi
           </button>
-          {onCancel && (
+          {onCancel && !inlineTitle && (
             <button
               type="button"
               className="button button-quiet"
@@ -376,21 +353,15 @@ export function TaskEditorForm({
             </button>
           )}
         </div>
-        <button
-          type="button"
-          className="button button-danger"
-          disabled={pending}
-          onClick={handleDelete}
-        >
-          Xóa việc
-        </button>
       </div>
     </form>
   );
 }
 
 export function TaskItem({ task, today }: { task: Task; today: string }) {
-  const { drafts, openTask, closeDraft, registerMounted } = useDraftStore();
+  const { notify } = useUndo();
+  const { drafts, openTask, closeDraft, registerMounted, updateTaskDraft } = useDraftStore();
+  const openButtonRef = useRef<HTMLButtonElement>(null);
   const key = taskDraftKey(task.id);
   const editing = Boolean(drafts[key]);
 
@@ -398,6 +369,11 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
   const [pending, startTransition] = useTransition();
 
   useEffect(() => registerMounted(key), [registerMounted, key]);
+
+  function closeEditor() {
+    closeDraft(key);
+    requestAnimationFrame(() => openButtonRef.current?.focus());
+  }
 
   const done = task.completedAt !== null;
   const late = !done && task.dueDate !== null && task.dueDate < today;
@@ -413,44 +389,37 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
           message: result.error,
           unauthenticated: result.code === "unauthenticated",
         });
+      } else if (result.reminderWarning) {
+        notify(REMINDER_WARNING_TEXT);
       }
     });
   }
 
   return (
-    <li className={pending ? "opacity-60" : undefined}>
+    <SwipeRow editing={editing} id={task.id} title={task.title} kind="task" className={pending ? "opacity-60" : undefined}>
       <div className="flex items-start gap-2 px-2 py-2">
-        <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+        <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
-            className="size-5 accent-accent"
+            className="size-[20px] accent-accent"
             aria-label={`Xong: ${task.title}`}
             checked={done}
             disabled={pending}
             onChange={() => handleRowAction(() => setTaskDone(task.id, !done))}
           />
         </label>
-        <button
-          type="button"
-          className="min-h-11 min-w-0 flex-1 cursor-pointer py-1.5 text-left"
-          aria-expanded={editing}
-          onClick={() => {
-            setError(null);
-            if (editing) closeDraft(key);
-            else openTask(task, today);
-          }}
-        >
-          <span
-            className={`block wrap-anywhere text-base font-medium ${
-              done ? "text-muted line-through" : "text-ink"
-            }`}
-          >
-            {task.title}
-          </span>
+        {editing && drafts[key]?.kind === "task" ? (
+          <div className="flex min-w-0 flex-1 items-start gap-2">
+            <textarea autoFocus aria-label="Tên việc" name="title" rows={1} maxLength={TITLE_MAX} value={drafts[key].fields.title} onChange={(event) => updateTaskDraft(task.id, { title: event.target.value })} className="min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-medium text-ink [field-sizing:content]" />
+            <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label="Đóng" onClick={closeEditor}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
+          </div>
+        ) : (
+        <button ref={openButtonRef} type="button" className="min-h-11 min-w-0 flex-1 cursor-pointer py-1.5 text-left" aria-expanded={false} onClick={() => { setError(null); openTask(task, today); }}>
+          <span className={`block wrap-anywhere text-base font-medium ${done ? "text-muted line-through" : "text-ink"}`}>{task.title}</span>
           {((task.plannedDate && task.plannedDate !== today) ||
             task.startTime ||
             task.durationMinutes ||
-            task.dueDate) && (
+            task.dueDate || task.categoryId) && (
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
               {task.plannedDate && task.plannedDate !== today && (
                 <span>
@@ -458,6 +427,7 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
                   <span aria-hidden="true">{formatShortTaskDate(task.plannedDate, today)}</span>
                 </span>
               )}
+              <CategoryLabel categoryId={task.categoryId} />
               {task.startTime && <span>{task.startTime.slice(0, 5)}</span>}
               {task.durationMinutes ? <span>{formatDurationVi(task.durationMinutes)}</span> : null}
               {task.dueDate && (
@@ -472,7 +442,7 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
               )}
             </span>
           )}
-        </button>
+        </button>)}
       </div>
 
       {error?.source === "row" && <ActionAlert error={error} className="mx-3 mb-3" />}
@@ -480,12 +450,13 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
       {editing && (
         <TaskEditorForm
           task={task}
+          inlineTitle
           today={today}
           onSaved={() => closeDraft(key)}
           onDeleted={() => closeDraft(key)}
-          onCancel={() => closeDraft(key)}
+          onCancel={closeEditor}
         />
       )}
-    </li>
+    </SwipeRow>
   );
 }

@@ -1,5 +1,6 @@
+import type { ColorKey } from "../lib/category-colors.ts";
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -60,9 +61,26 @@ export const rateLimit = pgTable("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
+export const categories = pgTable("categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: userId(),
+  name: text("name").notNull(),
+  color: text("color").$type<ColorKey>().notNull(),
+  position: integer("position").notNull(),
+  createdAt,
+}, t => [
+  uniqueIndex("categories_user_name_idx").on(t.userId, sql`lower(${t.name})`),
+  check("categories_name_length", sql`char_length(btrim("name")) >= 1 and char_length("name") <= 40`),
+  check("categories_color", sql`"color" in ('teal','blue','violet','pink','red','orange','yellow','slate')`),
+]);
+
+const categoryId = () => uuid("category_id").references(() => categories.id, { onDelete: "set null" });
+
 export const tasks = pgTable("tasks", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
+  categoryId: categoryId(),
+  categoryUndoId: uuid("category_undo_id"),
   title: text("title").notNull(),
   notes: text("notes").notNull().default(""),
   plannedDate: date("planned_date"),
@@ -87,6 +105,8 @@ export type Task = typeof tasks.$inferSelect;
 export const events = pgTable("events", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
+  categoryId: categoryId(),
+  categoryUndoId: uuid("category_undo_id"),
   title: text("title").notNull(),
   location: text("location").notNull().default(""),
   date: date("date").notNull(),
@@ -140,3 +160,18 @@ export const probes = pgTable("reminder_probes", {
   displayedAt: timestamp("displayed_at", { withTimezone: true }),
   error: text("error"),
 }, t => [index("probe_user_time_idx").on(t.userId, t.scheduledAt)]);
+
+export const userSettings = pgTable("user_settings", {
+  userId: userId().primaryKey(),
+  enabled: boolean("reminders_enabled").notNull().default(true),
+  openClaimAt: timestamp("open_claim_at", { withTimezone: true }),
+  lastOpenPlanAt: timestamp("last_open_plan_at", { withTimezone: true }),
+  reviewTime: time("review_time").notNull().default("22:30"),
+});
+
+export const sentReminders = pgTable("sent_reminders", {
+  userId: userId(),
+  key: text("key").notNull(),
+  endpoint: text("endpoint").notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.userId, t.key, t.endpoint] })]);
