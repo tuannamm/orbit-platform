@@ -6,8 +6,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Orbit",
     start_url: "/",
     display: "standalone",
-    theme_color: "#14181f",
-    background_color: "#f2f4f7",
+    theme_color: "#0b6b5c",
+    background_color: "#f4f6f5",
     icons: [192, 512].map((size) => ({
       src: "/orbit-" + size + ".png",
       sizes: size + "x" + size,

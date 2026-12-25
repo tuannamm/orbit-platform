@@ -20,7 +20,7 @@ export function OrphanedDrafts() {
       {orphans.map((draft) => (
         <section
           key={draft.key}
-          className="border border-line border-t-2 border-t-rule bg-surface"
+          className="rounded-xl border border-line bg-surface"
           aria-label={draft.kind === "task" ? "Bản nháp việc đang mở" : "Bản nháp lịch hẹn đang mở"}
         >
           <p className="px-4 pt-3 text-xs font-semibold text-muted">

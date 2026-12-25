@@ -7,6 +7,31 @@ import { DatePickerField } from "@/components/date-picker";
 import { useDraftStore } from "@/components/draft-store";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
 import { ACTION_ERROR, callTaskAction, localDate, TITLE_MAX } from "@/lib/tasks";
+import {
+  formatDurationVi,
+  formatShortTaskDate,
+  parseIsoDate,
+  WEEKDAYS_SHORT_VI,
+} from "@/lib/ui-dates";
+
+function formatQuickSummary(
+  plannedDate: string | null,
+  startTime: string,
+  durationMinutes: string,
+  today: string,
+): string {
+  const parts: string[] = [];
+  if (plannedDate) {
+    const parsed = parseIsoDate(plannedDate);
+    parts.push(`${WEEKDAYS_SHORT_VI[parsed.dayOfWeek]}, ${formatShortTaskDate(plannedDate, today)}`);
+  }
+  if (startTime) parts.push(startTime);
+  if (durationMinutes) {
+    const num = Number(durationMinutes);
+    if (Number.isFinite(num) && num > 0) parts.push(formatDurationVi(num));
+  }
+  return parts.join(", ");
+}
 
 export function QuickAdd({ today }: { today: string }) {
   const { acquireFlight, releaseFlight } = useDraftStore();
@@ -25,6 +50,17 @@ export function QuickAdd({ today }: { today: string }) {
   useEffect(() => {
     latestRef.current = { title, plannedDate, startTime, durationMinutes };
   }, [title, plannedDate, startTime, durationMinutes]);
+
+  const hasSchedule = Boolean(plannedDate || startTime || durationMinutes);
+  const summaryText = hasSchedule
+    ? formatQuickSummary(plannedDate, startTime, durationMinutes, today)
+    : "";
+
+  function clearSchedule() {
+    setPlannedDate(null);
+    setStartTime("");
+    setDurationMinutes("");
+  }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,33 +108,64 @@ export function QuickAdd({ today }: { today: string }) {
   return (
     <form noValidate data-quick-add="true" onSubmit={handleSubmit} className="space-y-2">
       <div className="flex gap-2">
-        <input
-          className="field min-w-0 flex-1"
-          name="title"
-          aria-label="Ghi nhanh việc mới"
-          placeholder="Ghi nhanh việc mới vào Inbox"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          maxLength={TITLE_MAX}
-          autoComplete="off"
-          aria-required="true"
-        />
+        <div className="relative min-w-0 flex-1">
+          <input
+            className="field pr-12"
+            name="title"
+            aria-label="Ghi nhanh việc mới"
+            placeholder="Ghi nhanh việc mới vào Inbox"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            maxLength={TITLE_MAX}
+            autoComplete="off"
+            aria-required="true"
+          />
+          <button
+            type="button"
+            aria-label="Thêm ngày và giờ"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+            className={`absolute top-0 right-0 flex size-11 cursor-pointer items-center justify-center rounded-lg transition-colors hover:text-ink ${
+              expanded || hasSchedule ? "text-accent" : "text-muted"
+            }`}
+          >
+            <svg
+              className="size-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <line x1="8" y1="3" x2="8" y2="7" />
+              <line x1="16" y1="3" x2="16" y2="7" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </button>
+        </div>
         <button type="submit" className="button button-primary" disabled={pending}>
           Lưu
         </button>
       </div>
 
-      {/* Always keep summary row mounted so blur never shifts the page and swallows taps. */}
-      <details
-        open={expanded}
-        onToggle={(event) => setExpanded(event.currentTarget.open)}
-        className="rounded border border-line bg-surface px-3"
-      >
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium text-muted hover:text-ink">
-          <span>Thêm ngày và giờ (không bắt buộc)</span>
-          <span className="text-xs text-quiet">{expanded ? "Thu gọn" : "Mở rộng"}</span>
-        </summary>
-        <div className="mt-2 grid gap-3 pb-3 sm:grid-cols-3">
+      {!expanded && summaryText && (
+        <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted tabular-nums">
+          <span>{summaryText}</span>
+          <button
+            type="button"
+            className="inline-flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
+            onClick={clearSchedule}
+          >
+            Xóa ngày giờ
+          </button>
+        </div>
+      )}
+
+      {expanded && (
+        <div className="grid gap-3 rounded-xl border border-line bg-surface p-3 sm:grid-cols-3">
           <DatePickerField
             name="plannedDate"
             label="Ngày làm"
@@ -144,7 +211,7 @@ export function QuickAdd({ today }: { today: string }) {
             </select>
           </label>
         </div>
-      </details>
+      )}
 
       {error ? (
         <ActionAlert error={error} />

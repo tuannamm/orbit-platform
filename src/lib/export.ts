@@ -1,0 +1,59 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { eventCancellations, events, tasks } from "../db/schema.ts";
+import { formatLogError } from "./tasks.ts";
+
+function vietnamMoment(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZoneName: "longOffset",
+  }).formatToParts(date);
+  const get = (type: string) => parts.find(part => part.type === type)!.value;
+  const offset = get("timeZoneName").replace("GMT", "") || "+00:00";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:${get("second")}.${String(date.getUTCMilliseconds()).padStart(3, "0")}${offset}`;
+}
+
+export async function exportData(userId: string, now = new Date()) {
+  const { db } = await import("../db/index.ts");
+  return db.transaction(async tx => {
+    const taskRows = await tx.select({
+      id: tasks.id, title: tasks.title, notes: tasks.notes, plannedDate: tasks.plannedDate,
+      dueDate: tasks.dueDate, startTime: tasks.startTime, durationMinutes: tasks.durationMinutes,
+      travelMinutes: tasks.travelMinutes, remindMinutes: tasks.remindMinutes,
+      completedAt: tasks.completedAt, createdAt: tasks.createdAt,
+    }).from(tasks).where(and(eq(tasks.userId, userId), isNull(tasks.deletedAt)));
+    const eventRows = await tx.select({
+      id: events.id, title: events.title, location: events.location, date: events.date,
+      startTime: events.startTime, durationMinutes: events.durationMinutes, travelMinutes: events.travelMinutes,
+      remindMinutes: events.remindMinutes, repeatsWeekly: events.repeatsWeekly, repeatUntil: events.repeatUntil,
+      createdAt: events.createdAt,
+    }).from(events).where(and(eq(events.userId, userId), isNull(events.deletedAt)));
+    const cancellations = await tx.select({ eventId: eventCancellations.eventId, date: eventCancellations.date })
+      .from(eventCancellations).innerJoin(events, eq(eventCancellations.eventId, events.id))
+      .where(and(eq(events.userId, userId), isNull(events.deletedAt)));
+    const byEvent = new Map<string, string[]>();
+    for (const row of cancellations) {
+      const dates = byEvent.get(row.eventId) ?? [];
+      dates.push(row.date);
+      byEvent.set(row.eventId, dates);
+    }
+    return {
+      formatVersion: 1, exportedAt: vietnamMoment(now),
+      tasks: taskRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), completedAt: row.completedAt ? vietnamMoment(row.completedAt) : null })),
+      events: eventRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), cancelledDates: (byEvent.get(row.id) ?? []).sort() })),
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+export async function exportResponse(getUser: () => Promise<{ id: string } | null | undefined>, load = exportData) {
+  const headers = { "Cache-Control": "no-store" };
+  try {
+    const user = await getUser();
+    if (!user) return new Response("Unauthorized", { status: 401, headers });
+    const data = await load(user.id);
+    const filename = `orbit-${data.exportedAt.slice(0, 10)}.json`;
+    return new Response(JSON.stringify(data, null, 2), { headers: { ...headers, "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="${filename}"` } });
+  } catch (error) {
+    console.error(formatLogError("export", error));
+    return new Response("Export failed", { status: 500, headers });
+  }
+}

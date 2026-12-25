@@ -201,7 +201,7 @@ export function EventForm({
       onSubmit={handleSubmit}
     >
       {isEditing && event?.repeatsWeekly && (
-        <p className="rounded border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink">
+        <p className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink">
           Sửa lịch lặp này sẽ áp dụng cho toàn bộ chuỗi buổi hẹn.
         </p>
       )}
@@ -323,9 +323,9 @@ export function EventForm({
           </fieldset>
 
           {leave && (
-            <div className="flex items-baseline justify-between border-t-2 border-b border-rule border-b-line bg-surface-2 px-3 py-2">
+            <div className="flex items-baseline justify-between rounded-lg border border-line bg-surface-2 px-3 py-2">
               <span className="text-sm font-medium text-muted">Giờ xuất phát</span>
-              <strong className="text-xl font-extrabold text-ink tabular-nums">
+              <strong className="text-lg font-semibold text-accent tabular-nums">
                 {leave.time}
                 {leave.previousDay && (
                   <span className="ml-1 text-xs font-medium text-muted">(hôm trước)</span>
@@ -338,7 +338,7 @@ export function EventForm({
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
               <input
                 type="checkbox"
-                className="size-5 accent-ink"
+                className="size-5 accent-accent"
                 checked={fields.repeatsWeekly}
                 onChange={(e) => patchFields({ repeatsWeekly: e.target.checked })}
               />

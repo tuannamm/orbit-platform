@@ -7,25 +7,23 @@ export default function GlobalError() {
         <style>{`
           :root {
             color-scheme: light dark;
-            --ge-bg: #f2f4f7;
+            --ge-bg: #f4f6f5;
             --ge-surface: #ffffff;
-            --ge-ink: #14181f;
-            --ge-muted: #4a5260;
-            --ge-line: #d2d8e0;
-            --ge-rule: #14181f;
-            --ge-btn-bg: #14181f;
+            --ge-ink: #17211f;
+            --ge-muted: #5a6865;
+            --ge-line: #d9e0de;
+            --ge-btn-bg: #0b6b5c;
             --ge-btn-ink: #ffffff;
           }
           @media (prefers-color-scheme: dark) {
             :root {
-              --ge-bg: #111316;
-              --ge-surface: #181b20;
-              --ge-ink: #e6e9ee;
-              --ge-muted: #a7b0bc;
-              --ge-line: #2f353e;
-              --ge-rule: #d8dee7;
-              --ge-btn-bg: #e6e9ee;
-              --ge-btn-ink: #111316;
+              --ge-bg: #101514;
+              --ge-surface: #1a2120;
+              --ge-ink: #e8eeec;
+              --ge-muted: #9aaaa6;
+              --ge-line: #2d3836;
+              --ge-btn-bg: #6cd0bd;
+              --ge-btn-ink: #0c1f1b;
             }
           }
           body {
@@ -44,23 +42,23 @@ export default function GlobalError() {
             max-width: 440px;
             background-color: var(--ge-surface);
             border: 1px solid var(--ge-line);
-            border-top: 2px solid var(--ge-rule);
+            border-radius: 12px;
             padding: 24px;
           }
-          h1 { margin: 0 0 8px; font-size: 1.5rem; font-weight: 700; }
+          h1 { margin: 0 0 8px; font-size: 1.5rem; font-weight: 600; }
           p { margin: 0 0 20px; line-height: 1.5; color: var(--ge-muted); }
           button {
             min-height: 44px;
             padding: 10px 18px;
             border: 1px solid var(--ge-btn-bg);
-            border-radius: 4px;
+            border-radius: 8px;
             background-color: var(--ge-btn-bg);
             color: var(--ge-btn-ink);
             font-size: 0.9375rem;
-            font-weight: 600;
+            font-weight: 500;
             cursor: pointer;
           }
-          button:focus-visible { outline: 3px solid var(--ge-ink); outline-offset: 2px; }
+          button:focus-visible { outline: 2px solid var(--ge-btn-bg); outline-offset: 2px; }
         `}</style>
       </head>
       <body>

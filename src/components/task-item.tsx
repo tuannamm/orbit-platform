@@ -198,7 +198,7 @@ export function TaskEditorForm({
       {dateConflict && fields.plannedDate && fields.dueDate && (
         <p
           role="status"
-          className="rounded border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink"
+          className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink"
         >
           Ngày làm ({formatDayMonth(fields.plannedDate)}) đang sau hạn chót (
           {formatDayMonth(fields.dueDate)}). Bạn vẫn có thể lưu.
@@ -423,7 +423,7 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
         <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
-            className="size-5 accent-ink"
+            className="size-5 accent-accent"
             aria-label={`Xong: ${task.title}`}
             checked={done}
             disabled={pending}

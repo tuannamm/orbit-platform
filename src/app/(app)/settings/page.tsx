@@ -1,3 +1,4 @@
+import { ExportButton } from "@/components/export-button";
 import { Settings } from "@/components/settings";
 import { latest, verdict, retryStatus } from "@/lib/push";
 import { requireUser } from "@/lib/session";
@@ -23,7 +24,7 @@ export default async function Page() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <header className="border-b-2 border-rule pb-3">
+      <header className="border-b border-line pb-3">
         <h1 className="text-2xl font-bold tracking-tight">Cài đặt</h1>
         <p className="mt-1 text-sm text-muted">
           Thử thông báo trên thiết bị này. Đạt khi máy chủ nhận đủ 20 xác nhận từ thiết bị, mỗi lần trễ không quá 2 phút.
@@ -36,6 +37,13 @@ export default async function Page() {
       </header>
 
       <Settings retryRun={retry.runId} publicKey={process.env.VAPID_PUBLIC_KEY ?? ""} />
+
+      <section className="space-y-2">
+        <div className="bloc-heading-row">
+          <h2 className="bloc-heading">Dữ liệu của bạn</h2>
+        </div>
+        <ExportButton />
+      </section>
 
       {!!rows.length && (
         <section className="space-y-2">

@@ -58,7 +58,7 @@ export function Settings({ publicKey, retryRun }: { publicKey: string; retryRun?
   }
   return (
     <div className="space-y-4">
-      <div className="border-t border-line bg-surface">
+      <div className="overflow-hidden rounded-xl border border-line bg-surface">
         {install ? (
           <div className="border-b border-line p-4 text-sm">
             Trong Safari, nhấn Chia sẻ, chọn Thêm vào Màn hình chính, rồi mở Orbit từ biểu tượng mới để bật

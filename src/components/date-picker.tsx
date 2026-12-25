@@ -24,6 +24,7 @@ type DatePickerFieldProps = {
   title: string;
   value: string | null;
   today: string;
+  min?: string;
   onChange: (next: string | null, previous: string | null) => void;
   allowClear?: boolean;
   loadCounts?: LoadCountsFn;
@@ -36,6 +37,7 @@ export function DatePickerField({
   title,
   value,
   today,
+  min,
   onChange,
   allowClear = true,
   loadCounts,
@@ -86,6 +88,7 @@ export function DatePickerField({
           title={title}
           value={value}
           today={today}
+          min={min}
           allowClear={allowClear}
           anchorRef={triggerRef}
           loadCounts={loadCounts}
@@ -109,6 +112,7 @@ type DatePickerDialogProps = {
   title: string;
   value: string | null;
   today: string;
+  min?: string;
   allowClear: boolean;
   anchorRef?: React.RefObject<HTMLElement | null>;
   loadCounts?: LoadCountsFn;
@@ -120,6 +124,7 @@ export function DatePickerDialog({
   title,
   value,
   today,
+  min,
   allowClear,
   anchorRef,
   loadCounts,
@@ -132,7 +137,8 @@ export function DatePickerDialog({
   const gridRef = useRef<HTMLDivElement | null>(null);
 
   const [liveToday] = useState(() => localDate() || today);
-  const initialIso = value ?? liveToday;
+  const initialIso =
+    value && (!min || value >= min) ? value : (min ?? liveToday);
   const [monthKey, setMonthKey] = useState(() => monthKeyFromDate(initialIso));
   const [focusedIso, setFocusedIso] = useState(() => initialIso);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -257,7 +263,7 @@ export function DatePickerDialog({
     { label: "Ngày mai", iso: addDaysIso(liveToday, 1) },
     { label: "Thứ Hai tới", iso: nextMondayIso(liveToday) },
     ...(allowClear ? [{ label: "Bỏ ngày", iso: null }] : []),
-  ];
+  ].filter((choice) => !min || choice.iso === null || choice.iso >= min);
 
   const countsUnavailable = !loadCounts || countsState === "error";
 
@@ -290,7 +296,7 @@ export function DatePickerDialog({
               key={choice.label}
               type="button"
               onClick={() => onSelect(choice.iso)}
-              className="flex min-h-12 cursor-pointer flex-col justify-center rounded border border-line bg-bg px-3 py-2 text-left transition-colors hover:border-rule hover:bg-surface-2"
+              className="flex min-h-12 cursor-pointer flex-col justify-center rounded border border-line bg-bg px-3 py-2 text-left transition-colors hover:border-accent hover:bg-surface-2"
             >
               <span className="text-sm font-semibold text-ink">{choice.label}</span>
               <span className="text-xs text-muted tabular-nums">
@@ -348,15 +354,19 @@ export function DatePickerDialog({
         >
           {cells.map((cell) => {
             const selected = value === cell.iso;
+            const isDisabled = Boolean(min && cell.iso < min);
             const rawCount = counts[cell.iso];
             const showCount = !countsUnavailable && typeof rawCount === "number" && rawCount > 0;
-            const colorClass = selected
-              ? "bg-accent font-bold text-on-accent"
-              : !cell.inMonth
-                ? "text-quiet hover:bg-surface-2"
-                : cell.isSunday
-                  ? "text-sunday hover:bg-surface-2"
-                  : "text-ink hover:bg-surface-2";
+            const colorClass = isDisabled
+              ? "cursor-not-allowed text-quiet opacity-45 line-through"
+              : selected
+                ? "bg-accent font-bold text-on-accent"
+                : !cell.inMonth
+                  ? "text-quiet hover:bg-surface-2"
+                  : cell.isSunday
+                    ? "text-sunday hover:bg-surface-2"
+                    : "text-ink hover:bg-surface-2";
+            const baseAria = formatFullDateAria(cell.iso, liveToday, rawCount, countsUnavailable);
 
             return (
               <button
@@ -364,12 +374,17 @@ export function DatePickerDialog({
                 type="button"
                 data-iso={cell.iso}
                 tabIndex={cell.iso === focusedIso ? 0 : -1}
-                aria-pressed={selected}
+                aria-disabled={isDisabled || undefined}
+                aria-pressed={isDisabled ? undefined : selected}
                 aria-current={cell.isToday ? "date" : undefined}
-                aria-label={formatFullDateAria(cell.iso, liveToday, rawCount, countsUnavailable)}
-                onClick={() => onSelect(cell.iso)}
-                className={`flex min-h-11 min-w-11 cursor-pointer flex-col items-center justify-center rounded px-0.5 leading-none tabular-nums transition-colors ${colorClass} ${
-                  cell.isToday && !selected ? "border-2 border-rule font-bold" : "border border-transparent"
+                aria-label={isDisabled ? `${baseAria}, không khả dụng` : baseAria}
+                onClick={() => {
+                  if (!isDisabled) onSelect(cell.iso);
+                }}
+                className={`flex min-h-11 min-w-11 flex-col items-center justify-center rounded px-0.5 leading-none tabular-nums transition-colors ${
+                  isDisabled ? "" : "cursor-pointer"
+                } ${colorClass} ${
+                  cell.isToday && !selected ? "border border-accent font-semibold" : "border border-transparent"
                 }`}
               >
                 <span className="text-sm font-semibold">{cell.day}</span>

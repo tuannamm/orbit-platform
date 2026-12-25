@@ -2,25 +2,25 @@
 
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f2f4f7, #111316);
-  --surface: light-dark(#ffffff, #181b20);
-  --surface-2: light-dark(#e8ecf1, #22262d);
-  --ink: light-dark(#14181f, #e6e9ee);
-  --muted: light-dark(#4a5260, #a7b0bc);
-  --quiet: light-dark(#5b6472, #8f99a6);
-  --line: light-dark(#d2d8e0, #2f353e);
-  --rule: light-dark(#14181f, #d8dee7);
-  --sunday: light-dark(#c02026, #ee8b8b);
-  --accent: light-dark(#14181f, #e6e9ee);
-  --on-accent: light-dark(#ffffff, #111316);
-  --warn-bg: light-dark(#fdf3e0, #2d210e);
+  --bg: light-dark(#f4f6f5, #101514);
+  --surface: light-dark(#ffffff, #1a2120);
+  --surface-2: light-dark(#ebf0ee, #232c2a);
+  --ink: light-dark(#17211f, #e8eeec);
+  --muted: light-dark(#5a6865, #9aaaa6);
+  --quiet: light-dark(#5a6865, #9aaaa6);
+  --line: light-dark(#d9e0de, #2d3836);
+  --rule: light-dark(#d9e0de, #2d3836);
+  --sunday: light-dark(#b3341f, #ff9c87);
+  --accent: light-dark(#0b6b5c, #6cd0bd);
+  --on-accent: light-dark(#ffffff, #0c1f1b);
+  --warn-bg: light-dark(#fdf3e0, #2c2110);
   --warn-ink: light-dark(#7c4600, #f4ce88);
-  --warn-line: light-dark(#a66308, #c99036);
-  --ok-bg: light-dark(#e8f3ec, #16271e);
-  --ok-ink: light-dark(#175436, #8fd1ae);
-  --danger: light-dark(#991b1b, #f29191);
-  --danger-bg: light-dark(#fdecec, #311a1a);
-  --scrim: light-dark(rgba(20, 24, 31, 0.48), rgba(0, 0, 0, 0.64));
+  --warn-line: light-dark(#b37218, #c99036);
+  --ok-bg: light-dark(#e6f4f1, #132824);
+  --ok-ink: light-dark(#0b6b5c, #6cd0bd);
+  --danger: light-dark(#b3341f, #ff9c87);
+  --danger-bg: light-dark(#fceee9, #2f1b17);
+  --scrim: light-dark(rgba(23, 33, 31, 0.42), rgba(0, 0, 0, 0.62));
 }
 
 @theme inline {
@@ -51,7 +51,7 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -64,8 +64,8 @@ dialog.dp-dialog {
   max-height: 92dvh;
   background-color: var(--surface);
   color: var(--ink);
-  border-top: 2px solid var(--rule);
-  border-radius: 8px 8px 0 0;
+  border-top: 1px solid var(--line);
+  border-radius: 16px 16px 0 0;
   overflow-y: auto;
 }
 
@@ -78,8 +78,8 @@ dialog.dp-dialog::backdrop {
     margin: 0;
     width: 380px;
     max-width: 380px;
-    border: 1px solid var(--rule);
-    border-radius: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
   }
 }
 
@@ -95,14 +95,14 @@ dialog.dp-dialog::backdrop {
 @layer components {
   /* 16px text stops iOS from zooming in when a field gets focus. */
   .field {
-    @apply min-h-11 w-full rounded border border-rule bg-surface px-3 py-2 text-base text-ink placeholder:text-quiet;
+    @apply min-h-11 w-full rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink placeholder:text-quiet;
     font-variant-numeric: tabular-nums;
   }
   select.field {
     @apply bg-surface;
   }
   .button {
-    @apply inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded border border-rule bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-2 disabled:cursor-default disabled:opacity-60;
+    @apply inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-2 disabled:cursor-default disabled:opacity-60;
   }
   .button-primary {
     @apply border-accent bg-accent text-on-accent hover:opacity-90;
@@ -114,12 +114,12 @@ dialog.dp-dialog::backdrop {
     @apply border-danger bg-surface text-danger hover:bg-danger-bg;
   }
   .bloc-heading-row {
-    @apply mb-2 flex items-baseline justify-between gap-3 border-b-2 border-rule pb-2;
+    @apply mb-2 flex items-baseline justify-between gap-3 border-b border-line pb-2;
   }
   .bloc-heading {
-    @apply text-base font-bold text-ink;
+    @apply text-base font-semibold text-ink;
   }
   .bloc-count {
-    @apply shrink-0 text-sm font-medium text-muted tabular-nums;
+    @apply shrink-0 text-sm font-normal text-muted tabular-nums;
   }
 }

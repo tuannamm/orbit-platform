@@ -99,7 +99,7 @@ function TimedItemRow({
             <label className="mt-[-6px] flex size-11 shrink-0 cursor-pointer items-center justify-center">
               <input
                 type="checkbox"
-                className="size-5 accent-ink"
+                className="size-5 accent-accent"
                 aria-label={`Xong: ${item.title}`}
                 checked={item.done}
                 disabled={pending}
@@ -168,7 +168,15 @@ function TimedItemRow({
   );
 }
 
-export function DayView({ data, initialNowMs }: { data: DayData; initialNowMs: number }) {
+export function DayView({
+  data,
+  initialNowMs,
+  hasOpenReview = false,
+}: {
+  data: DayData;
+  initialNowMs: number;
+  hasOpenReview?: boolean;
+}) {
   const router = useRouter();
   const { notify } = useUndo();
 
@@ -177,6 +185,7 @@ export function DayView({ data, initialNowMs }: { data: DayData; initialNowMs: n
   const [jumpOpen, setJumpOpen] = useState(false);
   const jumpBtnRef = useRef<HTMLButtonElement | null>(null);
   const refreshedNextRef = useRef<string>("");
+  const cancelFlightRef = useRef<Set<string>>(new Set());
   const [rowError, setRowError] = useState<InlineError | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -245,119 +254,162 @@ export function DayView({ data, initialNowMs }: { data: DayData; initialNowMs: n
   }
 
   function handleCancelOccurrence(eventId: string, title: string) {
-    if (pending) return;
+    const flightKey = `${eventId}:${data.date}`;
+    if (cancelFlightRef.current.has(flightKey)) return;
+    cancelFlightRef.current.add(flightKey);
     setRowError(null);
     startTransition(async () => {
-      const res = await callTaskAction(
-        () => cancelOccurrence(eventId, data.date),
-        ACTION_ERROR.update,
-      );
-      if (!res.ok) {
-        setRowError({ message: res.error, unauthenticated: res.code === "unauthenticated" });
-        return;
-      }
-      notify(`Đã hủy buổi "${title}".`, async () => {
-        const restored = await callTaskAction(
-          () => restoreOccurrence(eventId, data.date),
+      try {
+        const res = await callTaskAction(
+          () => cancelOccurrence(eventId, data.date),
           ACTION_ERROR.update,
         );
-        if (!restored.ok) notify(restored.error);
-      });
+        if (!res.ok) {
+          setRowError({ message: res.error, unauthenticated: res.code === "unauthenticated" });
+          return;
+        }
+        notify(`Đã hủy buổi "${title}".`, async () => {
+          const restored = await callTaskAction(
+            () => restoreOccurrence(eventId, data.date),
+            ACTION_ERROR.update,
+          );
+          if (!restored.ok) {
+            notify(restored.error, undefined, {
+              unauthenticated: restored.code === "unauthenticated",
+            });
+          }
+        });
+      } finally {
+        cancelFlightRef.current.delete(flightKey);
+      }
     });
   }
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,0.82fr)_minmax(0,1.38fr)] lg:items-start lg:gap-10">
-      {/* Left: Compact Block calendar leaf */}
-      <section className="border border-line border-t-2 border-t-rule border-b-2 border-b-rule bg-surface p-3 sm:p-5 lg:sticky lg:top-6">
-        <div className="flex items-end justify-between gap-3 border-b border-line pb-2 sm:pb-3">
-          <h1
-            className={`text-5xl font-extrabold tracking-tighter tabular-nums leading-none sm:text-7xl lg:text-8xl ${
-              isSunday ? "text-sunday" : "text-ink"
-            }`}
-          >
-            {parsed.day}
-          </h1>
-          <div className="pb-0.5 text-right">
-            <span className={`block text-xl font-bold leading-tight sm:text-2xl ${isSunday ? "text-sunday" : "text-ink"}`}>
-              {WEEKDAYS_FULL_VI[parsed.dayOfWeek]}
-            </span>
-            <span className="block text-xs text-muted tabular-nums sm:mt-0.5 sm:text-sm">
-              Tháng {parsed.month}, {parsed.year}
-            </span>
-          </div>
-        </div>
-
-        {/* One quiet row: previous / choose date / next */}
-        <div className="flex flex-nowrap items-center gap-1.5 border-b border-line py-2 sm:gap-2 sm:py-3">
-          <Link href={prevHref} className="button button-quiet min-h-11 flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm" aria-label="Ngày trước">
-            Trước
-          </Link>
-          <button
-            ref={jumpBtnRef}
-            type="button"
-            className="button button-quiet min-h-11 flex-[1.4] px-2 text-xs sm:flex-none sm:px-3 sm:text-sm"
-            onClick={() => setJumpOpen(true)}
-          >
-            Chọn ngày
-          </button>
-          <Link href={nextHref} className="button button-quiet min-h-11 flex-1 px-2 text-xs sm:flex-none sm:px-3 sm:text-sm" aria-label="Ngày sau">
-            Sau
-          </Link>
-          {!isToday && (
-            <Link href="/" className="button min-h-11 px-2 text-xs sm:px-3 sm:text-sm">
-              Hôm nay
-            </Link>
-          )}
-        </div>
-
-        {/* Next leave / start readout (today only) */}
-        {isToday && (
-          <div className="border-b border-line py-2.5 sm:py-4">
-            {data.next ? (
-              <>
-                <p className="text-xs font-semibold text-muted sm:text-sm">
-                  {data.next.until === "leave" ? "Giờ xuất phát tiếp theo" : "Mục tiếp theo"}
-                </p>
-                <div className="my-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 sm:my-1 sm:gap-x-3">
-                  <p className="text-3xl font-extrabold tracking-tight text-ink tabular-nums sm:text-4xl">
-                    {data.next.until === "leave" ? data.next.leaveTime : data.next.startTime}
-                  </p>
-                  <span className="text-sm font-semibold text-muted tabular-nums sm:text-base">
-                    {formatCountdownVi(data.next.at, nowMs, data.next.until)}
+      {/* Left: Calm day header, next moment card, quiet total and actions */}
+      <section className="space-y-4 lg:sticky lg:top-6">
+        <header className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1
+              className={`text-2xl font-semibold tracking-tight sm:text-3xl ${
+                isSunday && !isToday ? "text-sunday" : "text-ink"
+              }`}
+            >
+              {isToday ? "Hôm nay" : WEEKDAYS_FULL_VI[parsed.dayOfWeek]}
+            </h1>
+            <p className="mt-0.5 text-sm text-muted tabular-nums">
+              {isToday ? (
+                <>
+                  <span className={isSunday ? "text-sunday" : undefined}>
+                    {WEEKDAYS_FULL_VI[parsed.dayOfWeek]}
                   </span>
-                </div>
-                <p className="wrap-anywhere text-sm font-semibold text-ink sm:text-base">{data.next.title}</p>
-                {data.next.travelMinutes > 0 && (
-                  <p className="text-xs text-muted tabular-nums sm:mt-0.5 sm:text-sm">
-                    Bắt đầu {data.next.startTime}, di chuyển {data.next.travelMinutes} phút.
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className="text-sm text-muted">Hôm nay không còn mục có giờ nào sắp tới.</p>
-            )}
+                  {`, ${parsed.day} tháng ${parsed.month}`}
+                  {parsed.year !== parseIsoDate(data.today).year ? `, ${parsed.year}` : ""}
+                </>
+              ) : (
+                <>
+                  {`${parsed.day} tháng ${parsed.month}`}
+                  {parsed.year !== parseIsoDate(data.today).year ? `, ${parsed.year}` : ""}
+                </>
+              )}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Link
+              href={prevHref}
+              aria-label="Ngày trước"
+              className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </Link>
+            <button
+              ref={jumpBtnRef}
+              type="button"
+              aria-label="Chọn ngày"
+              onClick={() => setJumpOpen(true)}
+              className="flex size-11 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <line x1="8" y1="3" x2="8" y2="7" />
+                <line x1="16" y1="3" x2="16" y2="7" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </button>
+            <Link
+              href={nextHref}
+              aria-label="Ngày sau"
+              className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </Link>
+          </div>
+        </header>
+
+        {!isToday && (
+          <div>
+            <Link href="/" className="button button-quiet min-h-11 px-3 text-sm">
+              Về hôm nay
+            </Link>
           </div>
         )}
 
-        {/* Totals + Add event on one compact row on mobile */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 sm:flex-col sm:items-start sm:gap-3 sm:pt-3">
-          <div className="min-w-0 text-xs sm:text-sm">
-            <strong className="block text-ink tabular-nums">
-              Đã xếp {formatDurationVi(totalMinutes)} ({isToday ? "hôm nay" : "ngày này"})
-            </strong>
-            <span className="text-muted tabular-nums">
-              {formatDurationVi(data.totals.durationMinutes)} việc và lịch, {formatDurationVi(data.totals.travelMinutes)} di chuyển
-            </span>
-          </div>
+        {/* Next leave / start readout (today only) */}
+        {isToday && (
+          data.next ? (
+            <div className="rounded-xl border border-line bg-surface p-4">
+              <p className="text-xs font-medium text-muted sm:text-sm">
+                {data.next.until === "leave" ? "Giờ xuất phát tiếp theo" : "Mục tiếp theo"}
+              </p>
+              <div className="my-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 sm:my-1">
+                <p className="text-3xl font-semibold tracking-tight text-accent tabular-nums sm:text-4xl">
+                  {data.next.until === "leave" ? data.next.leaveTime : data.next.startTime}
+                </p>
+                <span className="text-sm font-medium text-muted tabular-nums sm:text-base">
+                  {formatCountdownVi(data.next.at, nowMs, data.next.until)}
+                </span>
+              </div>
+              <p className="wrap-anywhere text-sm font-semibold text-ink sm:text-base">{data.next.title}</p>
+              {data.next.travelMinutes > 0 && (
+                <p className="mt-0.5 text-xs text-muted tabular-nums sm:text-sm">
+                  Bắt đầu {data.next.startTime}, di chuyển {data.next.travelMinutes} phút.
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">Hôm nay không còn mục có giờ nào sắp tới.</p>
+          )
+        )}
+
+        {/* Quiet total line */}
+        <p className="text-sm text-muted tabular-nums">
+          Đã xếp {formatDurationVi(totalMinutes)} ({isToday ? "hôm nay" : "ngày này"}) · {formatDurationVi(data.totals.durationMinutes)} việc và lịch, {formatDurationVi(data.totals.travelMinutes)} di chuyển
+        </p>
+
+        {/* Quiet actions row */}
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            className="button button-primary shrink-0 px-3 sm:px-4"
+            className="button button-quiet shrink-0 px-3 sm:px-4"
             aria-expanded={addingEvent}
             onClick={() => setAddingEvent((v) => !v)}
           >
             {addingEvent ? "Đóng" : "Thêm lịch hẹn"}
           </button>
+          {isToday && hasOpenReview && (
+            <Link
+              href="/review"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline-offset-2 hover:underline"
+            >
+              Còn việc chưa chốt
+            </Link>
+          )}
         </div>
 
         {jumpOpen && (
@@ -385,7 +437,7 @@ export function DayView({ data, initialNowMs }: { data: DayData; initialNowMs: n
       {/* Right: Agenda ledger */}
       <div className="flex min-w-0 flex-col gap-5 sm:gap-6">
         {addingEvent && (
-          <section className="border border-line border-t-2 border-t-rule bg-surface">
+          <section className="rounded-xl border border-line bg-surface">
             <div className="px-4 pt-3">
               <h2 className="text-base font-bold text-ink">Thêm lịch hẹn mới</h2>
             </div>
@@ -402,7 +454,7 @@ export function DayView({ data, initialNowMs }: { data: DayData; initialNowMs: n
 
         {/* Overlap warnings (amber-ochre, non-blocking) */}
         {overlaps.length > 0 && (
-          <div role="alert" className="rounded border border-warn-line bg-warn-bg px-3 py-2.5 text-warn-ink sm:px-4 sm:py-3">
+          <div role="alert" className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2.5 text-warn-ink sm:px-4 sm:py-3">
             <div className="flex items-start gap-2">
               <svg
                 className="mt-0.5 size-5 shrink-0"
@@ -436,11 +488,11 @@ export function DayView({ data, initialNowMs }: { data: DayData; initialNowMs: n
           </div>
 
           {rows.length === 0 ? (
-            <p className="border-b border-line bg-surface px-3 py-4 text-sm text-muted">
+            <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">
               Chưa có lịch hẹn hay việc có giờ cho {isToday ? "hôm nay" : "ngày này"}.
             </p>
           ) : (
-            <ol className="border-b border-line bg-surface">
+            <ol className="overflow-hidden rounded-xl border border-line bg-surface">
               {rows.map((row) => {
                 if (row.kind === "gap") {
                   return (
@@ -465,7 +517,7 @@ export function DayView({ data, initialNowMs }: { data: DayData; initialNowMs: n
                         hasOverlap ? "border-warn-line bg-warn-bg text-warn-ink" : "border-line bg-surface-2 text-ink"
                       }`}
                     >
-                      <div className="text-base font-extrabold leading-tight tabular-nums">
+                      <div className="text-base font-semibold leading-tight tabular-nums">
                         {item.leaveTime}
                         <span className="block text-xs font-normal text-muted">
                           {item.leavesPreviousDay ? "hôm trước" : `${item.travelMinutes} phút`}

@@ -22,10 +22,10 @@ export function TaskList({
       </div>
       {tasks.length === 0 ? (
         empty ? (
-          <p className="border-b border-line bg-surface px-3 py-4 text-sm text-muted">{empty}</p>
+          <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">{empty}</p>
         ) : null
       ) : (
-        <ul className="divide-y divide-line border-b border-line bg-surface">
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {tasks.map((task) => (
             <TaskItem key={task.id} task={task} today={today} />
           ))}

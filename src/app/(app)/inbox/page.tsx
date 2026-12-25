@@ -15,7 +15,7 @@ export default async function InboxPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <header className="border-b-2 border-rule pb-3">
+      <header className="border-b border-line pb-3">
         <h1 className="text-2xl font-bold tracking-tight">Inbox</h1>
         <p className="mt-1 text-sm text-muted">Việc chưa xếp ngày. Chạm để chọn ngày làm hoặc giờ cụ thể.</p>
       </header>

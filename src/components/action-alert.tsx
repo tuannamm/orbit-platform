@@ -7,7 +7,7 @@ export function ActionAlert({ error, className = "" }: { error: InlineError; cla
   return (
     <p
       role="alert"
-      className={`rounded border border-danger bg-danger-bg px-3 py-2 text-sm text-danger ${className}`}
+      className={`rounded-lg border border-danger bg-danger-bg px-3 py-2 text-sm text-danger ${className}`}
     >
       {error.message}
       {error.unauthenticated && (

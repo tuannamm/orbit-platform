@@ -2,6 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRef, useState } from "react";
+import { addTask } from "@/app/actions";
+import { addUrgent, previewUrgent, undoUrgent } from "@/app/review-actions";
+import { UrgentForm } from "@/components/urgent-form";
 
 const links = [
   {
@@ -25,6 +29,16 @@ const links = [
     ),
   },
   {
+    href: "/review",
+    label: "Chốt ngày",
+    icon: (
+      <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 11l3 3L22 4" />
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+      </svg>
+    ),
+  },
+  {
     href: "/settings",
     label: "Cài đặt",
     icon: (
@@ -38,25 +52,78 @@ const links = [
 
 export function TopNav() {
   const path = usePathname();
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [urgentOpened, setUrgentOpened] = useState(false);
+
+  function openUrgent() {
+    setUrgentOpened(true);
+    dialogRef.current?.showModal();
+  }
+
+  function closeUrgent() {
+    dialogRef.current?.close();
+    requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+  }
+
   return (
-    <header className="border-b-2 border-rule bg-surface pt-[env(safe-area-inset-top)]">
-      <div className="mx-auto flex min-h-14 max-w-[1180px] items-center justify-between gap-4 px-4">
-        <Link href="/" className="flex min-h-11 items-center text-xl font-extrabold tracking-tight text-ink">
+    <header className="border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
+      <div className="mx-auto flex min-h-14 max-w-[1180px] items-center justify-between gap-3 px-4">
+        <Link href="/" className="flex min-h-11 items-center text-lg font-semibold tracking-tight text-ink">
           Orbit
         </Link>
-        <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
-          {links.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={path === href ? "page" : undefined}
-              className="flex min-h-11 items-center rounded px-3 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-bold aria-[current=page]:text-ink"
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
+        <div className="flex items-center gap-2">
+          <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
+            {links.map(({ href, label }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={path === href ? "page" : undefined}
+                className="flex min-h-11 items-center rounded px-3 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-bold aria-[current=page]:text-ink"
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <button
+            ref={triggerRef}
+            type="button"
+            className="button px-3 text-sm"
+            onClick={openUrgent}
+          >
+            Việc gấp
+          </button>
+        </div>
       </div>
+
+      {/* Keep dialog mounted inside AppLayout so typed urgent text survives closing or navigating. */}
+      <dialog
+        ref={dialogRef}
+        aria-label="Thêm việc gấp"
+        onClose={() => requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }))}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) closeUrgent();
+        }}
+        className="m-auto max-h-[90dvh] w-[min(calc(100vw-1.5rem),42rem)] overflow-y-auto rounded border border-line bg-bg p-0 text-ink backdrop:bg-black/45"
+      >
+        <div className="flex items-center justify-end border-b border-line bg-surface px-3 py-2">
+          <button
+            type="button"
+            className="button button-quiet min-h-11 px-3 text-sm"
+            onClick={closeUrgent}
+          >
+            Đóng
+          </button>
+        </div>
+        <div className="p-4">
+          {urgentOpened && (
+            <UrgentForm
+              actions={{ previewUrgent, addUrgent, undoUrgent, addTask }}
+              onDone={closeUrgent}
+            />
+          )}
+        </div>
+      </dialog>
     </header>
   );
 }
@@ -66,18 +133,18 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Điều hướng chính trên điện thoại"
-      className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-rule bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-3 gap-1 px-2 py-1">
+      <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 px-2 py-1">
         {links.map(({ href, label, icon }) => (
           <Link
             key={href}
             href={href}
             aria-current={path === href ? "page" : undefined}
-            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded px-2 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-bold aria-[current=page]:text-ink"
+            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded px-1 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-bold aria-[current=page]:text-ink"
           >
             {icon}
-            <span>{label}</span>
+            <span className="truncate">{label}</span>
           </Link>
         ))}
       </div>
