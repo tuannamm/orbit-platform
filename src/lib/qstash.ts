@@ -64,7 +64,13 @@ export async function publishForSave(message: Envelope, defer: (work: () => Prom
     await publishReminder(message);
   } catch {
     defer(async () => {
-      await publishReminder(message, 10000).catch(() => {});
+      for (const delay of [5000, 10000]) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        try {
+          await publishReminder(message, 3000);
+          return;
+        } catch { /* The next bounded attempt reuses the deduplication id. */ }
+      }
     });
     throw Error("Reminder publish failed");
   }

@@ -4,9 +4,15 @@ import { publishForSave, ensureDaily } from "./qstash.ts";
 
 const message = { userId: "u", kind: "review" as const, date: "2028-01-01", at: "2028-01-01T15:30:00.000Z" };
 
-for (const error of ["timeout", "refusal"]) {
-  test("retry once after response for " + error, async (t) => {
+for (const error of ["timeout", "refusal", "persistent"]) {
+  test("retry after response with bounded backoff for " + error, async (t) => {
     process.env.BETTER_AUTH_URL = "http://127.0.0.1:8575";
+    const delays: number[] = [];
+    t.mock.method(globalThis, "setTimeout", (callback: () => void, ms: number) => {
+      delays.push(ms);
+      queueMicrotask(callback);
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    });
     const calls: RequestInit[] = [];
     const timeouts: number[] = [];
     t.mock.method(AbortSignal, "timeout", (ms: number) => {
@@ -15,7 +21,7 @@ for (const error of ["timeout", "refusal"]) {
     });
     t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
       calls.push(options);
-      if (calls.length > 1) return new Response();
+      if (error !== "persistent" && calls.length > (error === "timeout" ? 1 : 2)) return new Response();
       if (error === "timeout") throw new DOMException("timeout", "TimeoutError");
       return new Response(null, { status: 503 });
     });
@@ -28,7 +34,12 @@ for (const error of ["timeout", "refusal"]) {
     assert.equal(calls.length, 1);
     assert.equal(queued.length, 1);
     await queued[0]();
-    assert.deepEqual(timeouts, [800, 10000]);
+    assert.deepEqual(delays, error === "timeout" ? [5000] : [5000, 10000]);
+    assert.deepEqual(timeouts, error === "timeout" ? [800, 3000] : [800, 3000, 3000]);
+    for (const call of calls) {
+      assert.deepEqual(call.headers, calls[0].headers);
+      assert.equal(call.body, calls[0].body);
+    }
     assert.deepEqual(calls[0].headers, calls[1].headers);
     assert.equal(calls[0].body, calls[1].body);
   });

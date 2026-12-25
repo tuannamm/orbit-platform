@@ -10,6 +10,9 @@ import { UndoProvider } from "@/components/undo-toast";
 import { requireUser } from "@/lib/session";
 import { localDate } from "@/lib/tasks";
 
+// Allow bounded post-response reminder retries for pages and their server actions.
+export const maxDuration = 60;
+
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   const today = localDate();

@@ -130,7 +130,7 @@ function TimedItemRow({
           <div className="min-w-0 flex-1">
             {isEditing && drafts[key] ? (
               <div className="flex items-start gap-2">
-                <textarea autoFocus aria-label={item.kind === "task" ? "Tên việc" : "Tên lịch hẹn"} name="title" rows={1} maxLength={500} value={drafts[key].fields.title} onChange={(event) => item.kind === "task" ? updateTaskDraft(item.id, { title: event.target.value }) : updateEventDraft(item.id, { title: event.target.value })} className="min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-semibold text-ink [field-sizing:content]" />
+                <textarea autoFocus aria-label={item.kind === "task" ? "Tên việc" : "Tên lịch hẹn"} name="title" rows={1} maxLength={500} value={drafts[key].fields.title} onChange={(event) => item.kind === "task" ? updateTaskDraft(item.id, { title: event.target.value }) : updateEventDraft(item.id, { title: event.target.value })} className="touch-pan-y min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-semibold text-ink [field-sizing:content]" />
                 <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label="Đóng" onClick={toggleEdit}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
               </div>
             ) : (
