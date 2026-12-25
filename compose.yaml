@@ -1,0 +1,15 @@
+name: orbit
+services:
+  db:
+    image: postgres:17-alpine
+    ports: ["127.0.0.1:5434:5432"]
+    environment:
+      POSTGRES_USER: orbit
+      POSTGRES_PASSWORD: orbit
+      POSTGRES_DB: orbit
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "orbit"]
+      interval: 1s
+volumes:
+  db:
