@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { clock, parseOutline, validLessons, type Lesson } from "@/lib/course";
-import { addProject, previewPlaylist, updateProject } from "@/app/actions";
+import { addProject, previewUdemy, previewPlaylist, updateProject } from "@/app/actions";
 import { ActionAlert, type InlineError } from "@/components/action-alert";
 import { CategoryPicker } from "@/components/category-picker";
 import { DatePickerField } from "@/components/date-picker";
@@ -46,13 +46,19 @@ function ProjectFormDialogInner({
     setPlaylist([]);
     setIssue("");
     try {
+      if (source === "udemy") {
+        const videos = await previewUdemy(url.trim());
+        if (videos) setPlaylist(videos);
+        else setIssue(labels.udemyError);
+        return;
+      }
       const rows = await previewPlaylist(url.trim());
       if (rows && rows !== "missingKey") {
         setPlaylist(rows.lessons);
         if (rows.skipped.length) setIssue(labels.skippedVideos(rows.skipped.join(", ")));
       } else setIssue(rows === "missingKey" ? labels.missingKey : labels.unavailable);
     } catch {
-      setIssue(labels.unavailable);
+      setIssue(source === "udemy" ? labels.udemyError : labels.unavailable);
     } finally {
       setLoading(false);
     }
@@ -175,8 +181,9 @@ function ProjectFormDialogInner({
           </label>
           {course && <>
             <label className="flex flex-col gap-1 font-semibold">{labels.source}
-              <select className="field font-normal" value={source} onChange={event => setSource(event.target.value)}>
+              <select className="field font-normal" value={source} onChange={event => { setSource(event.target.value); setPlaylist([]); setUrl(""); setIssue(""); }}>
                 <option value="outline">{labels.outline}</option>
+                <option value="udemy">{labels.udemyLink}</option>
                 <option value="youtube">YouTube Playlist</option>
                 <option value="manual">{labels.manual}</option>
               </select>
@@ -184,6 +191,8 @@ function ProjectFormDialogInner({
             {source === "outline" && <>
               <textarea className="field" rows={5} aria-label={labels.outline} placeholder={labels.example}
                 maxLength={200000} value={outline} onChange={event => setOutline(event.target.value)} />
+              {/^\s*\d+\s+(?:phần|sections?)\s*[•·]/i.test(outline) && parsed.lessons.length > 0 && !parsed.lessons.some(row => row.chapter) &&
+                <p className="text-muted">{labels.noChapters}</p>}
               {parsed.skipped.length > 0 && <details className="text-muted">
                 <summary className="cursor-pointer">{labels.untimed} ({parsed.skipped.length})</summary>
                 <ul className="max-h-32 overflow-auto">{parsed.skipped.map((title, i) => <li key={i}>{title}</li>)}</ul>
@@ -193,8 +202,9 @@ function ProjectFormDialogInner({
               </p>}
               {outline && !validLessons(lessons) && <p role="alert">{labels.invalid}</p>}
             </>}
-            {source === "youtube" && <>
-              <input className="field" type="url" aria-label="YouTube Playlist" placeholder="https://www.youtube.com/playlist?list=…"
+            {(source === "youtube" || source === "udemy") && <>
+              <input className="field" type="url" aria-label={source === "udemy" ? labels.udemyLink : "YouTube Playlist"}
+                placeholder={source === "udemy" ? "https://www.udemy.com/course/…" : "https://www.youtube.com/playlist?list=…"}
                 value={url} onChange={event => { setUrl(event.target.value); setPlaylist([]); setIssue(""); }} />
               <button type="button" className="button button-quiet" disabled={!url.trim()} onClick={preview}>
                 {loading ? "…" : labels.preview}
@@ -202,7 +212,7 @@ function ProjectFormDialogInner({
               {issue && <p role="alert">{issue}</p>}
             </>}
             {importing && lessons.length > 0 && <div className="rounded-lg border border-line p-3">
-              <p className="font-semibold">{labels.preview} · {lessons.length} video · {clock(lessons.reduce((sum, row) => sum + row.seconds, 0))}</p>
+              <p className="font-semibold">{labels.preview} · {source === "udemy" && labels.chapterCount(new Set(lessons.map(row => row.chapter)).size)}{lessons.length} video · {clock(lessons.reduce((sum, row) => sum + row.seconds, 0))}</p>
               <ol className="mt-2 max-h-48 space-y-1 overflow-auto">
                 {lessons.map((row, i) => <li key={i}>
                   {row.chapter && lessons[i-1]?.chapter !== row.chapter && <strong>{row.chapter}</strong>}

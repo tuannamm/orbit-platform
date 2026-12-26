@@ -188,3 +188,13 @@ export async function previewPlaylist(url: string) {
     return null;
   }
 }
+
+export async function previewUdemy(url: string) {
+  if (!await getUser() || typeof url !== "string" || url.length > 2048) return null;
+  try {
+    const { udemyVideos } = await import("@/lib/udemy");
+    return await udemyVideos(url);
+  } catch {
+    return null;
+  }
+}

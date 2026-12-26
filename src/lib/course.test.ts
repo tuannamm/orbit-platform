@@ -1,3 +1,4 @@
+import { udemyVideos } from "./udemy.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clock, parseOutline, validLessons, videoSeconds } from "./course.ts";
@@ -44,4 +45,20 @@ Bonus khoá học.
   assert.deepEqual(result.unresolved, []);
   assert.equal(result.skipped.length, 5);
   assert.deepEqual(result.lessons.map(l => l.seconds), [184, 125, 28]);
+});
+
+test("Udemy keeps video order and seconds, omits articles and ignores coupon parameters", async t => {
+  const video = { type: "VIDEO_LECTURE", title: "Start", durationInSeconds: 71 };
+  const section = { title: "Intro", lectureCount: 2, items: [video, { type: "ARTICLE_LECTURE" }, { type: "QUIZ" }] };
+  const url = "https://www.udemy.com/course/demo/";
+  t.mock.method(globalThis, "fetch", async (endpoint: string) => {
+    assert.equal(endpoint, url);
+    const data = JSON.stringify({ curriculum: { sections: [section], contentCounts: {} } });
+    return new Response([data.slice(0, 20), data.slice(20)].map(part =>
+      `<script>self.__next_f.push(${JSON.stringify([1, part])})</script>`).join(""));
+  });
+  assert.deepEqual(await udemyVideos(url + "?couponCode=demo"), [{ title: "Start", seconds: 71, chapter: "Intro" }]);
+  section.lectureCount++;
+  await assert.rejects(udemyVideos(url), /Incomplete chapter/);
+  await assert.rejects(udemyVideos("https://example.com/course/demo/"), /Invalid course URL/);
 });
