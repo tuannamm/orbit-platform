@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createCategoryActions, type Category, type CategoryUndo } from "@/lib/categories";
 export type { CategoryUndo } from "@/lib/categories";
 import { createProjectActions, type OpenTaskChoice, type ProjectUndo } from "@/lib/projects";
+import { createSeriesActions, type SeriesApply, type SeriesStopUndo } from "@/lib/series";
+export type { SeriesApply, SeriesStopUndo } from "@/lib/series";
 import { createActions } from "@/lib/day";
 import { getUser } from "@/lib/session";
 import type { ActionResult } from "@/lib/tasks";
@@ -19,8 +21,18 @@ export async function addTask(form: FormData): Promise<ActionResult> {
   return actions.addTask(form);
 }
 
-export async function updateTask(id: string, form: FormData): Promise<ActionResult> {
+export async function updateTask(id: string, form: FormData) {
   return actions.updateTask(id, form);
+}
+
+const seriesActions = createSeriesActions(deps);
+
+export async function applySeriesChanges(input: SeriesApply) {
+  return seriesActions.applyToLaterSessions(input);
+}
+
+export async function restoreSeries(undo: SeriesStopUndo) {
+  return seriesActions.restoreSeries(undo);
 }
 
 export async function deleteTask(id: string): Promise<ActionResult> {

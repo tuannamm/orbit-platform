@@ -4,6 +4,7 @@ import { useMessages, useLocale } from "@/lib/i18n/provider";
 import { ProjectLabel } from "./project-label";
 import { useProjectChoices } from "./project-store";
 import { ItemTitle } from "./item-title";
+import { RepeatMark } from "./repeat-mark";
 import { taskPriority } from "@/lib/matrix";
 
 import { TravelSelect } from "@/components/travel-select";
@@ -11,7 +12,7 @@ import { SwipeRow } from "@/components/swipe-row";
 import { CategoryPicker } from "@/components/category-picker";
 import { CategoryLabel } from "@/components/category-label";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { setTaskDone, updateTask } from "@/app/actions";
+import { applySeriesChanges, restoreSeries, setTaskDone, updateTask, type SeriesApply, type SeriesStopUndo } from "@/app/actions";
 import {
   ActionAlert,
   type InlineError,
@@ -22,6 +23,7 @@ import {
   initialTaskFields,
   taskDraftUpdate,
   taskDraftKey,
+  type TaskDraftFields,
   useDraftStore,
 } from "@/components/draft-store";
 import { useCloseOnOutside } from "@/components/use-close-on-outside";
@@ -56,6 +58,46 @@ function FlagIcon({ className }: { className?: string }) {
       <path d="M5 5h12l-2.5 4.5L17 14H5" />
     </svg>
   );
+}
+
+export function notifyTaskUpdate(
+  notify: ReturnType<typeof useUndo>["notify"],
+  m: ReturnType<typeof useMessages>,
+  savedMessage: string,
+  result: { reminderWarning?: true; seriesApply?: SeriesApply; seriesStopUndo?: SeriesStopUndo },
+) {
+  if (result.seriesStopUndo) {
+    const undo = result.seriesStopUndo;
+    notify(
+      withReminderWarning(m.series.stopped, result.reminderWarning, m.actionAlert.reminderWarning),
+      async () => {
+        const restored = await callTaskAction(() => restoreSeries(undo), ACTION_ERROR.update);
+        if (!restored.ok) {
+          notify(restored.error, undefined, { unauthenticated: restored.code === "unauthenticated" });
+          return;
+        }
+        notify(withReminderWarning(m.series.restored, restored.reminderWarning, m.actionAlert.reminderWarning));
+      },
+    );
+    return;
+  }
+  if (result.seriesApply) {
+    const apply = result.seriesApply;
+    notify(
+      withReminderWarning(savedMessage, result.reminderWarning, m.actionAlert.reminderWarning),
+      async () => {
+        const applied = await callTaskAction(() => applySeriesChanges(apply), ACTION_ERROR.update);
+        if (!applied.ok) {
+          notify(applied.error, undefined, { unauthenticated: applied.code === "unauthenticated" });
+          return;
+        }
+        notify(withReminderWarning(m.series.appliedToLater, applied.reminderWarning, m.actionAlert.reminderWarning));
+      },
+      { actionLabel: m.series.applyToLater },
+    );
+    return;
+  }
+  notify(withReminderWarning(savedMessage, result.reminderWarning, m.actionAlert.reminderWarning));
 }
 
 export function TaskEditorForm({
@@ -96,7 +138,8 @@ export function TaskEditorForm({
   const project = projects.find(project => project.id === fields.projectId);
   const baseline = taskSnapshotFromItem(baselineTask);
 
-  const [error, setError] = useState<InlineError | null>(null);
+  const [error, setError] = useState<(InlineError & { fields: TaskDraftFields }) | null>(null);
+  const shownError = error && (error.unauthenticated || error.fields === fields) ? error : null;
   const [pending, startTransition] = useTransition();
   const formRef = useCloseOnOutside();
 
@@ -137,19 +180,16 @@ export function TaskEditorForm({
           setError({
             message: result.error,
             unauthenticated: result.code === "unauthenticated",
+            fields,
           });
           return;
         }
         closeDraft(key);
         const previousQuadrant = taskPriority(baselineTask, liveToday).quadrant;
         const nextQuadrant = taskPriority({ important: fields.important, urgent: fields.urgent, dueDate: fields.dueDate }, liveToday).quadrant;
-        notify(
-          withReminderWarning(
-            fields.projectId !== baselineTask.projectId ? (project ? m.projectLinks.movedToProject(project.name) : m.projectLinks.removedFromProject) : fields.stageId !== baselineTask.stageId ? m.projectLinks.movedToStage(project?.stages.find(stage => stage.id === fields.stageId)?.name ?? m.projectLinks.noStage) : nextQuadrant !== previousQuadrant ? m.matrix.moved(m.matrix[nextQuadrant]) : m.taskItem.saved(fields.title.trim() || task.title),
-            result.reminderWarning,
-            m.actionAlert.reminderWarning,
-          ),
-        );
+        const savedMessage =
+          fields.projectId !== baselineTask.projectId ? (project ? m.projectLinks.movedToProject(project.name) : m.projectLinks.removedFromProject) : fields.stageId !== baselineTask.stageId ? m.projectLinks.movedToStage(project?.stages.find(stage => stage.id === fields.stageId)?.name ?? m.projectLinks.noStage) : nextQuadrant !== previousQuadrant ? m.matrix.moved(m.matrix[nextQuadrant]) : m.taskItem.saved(fields.title.trim() || task.title);
+        notifyTaskUpdate(notify, m, savedMessage, result);
         onSaved?.();
       } finally {
         releaseFlight(key);
@@ -167,7 +207,7 @@ export function TaskEditorForm({
     <form
       ref={formRef}
       data-editor-open="true"
-      className="flex flex-col gap-2.5 border-t border-line bg-bg px-3 py-3 sm:px-4"
+      className="flex flex-col gap-1.5 border-t border-line bg-bg px-3 py-2 sm:px-4"
       noValidate
       onSubmit={handleSave}
     >
@@ -216,6 +256,14 @@ export function TaskEditorForm({
           {m.common.plannedAfterDue(formatDayMonth(fields.plannedDate, locale), formatDayMonth(fields.dueDate, locale))}
         </p>
       )}
+      {fields.repeatsWeekly && !fields.plannedDate && (
+        <p
+          role="status"
+          className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink"
+        >
+          {m.series.needsPlannedDay}
+        </p>
+      )}
           <div className="grid grid-cols-2 gap-3">
             <DatePickerField
               name="plannedDate"
@@ -231,15 +279,21 @@ export function TaskEditorForm({
                 })
               }
             />
-            <DatePickerField
-              name="dueDate"
-              label={m.taskItem.dueDate}
-              title={m.taskItem.chooseDueDate}
-              value={fields.dueDate}
-              today={today}
-              loadCounts={loadMonthCountsClient}
-              onChange={(next) => updateTaskDraft(task.id, { dueDate: next })}
-            />
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+              {m.series.repeat}
+              <select
+                className="field min-w-0 truncate font-normal"
+                name="repeatsWeekly"
+                value={fields.repeatsWeekly ? "weekly" : ""}
+                disabled={pending}
+                onChange={(event) =>
+                  updateTaskDraft(task.id, { repeatsWeekly: event.target.value === "weekly" })
+                }
+              >
+                <option value="">{m.series.no}</option>
+                <option value="weekly">{m.series.weekly}</option>
+              </select>
+            </label>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
@@ -302,20 +356,31 @@ export function TaskEditorForm({
               />
             </label>
           </div>
-          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-            {m.taskItem.notes}
-            <textarea
-              className="field min-h-11 max-h-40 resize-none overflow-y-auto font-normal [field-sizing:content]"
-              name="notes"
-              rows={1}
-              value={fields.notes}
-              onChange={(event) =>
-                updateTaskDraft(task.id, { notes: event.target.value })
-              }
-              maxLength={NOTES_MAX}
+          <div className="grid grid-cols-2 items-start gap-3">
+            <DatePickerField
+              name="dueDate"
+              label={m.taskItem.dueDate}
+              title={m.taskItem.chooseDueDate}
+              value={fields.dueDate}
+              today={today}
+              loadCounts={loadMonthCountsClient}
+              onChange={(next) => updateTaskDraft(task.id, { dueDate: next })}
             />
-          </label>
-      {error && <ActionAlert error={error} />}
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+              {m.taskItem.notes}
+              <textarea
+                className="field min-h-11 max-h-40 resize-none overflow-y-auto font-normal [field-sizing:content]"
+                name="notes"
+                rows={1}
+                value={fields.notes}
+                onChange={(event) =>
+                  updateTaskDraft(task.id, { notes: event.target.value })
+                }
+                maxLength={NOTES_MAX}
+              />
+            </label>
+          </div>
+      {shownError && <ActionAlert error={shownError} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
@@ -410,8 +475,9 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
             metadata={editing ? undefined : <>{((task.plannedDate && task.plannedDate !== today) ||
             task.startTime ||
             task.durationMinutes ||
-            task.dueDate || task.categoryId || (showProject && projectName)) && (
+            task.dueDate || task.categoryId || task.repeatsWeekly || (showProject && projectName)) && (
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
+              {task.repeatsWeekly && <RepeatMark />}
               {task.plannedDate && task.plannedDate !== today && (
                 <span>
                   <span className="sr-only">{m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale))}</span>

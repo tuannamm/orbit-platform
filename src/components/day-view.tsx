@@ -6,6 +6,7 @@ import { SwipeRow } from "@/components/swipe-row";
 import Link from "next/link";
 import { ItemTitle } from "./item-title";
 import { ProjectLabel } from "./project-label";
+import { RepeatMark } from "./repeat-mark";
 import { CategoryLabel } from "@/components/category-label";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MatrixView } from "./matrix-view";
@@ -80,12 +81,14 @@ function TimedItemRow({
   const hasOverlap = item.overlaps.length > 0;
   const categoryId = item.kind === "task" ? item.task.categoryId : item.event.categoryId;
   const repeats = item.kind === "event" && item.event.repeatsWeekly;
+  const taskRepeats = item.kind === "task" && Boolean(item.task.repeatsWeekly);
   const metadata = (
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+              {taskRepeats && <RepeatMark />}
               {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
               <CategoryLabel categoryId={categoryId} />
               {repeats && <span>{categoryId ? "· " : ""}{m.dayView.repeatsWeekly}</span>}
-              <span>{categoryId || repeats ? "· " : ""}{formatDuration(item.durationMinutes, locale)}</span>
+              <span>{categoryId || repeats || taskRepeats ? "· " : ""}{formatDuration(item.durationMinutes, locale)}</span>
               {item.kind === "event" && item.event.location && <span className="wrap-anywhere">· {item.event.location}</span>}
             </div>
   );
@@ -257,6 +260,7 @@ export function DayView({
   }, [data.next, router]);
 
   const isToday = data.date === data.today;
+  const shortWeekday = locale === "en" && data.date.slice(0, 4) !== data.today.slice(0, 4);
   const params = useSearchParams();
   const requestedQuadrant = params.get("quadrant");
   const showOverview = isToday && matrixTasks.some(task => isTodayTask(task, data.today));
@@ -347,6 +351,8 @@ export function DayView({
             >
               {isToday ? (
                 m.dayView.today
+              ) : shortWeekday ? (
+                m.dates.weekdaysShort[parsed.dayOfWeek]
               ) : (
                 <>
                   <span className="min-[360px]:hidden">{m.dates.weekdaysShort[parsed.dayOfWeek]}</span>

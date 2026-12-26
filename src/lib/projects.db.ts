@@ -212,7 +212,7 @@ test("calendar, next, urgent, weekly events, category time, export and clear", a
   assert.equal(calendar.filter(row => row.kind === "event").length, 2);
   assert(calendar[0].kind === "task" && calendar[0].task.projectName === "Orbit");
   const file = await exportData(x.a);
-  assert.equal(file.formatVersion, 3);
+  assert.equal(file.formatVersion, 4);
   assert.equal(file.projects[0].id, x.id);
   assert.equal(file.stages[0].id, x.stage);
   assert.equal(file.tasks[0].stageId, x.stage);

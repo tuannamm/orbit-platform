@@ -10,7 +10,7 @@ import {
   userSettings,
 } from "../db/schema.ts";
 import { expandEventOccurrences, type TimedEntry } from "./schedule.ts";
-import { localDate, runTaskAction } from "./tasks.ts";
+import { localDate, runTaskAction, type ActionResult } from "./tasks.ts";
 import { OPEN_PLAN_INTERVAL_MS, deliveryText, isCurrent, planReminders, reminderKey } from "./reminder-plan.ts";
 import { messageId, publishReminder, publishForSave, type Envelope } from "./qstash.ts";
 import { push } from "./push.ts";
@@ -139,11 +139,18 @@ export async function planOnOpen(userId: string, now: Date, publish: Publish = p
       .where(eq(userSettings.userId, userId));
     return state?.last && +state.last > +now - OPEN_PLAN_INTERVAL_MS ? {} : { reminderWarning: true };
   }
+  const { extendSeriesForUser } = await import("./series.ts");
+  let extensionFailed = false;
+  try {
+    await extendSeriesForUser(userId, now);
+  } catch {
+    extensionFailed = true;
+  }
   const [plan, healthy] = await Promise.all([
     scheduleUser(userId, now, undefined, publish),
     check ? check().then(() => true, () => false) : true,
   ]);
-  const failed = plan.reminderWarning || !healthy;
+  const failed = extensionFailed || plan.reminderWarning || !healthy;
   await db.update(userSettings).set({openClaimAt:null, lastOpenPlanAt: failed ? null : now})
     .where(and(eq(userSettings.userId,userId),eq(userSettings.openClaimAt,now)));
   return failed ? {reminderWarning:true} : {};
@@ -151,11 +158,27 @@ export async function planOnOpen(userId: string, now: Date, publish: Publish = p
 
 export async function daily(now: Date, publish: Publish = publishReminder) {
   const stop = Date.now() + 50000;
-  const users = await db.selectDistinct({ id: pushSubscriptions.userId }).from(pushSubscriptions);
+  const { extendSeriesForUser, usersNeedingSeriesExtension } = await import("./series.ts");
+  const [pushUsers, seriesUsers] = await Promise.all([
+    db.selectDistinct({ id: pushSubscriptions.userId }).from(pushSubscriptions),
+    usersNeedingSeriesExtension(now),
+  ]);
+  const pushSet = new Set(pushUsers.map((row) => row.id));
+  const seriesSet = new Set(seriesUsers.map((row) => row.id));
+  const allUsers = new Set([...pushSet, ...seriesSet]);
   let failed = false;
-  for (const user of users) {
+  for (const userId of allUsers) {
     if (Date.now() >= stop) return 500;
-    const result = await scheduleUser(user.id, now, undefined, message => {
+    if (seriesSet.has(userId)) {
+      try {
+        await extendSeriesForUser(userId, now);
+      } catch {
+        failed = true;
+      }
+    }
+    if (!pushSet.has(userId)) continue;
+    if (Date.now() >= stop) return 500;
+    const result = await scheduleUser(userId, now, undefined, message => {
       if (Date.now() >= stop) throw Error("Sweep deadline");
       return publish(message);
     });
@@ -165,23 +188,35 @@ export async function daily(now: Date, publish: Publish = publishReminder) {
 }
 
 type User = { id: string };
-export function runReminderAction<T>(
+export type ReminderMutationResult<Extra extends Record<string, unknown> = Record<string, unknown>> =
+  | boolean
+  | Target
+  | { target: boolean | Target; extra?: Extra };
+
+export function runReminderAction<T, Extra extends Record<string, unknown> = Record<string, unknown>>(
   options: Omit<Parameters<typeof runTaskAction<User, T>>[0], "mutate"> & {
-    mutate: (user: User, input: T) => Promise<boolean | Target>;
+    mutate: (user: User, input: T) => Promise<ReminderMutationResult<Extra>>;
     now?: () => Date;
   },
-) {
+): Promise<ActionResult & { [K in keyof Extra]?: Extra[K] }> {
   let warning = false;
+  let extra: Partial<Extra> | undefined;
   return runTaskAction({
     ...options,
     mutate: async (user, input) => {
-      const result = await options.mutate(user, input);
-      if (typeof result === "boolean") return result;
+      const outcome = await options.mutate(user, input);
+      const target = typeof outcome === "object" && "target" in outcome ? outcome.target : outcome;
+      if (typeof outcome === "object" && "extra" in outcome && outcome.extra) extra = outcome.extra;
+      if (typeof target === "boolean") return target;
       const now = options.now?.() ?? new Date();
-      warning = !!(await scheduleUser(user.id, now, result)).reminderWarning;
+      warning = !!(await scheduleUser(user.id, now, target)).reminderWarning;
       return true;
     },
-  }).then((result) => (result.ok && warning ? { ...result, reminderWarning: true as const } : result));
+  }).then((result) =>
+    result.ok
+      ? ({ ...result, ...(extra ?? {}), ...(warning ? { reminderWarning: true as const } : {}) } as ActionResult & { [K in keyof Extra]?: Extra[K] })
+      : (result as ActionResult & { [K in keyof Extra]?: Extra[K] }),
+  );
 }
 
 type Device = typeof pushSubscriptions.$inferSelect;

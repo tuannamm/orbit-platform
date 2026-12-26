@@ -2,6 +2,7 @@ import { getMessages } from "@/lib/i18n/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCategories } from "@/lib/categories";
+import { taskColumns } from "@/lib/projects";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { MatrixView } from "@/components/matrix-view";
 import { TaskList } from "@/components/task-list";
@@ -26,7 +27,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const categories = matrix ? [] : await getCategories(user.id);
   const selected = categories.find(row => row.id === category)?.id;
   const rows = await db
-    .select()
+    .select(taskColumns)
     .from(tasks)
     .where(and(eq(tasks.userId, user.id), isNull(tasks.deletedAt), isNull(tasks.completedAt), ...(matrix ? [] : [isNull(tasks.plannedDate), isNull(tasks.projectId)])))
     .orderBy(desc(tasks.createdAt));

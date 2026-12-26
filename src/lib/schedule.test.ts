@@ -20,6 +20,7 @@ function makeTask(overrides: Partial<Task> & { id: string; title?: string }): Ta
   return {
     important: null, urgent: null,
     categoryId: null, categoryUndoId: null, projectId: null, stageId: null, projectPosition: 0,
+    seriesId: null, seriesDate: null,
     userId: "u1",
     title: overrides.title ?? overrides.id,
     notes: "",

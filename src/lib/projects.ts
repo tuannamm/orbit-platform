@@ -1,11 +1,12 @@
 import { and, eq, getTableColumns, gt, isNull, max, or, sql } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
-import { projects, projectStages as stages, tasks, type Task } from "../db/schema.ts";
+import { projects, projectStages as stages, taskSeries, tasks, type Task } from "../db/schema.ts";
 import { checkCategory } from "./categories.ts";
 import { scheduleUser } from "./reminders.ts";
 import { addDays } from "./schedule.ts";
+import { collapseSeriesTasks, countsInProjectProgress } from "./series.ts";
 import {
-  ValidationError, formatLogError, parseCategoryId, parseDate, parseFormData, parseProjectId,
+  ValidationError, formatLogError, localDate, parseCategoryId, parseDate, parseFormData, parseProjectId,
   parseTaskId, runDataAction, type TaskPatch,
 } from "./tasks.ts";
 
@@ -17,14 +18,17 @@ export const projectColumns = {
 export const taskColumns = {
   ...getTableColumns(tasks),
   projectName: sql<string | null>`(select p.name from projects p where p.id = tasks.project_id and p.deleted_at is null)`,
+  repeatsWeekly: sql<boolean>`exists (select 1 from task_series s where s.id = tasks.series_id and s.stopped_at is null)`,
 };
 export type Project = Pick<typeof projects.$inferSelect, keyof typeof projectColumns>;
 export type Stage = typeof stages.$inferSelect;
 export type Progress = { done: number; total: number };
 export type ProjectSummary = Project & { progress: Progress; nextTask: Task | null };
 export type ProjectDetail = ProjectSummary & {
+  openTaskCount: number;
   stages: (Stage & { progress: Progress; tasks: Task[] })[];
   unstaged: Task[];
+  unstagedProgress: Progress;
 };
 export type OpenTaskChoice = "detach" | "delete";
 export type ProjectUndo = { id: string; version: string };
@@ -33,14 +37,15 @@ function activeRows(userId: string) {
   return and(eq(projects.userId, userId), isNull(projects.deletedAt));
 }
 
-function progress(rows: Task[]): Progress {
-  return { done: rows.filter(row => row.completedAt).length, total: rows.length };
+function progress(rows: Task[], today: string): Progress {
+  const counted = rows.filter(row => countsInProjectProgress(row, today));
+  return { done: counted.filter(row => row.completedAt).length, total: counted.length };
 }
 
 const taskOrder = [stages.position, tasks.projectPosition, tasks.createdAt, tasks.id];
 const projectOrder = [projects.position, projects.id];
 
-async function readProjects(userId: string, id?: string) {
+async function readProjects(userId: string, id?: string, today = localDate()) {
   return db.transaction(async tx => {
     const filter = and(activeRows(userId), id ? eq(projects.id, id) : undefined);
     const rows = await tx.select(projectColumns).from(projects).where(filter)
@@ -54,26 +59,33 @@ async function readProjects(userId: string, id?: string) {
     const byStage = Map.groupBy(id ? items : [], item => item.stageId);
     const summaries = rows.map(row => {
       const all = byProject.get(row.id) ?? [];
-      return { ...row, progress: progress(all), nextTask: all.find(task => !task.completedAt) ?? null };
+      const visible = collapseSeriesTasks(all, today);
+      return { ...row, progress: progress(all, today), nextTask: visible.find(task => !task.completedAt) ?? null };
     });
-    const detail = id && summaries.length ? {
-      ...summaries[0],
-      stages: stageRows.map(stage => {
-        const tasks = byStage.get(stage.id) ?? [];
-        return { ...stage, tasks, progress: progress(tasks) };
-      }),
-      unstaged: byStage.get(null) ?? [],
-    } : null;
+    const detail = id && summaries.length ? (() => {
+      const all = byProject.get(summaries[0].id) ?? [];
+      const unstagedAll = byStage.get(null) ?? [];
+      return {
+        ...summaries[0],
+        openTaskCount: all.filter(task => !task.completedAt).length,
+        stages: stageRows.map(stage => {
+          const stageAll = byStage.get(stage.id) ?? [];
+          return { ...stage, tasks: collapseSeriesTasks(stageAll, today), progress: progress(stageAll, today) };
+        }),
+        unstaged: collapseSeriesTasks(unstagedAll, today),
+        unstagedProgress: progress(unstagedAll, today),
+      };
+    })() : null;
     return { summaries, detail };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
-export async function getProjects(userId: string): Promise<ProjectSummary[]> {
-  return (await readProjects(userId)).summaries;
+export async function getProjects(userId: string, today = localDate()): Promise<ProjectSummary[]> {
+  return (await readProjects(userId, undefined, today)).summaries;
 }
 
-export async function getProject(userId: string, id: string): Promise<ProjectDetail | null> {
-  return (await readProjects(userId, requiredId(id))).detail;
+export async function getProject(userId: string, id: string, today = localDate()): Promise<ProjectDetail | null> {
+  return (await readProjects(userId, requiredId(id), today)).detail;
 }
 
 export async function projectSuggestions(userId: string, day: string): Promise<Task[]> {
@@ -185,6 +197,9 @@ export function createProjectActions(deps: {
     return change(async (tx, userId) => {
       const row = await lock(tx, userId, id);
       if (!deleting && row.status === "done") throw new ValidationError("projectStatus");
+      const activeSeriesFilter = and(eq(taskSeries.userId, userId), eq(taskSeries.projectId, row.id), isNull(taskSeries.stoppedAt));
+      const activeSeries = await tx.select({ id: taskSeries.id, stageId: taskSeries.stageId })
+        .from(taskSeries).where(activeSeriesFilter).for("update");
       const open = and(eq(tasks.projectId, row.id), isNull(tasks.completedAt), isNull(tasks.deletedAt));
       const affected = await tx.select({ id: tasks.id, stageId: tasks.stageId, projectPosition: tasks.projectPosition })
         .from(tasks).where(open).for("update");
@@ -194,10 +209,14 @@ export function createProjectActions(deps: {
       const at = now();
       if (affected.length) await tx.update(tasks).set(choice === "delete" ? { deletedAt: at }
         : { projectId: null, stageId: null, projectPosition: 0 }).where(open);
+      const stop = choice === "delete";
+      if (activeSeries.length) await tx.update(taskSeries).set(stop ? { stoppedAt: at }
+        : { projectId: null, stageId: null }).where(activeSeriesFilter);
       const [undo] = await tx.update(projects).set({
         ...(deleting ? { deletedAt: at } : { status: "done" as const, completedAt: at, statusChangedAt: at }),
         undo: { status: row.status, completedAt: row.completedAt?.toISOString() ?? null,
-          statusChangedAt: row.statusChangedAt.toISOString(), tasks: affected },
+          statusChangedAt: row.statusChangedAt.toISOString(), tasks: affected,
+          series: activeSeries.map(series => ({ id: series.id, stageId: series.stageId, stopped: stop })) },
       }).where(eq(projects.id, row.id)).returning({ id: projects.id, version });
       return { undo };
     });
@@ -248,7 +267,12 @@ export function createProjectActions(deps: {
         await tx.update(projects).set({ status: saved.status, deletedAt: null, undo: null,
           completedAt: saved.completedAt ? new Date(saved.completedAt) : null,
           statusChangedAt: new Date(saved.statusChangedAt) }).where(eq(projects.id, row.id));
-        // Project and affected tasks share the closing transaction's xmin.
+        // Project and affected series/tasks share the closing transaction's xmin.
+        for (const series of saved.series ?? []) {
+          await tx.update(taskSeries).set(series.stopped ? { stoppedAt: null }
+            : { projectId: row.id, stageId: series.stageId }).where(and(eq(taskSeries.userId, userId),
+            eq(taskSeries.id, series.id), eq(version, row.version)));
+        }
         for (const task of saved.tasks) {
           const [restored] = await tx.update(tasks).set({ projectId: row.id, stageId: task.stageId,
             projectPosition: task.projectPosition, deletedAt: null }).where(and(eq(tasks.userId, userId),

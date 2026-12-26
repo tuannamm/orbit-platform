@@ -4,6 +4,7 @@ import { useLocale, useMessages } from "@/lib/i18n/provider";
 
 import Link from "next/link";
 import { ProjectLabel } from "./project-label";
+import { RepeatMark } from "./repeat-mark";
 import { CategoryLabel } from "@/components/category-label";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -444,6 +445,7 @@ export function ReviewFlow({
               <ProjectLabel name={current.projectName} />
 
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
+                {current.repeatsWeekly && <RepeatMark />}
                 {current.startTime ? <span>{current.startTime.slice(0, 5)}</span> : <span>{m.reviewFlow.noScheduledTime}</span>}
                 {current.durationMinutes ? <span>{formatDuration(current.durationMinutes, locale)}</span> : null}
                 <DueDateLabel
@@ -829,6 +831,7 @@ function ReviewPlanning({
                     </div>
                     <div className="min-w-0">
                       <p className="wrap-anywhere text-base font-semibold text-ink">{item.title}</p>
+                      {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark className="mt-0.5 size-3.5 text-muted" />}
                       {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
                       {item.kind === "event" && (item.event.repeatsWeekly || item.event.location) && (
                         <p className="mt-0.5 wrap-anywhere text-xs text-muted">
@@ -873,6 +876,7 @@ function ReviewPlanning({
                   <div className="min-w-0">
                     <p className="wrap-anywhere font-medium text-ink">{task.title}</p><ProjectLabel name={task.projectName} /><CategoryLabel categoryId={task.categoryId} />
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
+                      {task.repeatsWeekly && <RepeatMark />}
                       {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
                       <DueDateLabel task={task} today={reviewDay} />
                     </div>

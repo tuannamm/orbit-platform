@@ -1,7 +1,17 @@
 export const en = {
+  series: {
+    repeat: "Repeat",
+    no: "No",
+    weekly: "Every week",
+    repeatsWeekly: "Repeats weekly",
+    needsPlannedDay: "Choose a planned day to repeat every week.",
+    applyToLater: "Apply to later sessions",
+    appliedToLater: "Applied to later sessions.",
+    stopped: "Weekly repeat turned off.",
+    restored: "Weekly repeat restored.",
+  },
   todayMatrix: {
     title: "Today at a glance",
-    allTasks: "All tasks",
     wholeDay: "Show the whole day",
     expand: "Expand daily overview",
     collapse: "Collapse daily overview",
@@ -588,6 +598,8 @@ export const en = {
     testing: "Testing",
   },
   errors: {
+    repeatPlannedDateRequired: "Choose a planned day to repeat every week.",
+    seriesNotFound: "Repeating series not found.",
     priorityInvalid: "Choose a valid importance or urgency.",
 
     clearDataFailed: "Could not clear your data. Try again.",

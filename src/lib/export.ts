@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { eventCancellations, events, tasks, projects, projectStages } from "../db/schema.ts";
+import { eventCancellations, events, taskSeries, tasks, projects, projectStages } from "../db/schema.ts";
 import { formatLogError } from "./tasks.ts";
 
 function vietnamMoment(date: Date) {
@@ -19,6 +19,7 @@ export async function exportData(userId: string, now = new Date()) {
   return db.transaction(async tx => {
     const taskRows = await tx.select({
       projectId: tasks.projectId, stageId: tasks.stageId, projectPosition: tasks.projectPosition,
+      seriesId: tasks.seriesId, seriesDate: tasks.seriesDate,
       id: tasks.id, categoryId: tasks.categoryId, title: tasks.title, notes: tasks.notes, plannedDate: tasks.plannedDate,
       dueDate: tasks.dueDate, startTime: tasks.startTime, durationMinutes: tasks.durationMinutes,
       important: tasks.important, urgent: tasks.urgent,
@@ -32,6 +33,18 @@ export async function exportData(userId: string, now = new Date()) {
       if (task.projectId && !visible.has(task.projectId)) {
         task.projectId = task.stageId = null;
         task.projectPosition = 0;
+      }
+    }
+    const seriesRows = await tx.select({
+      id: taskSeries.id, startDate: taskSeries.startDate, title: taskSeries.title, notes: taskSeries.notes,
+      categoryId: taskSeries.categoryId, projectId: taskSeries.projectId, stageId: taskSeries.stageId,
+      startTime: taskSeries.startTime, durationMinutes: taskSeries.durationMinutes, travelMinutes: taskSeries.travelMinutes,
+      remindMinutes: taskSeries.remindMinutes, important: taskSeries.important, urgent: taskSeries.urgent,
+      createdUntil: taskSeries.createdUntil, stoppedAt: taskSeries.stoppedAt, createdAt: taskSeries.createdAt,
+    }).from(taskSeries).where(eq(taskSeries.userId, userId));
+    for (const series of seriesRows) {
+      if (series.projectId && !visible.has(series.projectId)) {
+        series.projectId = series.stageId = null;
       }
     }
     const stages = await tx.select({ stage: projectStages }).from(projectStages)
@@ -55,7 +68,8 @@ export async function exportData(userId: string, now = new Date()) {
       projects: projectRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt),
         statusChangedAt: vietnamMoment(row.statusChangedAt), completedAt: row.completedAt && vietnamMoment(row.completedAt) })),
       stages: stages.map(row => row.stage),
-      formatVersion: 3, categories: await getCategories(userId, tx), exportedAt: vietnamMoment(now),
+      formatVersion: 4, categories: await getCategories(userId, tx), exportedAt: vietnamMoment(now),
+      taskSeries: seriesRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), stoppedAt: row.stoppedAt ? vietnamMoment(row.stoppedAt) : null })),
       tasks: taskRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), completedAt: row.completedAt ? vietnamMoment(row.completedAt) : null })),
       events: eventRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), cancelledDates: (byEvent.get(row.id) ?? []).sort() })),
     };

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { createPortal } from "react-dom";
 import { Fragment, useEffect, useId, useState, useTransition } from "react";
 import type { CSSProperties } from "react";
@@ -9,9 +8,11 @@ import { updateEvent, updateTask } from "@/app/actions";
 import type { Task } from "@/db/schema";
 import { useMessages } from "@/lib/i18n/provider";
 import { compareMatrixTasks, isTodayTask, matrixTodayOnly, QUADRANTS, taskPriority, type MatrixSelection } from "@/lib/matrix";
+import { collapseSeriesTasks } from "@/lib/series-plan";
 import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
 import { buildEventUpdateFields, eventSnapshotFromItem } from "@/lib/timeline";
 import { ActionAlert, type InlineError } from "./action-alert";
+import { notifyTaskUpdate } from "./task-item";
 import { TaskList } from "./task-list";
 import { useUndo } from "./undo-toast";
 import { taskDraftKey, taskDraftUpdate, useDraftStore } from "./draft-store";
@@ -28,7 +29,8 @@ export function MatrixView({ tasks, today, overview = false, listTarget, beforeN
   const requested = params.get("quadrant");
   const selected: MatrixSelection | null = requested === "unsorted" || QUADRANTS.some(key => key === requested) ? requested as MatrixSelection : overview ? null : "doNow";
   const todayOnly = overview || matrixTodayOnly(params.get("scope"));
-  const filtered = tasks.filter(task => !todayOnly || isTodayTask(task, today)).sort(compareMatrixTasks);
+  const scoped = todayOnly ? tasks.filter(task => isTodayTask(task, today)) : collapseSeriesTasks(tasks, today);
+  const filtered = scoped.slice().sort(compareMatrixTasks);
   const groups = { doNow: [] as Task[], schedule: [] as Task[], quick: [] as Task[], drop: [] as Task[], unsorted: [] as Task[] };
   for (const task of filtered) groups[taskPriority(task, today).quadrant].push(task);
 
@@ -55,8 +57,13 @@ export function MatrixView({ tasks, today, overview = false, listTarget, beforeN
               return;
             }
             const target = draft.kind === "task" ? taskPriority(draft.fields, today).quadrant : null;
-            notify(draft.kind === "task" && target && target !== taskPriority(draft.item, today).quadrant ? m.matrix.moved(m.matrix[target]) : m.taskItem.saved(draft.fields.title));
-            if (result.reminderWarning) notify(m.actionAlert.reminderWarning);
+            const savedMessage = draft.kind === "task" && target && target !== taskPriority(draft.item, today).quadrant ? m.matrix.moved(m.matrix[target]) : m.taskItem.saved(draft.fields.title);
+            if (draft.kind === "task") {
+              notifyTaskUpdate(notify, m, savedMessage, result);
+            } else {
+              notify(savedMessage);
+              if (result.reminderWarning) notify(m.actionAlert.reminderWarning);
+            }
           }
           closeDraft(draftKey);
         } finally { releaseFlight(draftKey); }
@@ -143,7 +150,6 @@ export function MatrixView({ tasks, today, overview = false, listTarget, beforeN
         </button>
       </Fragment>)}
     </div>}
-    {overview && <Link href="/inbox?tab=matrix&scope=all" className="inline-flex min-h-11 items-center text-sm text-accent underline">{m.todayMatrix.allTasks}</Link>}
     {error && <ActionAlert error={error} />}
     {!overview && todayOnly && filtered.length === 0 && <p className="rounded-xl border border-line bg-surface px-4 py-2 text-sm text-muted">{m.matrix.emptyToday} <button type="button" className="min-h-11 cursor-pointer font-medium text-accent underline" disabled={pending} onClick={() => navigate("scope", "all")}>{m.matrix.showAll}</button></p>}
     {overview ? listTarget && createPortal(list, listTarget) : list}

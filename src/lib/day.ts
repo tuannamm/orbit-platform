@@ -1,10 +1,11 @@
 import { assignment, taskColumns } from "./projects.ts";
+import { changedTemplateFields, enableSeries, stopSeries, type SeriesApply, type SeriesStopUndo } from "./series.ts";
 import { urgencyOverride } from "./matrix.ts";
 import { checkCategory } from "./categories.ts";
 import { runReminderAction } from "./reminders.ts";
 import { and, asc, between, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
-import { type EventRow, type Task, eventCancellations, events, tasks } from "../db/schema.ts";
+import { type EventRow, type Task, eventCancellations, events, taskSeries, tasks } from "../db/schema.ts";
 import {
   type DayData,
   type TimedEntry,
@@ -268,27 +269,54 @@ export function createActions(deps: {
         parse: () => parseAddTaskForm(form),
         getUser: deps.getUser,
         mutate: async (user, input) => accountWrite(user.id, async tx => {
-          await checkCategory(tx, user.id, input.categoryId);
-          const values = { userId: user.id, ...input,
-            ...(input.urgent !== undefined && { urgent: urgencyOverride(input.urgent, input.dueDate, localDate(now())) }),
-            ...await assignment(tx, user.id, input) };
-          if (!input.id) {
-            const [row] = await tx.insert(tasks).values(values).returning({ id: tasks.id });
-            return { kind: "task", id: row.id };
+          const { repeatsWeekly, ...taskInput } = input;
+          await checkCategory(tx, user.id, taskInput.categoryId);
+          const values = { userId: user.id, ...taskInput,
+            ...(taskInput.urgent !== undefined && { urgent: urgencyOverride(taskInput.urgent, taskInput.dueDate, localDate(now())) }),
+            ...await assignment(tx, user.id, taskInput) };
+          let taskRow: Task | undefined;
+          if (!taskInput.id) {
+            const [row] = await tx.insert(tasks).values(values).returning();
+            taskRow = row;
+          } else {
+            const inserted = await tx
+              .insert(tasks)
+              .values(values)
+              .onConflictDoNothing({ target: tasks.id })
+              .returning();
+            if (inserted.length > 0) {
+              taskRow = inserted[0];
+            } else {
+              // Includes soft-deleted rows owned by this user so retries stay idempotent without restoring.
+              const [existing] = await tx
+                .select({ id: tasks.id })
+                .from(tasks)
+                .where(and(eq(tasks.id, taskInput.id), eq(tasks.userId, user.id)));
+              if (existing) return { kind: "task", id: existing.id };
+              throw new Error("Duplicate id");
+            }
           }
-          const inserted = await tx
-            .insert(tasks)
-            .values(values)
-            .onConflictDoNothing({ target: tasks.id })
-            .returning({ id: tasks.id });
-          if (inserted.length > 0) return { kind: "task", id: inserted[0].id };
-          // Includes soft-deleted rows owned by this user so retries stay idempotent without restoring.
-          const [existing] = await tx
-            .select({ id: tasks.id })
-            .from(tasks)
-            .where(and(eq(tasks.id, input.id), eq(tasks.userId, user.id)));
-          if (existing) return { kind: "task", id: existing.id };
-          throw new Error("Duplicate id");
+          if (repeatsWeekly) {
+            const { createdIds } = await enableSeries(tx, user.id, taskRow, {
+              ...values,
+              title: taskRow.title,
+              notes: taskRow.notes,
+              plannedDate: taskRow.plannedDate,
+              dueDate: taskRow.dueDate,
+              startTime: taskRow.startTime,
+              durationMinutes: taskRow.durationMinutes,
+              travelMinutes: taskRow.travelMinutes,
+              remindMinutes: taskRow.remindMinutes,
+              important: taskRow.important,
+              urgent: taskRow.urgent,
+              categoryId: taskRow.categoryId,
+              projectId: taskRow.projectId,
+              stageId: taskRow.stageId,
+              projectPosition: taskRow.projectPosition,
+            }, localDate(now()));
+            return { kind: "tasks", ids: [taskRow.id, ...createdIds] };
+          }
+          return { kind: "task", id: taskRow.id };
         }),
         onSuccess: deps.revalidate,
         onError: logError("addTask"),
@@ -297,31 +325,74 @@ export function createActions(deps: {
       });
     },
 
-    updateTask(id: string, form: FormData): Promise<ActionResult> {
-      return runReminderAction({
+    updateTask(id: string, form: FormData): Promise<ActionResult & { seriesApply?: SeriesApply; seriesStopUndo?: SeriesStopUndo }> {
+      return runReminderAction<
+        { id: string; patch: ReturnType<typeof parseUpdateTaskForm> },
+        { seriesApply?: SeriesApply; seriesStopUndo?: SeriesStopUndo }
+      >({
         now,
         parse: () => ({ id: parseTaskId(id), patch: parseUpdateTaskForm(form) }),
         getUser: deps.getUser,
         mutate: async (user, input) =>
           accountWrite(user.id, async (tx) => {
-            await checkCategory(tx, user.id, input.patch.categoryId);
+            const { repeatsWeekly, ...fieldPatch } = input.patch;
+            await checkCategory(tx, user.id, fieldPatch.categoryId);
             const [existing] = await tx
               .select()
               .from(tasks)
               .where(ownTask(input.id, user.id));
             if (!existing) return false;
-            const next = { ...mergeTaskUpdate(existing, input.patch, localDate(now())),
-              ...await assignment(tx, user.id, input.patch, existing) };
-            const updated = await tx
-              .update(tasks)
-              .set(input.patch.categoryId === undefined ? next : { ...next, categoryUndoId: null })
-              .where(ownTask(input.id, user.id))
-              .returning({ id: tasks.id });
-            if (!updated.length) return false;
+            const assigned = await assignment(tx, user.id, fieldPatch, existing);
+            const [activeSeries] = existing.seriesId
+              ? await tx
+                  .select()
+                  .from(taskSeries)
+                  .where(and(eq(taskSeries.id, existing.seriesId), eq(taskSeries.userId, user.id), isNull(taskSeries.stoppedAt)))
+                  .for("update")
+              : [];
+            const next = { ...mergeTaskUpdate(existing, fieldPatch, localDate(now())), ...assigned };
+            const updateSet = fieldPatch.categoryId === undefined ? next : { ...next, categoryUndoId: null };
+            const fullNext = {
+              ...next,
+              categoryId: next.categoryId !== undefined ? next.categoryId : existing.categoryId,
+              projectId: next.projectId !== undefined ? next.projectId : existing.projectId,
+              stageId: next.stageId !== undefined ? next.stageId : existing.stageId,
+              important: next.important !== undefined ? next.important : existing.important,
+              urgent: next.urgent !== undefined ? next.urgent : existing.urgent,
+            };
             const changed = existing.plannedDate !== next.plannedDate ||
               existing.startTime?.slice(0, 5) !== next.startTime?.slice(0, 5) ||
               existing.travelMinutes !== next.travelMinutes || existing.remindMinutes !== next.remindMinutes;
-            return changed ? { kind: "task" as const, id: input.id } : true;
+
+            if (repeatsWeekly === true && !activeSeries) {
+              const { createdIds } = await enableSeries(tx, user.id, existing, fullNext, localDate(now()));
+              return { kind: "tasks" as const, ids: [existing.id, ...createdIds] };
+            }
+            if (repeatsWeekly === false && activeSeries) {
+              const { undo } = await stopSeries(tx, user.id, activeSeries, existing, updateSet, now());
+              return {
+                target: changed ? { kind: "task" as const, id: input.id } : true,
+                extra: { seriesStopUndo: undo },
+              };
+            }
+            if (repeatsWeekly === true && activeSeries && fullNext.plannedDate === null) {
+              throw new ValidationError("repeatPlannedDateRequired");
+            }
+
+            const updated = await tx
+              .update(tasks)
+              .set(updateSet)
+              .where(ownTask(input.id, user.id))
+              .returning({ id: tasks.id });
+            if (!updated.length) return false;
+            const target = changed ? { kind: "task" as const, id: input.id } : true;
+            if (activeSeries) {
+              const fields = changedTemplateFields(existing, fullNext);
+              if (fields.length > 0) {
+                return { target, extra: { seriesApply: { taskId: existing.id, seriesId: activeSeries.id, fields } } };
+              }
+            }
+            return target;
           }),
         onSuccess: deps.revalidate,
         onError: logError("updateTask"),

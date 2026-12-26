@@ -19,8 +19,9 @@ export default async function ProjectPage({
   }
   if (!projectId) notFound();
 
-  const project = await getProject(user.id, projectId);
+  const today = localDate();
+  const project = await getProject(user.id, projectId, today);
   if (!project) notFound();
 
-  return <ProjectDetailView project={project} today={localDate()} />;
+  return <ProjectDetailView project={project} today={today} />;
 }

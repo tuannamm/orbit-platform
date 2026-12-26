@@ -91,7 +91,7 @@ export function ProjectDetailView({
   const category = project.categoryId ? categories.find((c) => c.id === project.categoryId) : undefined;
   const pct = project.progress.total > 0 ? Math.round((project.progress.done / project.progress.total) * 100) : 0;
   const overdue = project.status === "active" && project.dueDate !== null && project.dueDate < today;
-  const openCount = project.progress.total - project.progress.done;
+  const openCount = project.openTaskCount;
 
   const [error, setError] = useState<InlineError | null>(null);
   const [pending, startTransition] = useTransition();
@@ -110,7 +110,7 @@ export function ProjectDetailView({
   const [stageExpanded, setStageExpanded] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     for (const stage of project.stages) {
-      const allDone = stage.progress.total > 0 && stage.progress.done === stage.progress.total;
+      const allDone = stage.progress.total > 0 && stage.progress.done === stage.progress.total && !stage.tasks.some(t => !t.completedAt);
       initial[stage.id] = !allDone;
     }
     return initial;
@@ -568,7 +568,7 @@ export function ProjectDetailView({
       {error && <ActionAlert error={error} />}
 
       {project.stages.map((stage, stageIndex) => {
-        const defaultExpanded = !(stage.progress.total > 0 && stage.progress.done === stage.progress.total);
+        const defaultExpanded = !(stage.progress.total > 0 && stage.progress.done === stage.progress.total && !stage.tasks.some(t => !t.completedAt));
         const expanded = stageExpanded[stage.id] ?? defaultExpanded;
         const renaming = renamingStageId === stage.id;
 
@@ -671,7 +671,7 @@ export function ProjectDetailView({
             <div className="flex min-h-11 items-center justify-between gap-2 px-3.5 py-2">
               <h2 className="text-sm font-semibold text-muted">{m.projects.unstaged}</h2>
               <span className="text-xs font-medium text-muted tabular-nums">
-                {project.unstaged.filter((t) => t.completedAt).length}/{project.unstaged.length}
+                {project.unstagedProgress.done}/{project.unstagedProgress.total}
               </span>
             </div>
           )}

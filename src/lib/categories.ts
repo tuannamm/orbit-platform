@@ -2,7 +2,7 @@ import { messagesFor } from "./i18n/messages.ts";
 import type { Locale } from "./i18n/locale.ts";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { accountWrite, db } from "../db/index.ts";
-import { categories, events, tasks, projects } from "../db/schema.ts";
+import { categories, events, taskSeries, tasks, projects } from "../db/schema.ts";
 import { CATEGORY_LIMIT, CATEGORY_NAME_MAX, COLOR_KEYS } from "./category-colors.ts";
 import { ACTION_ERROR, ValidationError, formatLogError, parseCategoryId, parseFormData, runDataAction } from "./tasks.ts";
 
@@ -127,7 +127,7 @@ export function createCategoryActions(deps: {
         // A later category edit clears this marker. Unrelated edits keep undo available.
         const version = crypto.randomUUID();
         await tx.select({ id: categories.id }).from(categories).where(own(userId, category.id)).for("update");
-        for (const table of [projects, tasks, events]) {
+        for (const table of [projects, taskSeries, tasks, events]) {
           await tx.update(table).set({ categoryId: null, categoryUndoId: version })
             .where(and(eq(table.userId, userId), eq(table.categoryId, category.id)));
         }
@@ -150,7 +150,7 @@ export function createCategoryActions(deps: {
             .where(and(eq(categories.userId, userId), sql`${categories.position} >= ${position}`));
         }
         await tx.insert(categories).values({ id, userId, position, ...values });
-        for (const table of [projects, tasks, events]) {
+        for (const table of [projects, taskSeries, tasks, events]) {
           await tx.update(table).set({ categoryId: id, categoryUndoId: null }).where(and(
             eq(table.userId, userId), isNull(table.categoryId), eq(table.categoryUndoId, undo.version),
           ));

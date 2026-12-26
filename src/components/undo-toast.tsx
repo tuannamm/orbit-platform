@@ -9,12 +9,14 @@ type UndoItem = {
   id: number;
   message: string;
   onUndo?: () => Promise<void> | void;
+  actionLabel?: string;
   busy?: boolean;
   unauthenticated?: boolean;
   warning?: boolean;
 };
 
 type NotifyOptions = {
+  actionLabel?: string;
   unauthenticated?: boolean;
   warning?: boolean;
 };
@@ -63,7 +65,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
       const id = ++seqRef.current;
       setItems((prev) => [
         ...prev.slice(-2),
-        { id, message, onUndo, busy: false, unauthenticated: options?.unauthenticated, warning: options?.warning },
+        { id, message, onUndo, actionLabel: options?.actionLabel, busy: false, unauthenticated: options?.unauthenticated, warning: options?.warning },
       ]);
       const timer = setTimeout(() => {
         timersRef.current.delete(id);
@@ -182,7 +184,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
                 disabled={item.busy}
                 onClick={() => handleUndo(item)}
               >
-                {m.undoToast.undo}
+                {item.actionLabel ?? m.undoToast.undo}
               </button>
             )}
             <button

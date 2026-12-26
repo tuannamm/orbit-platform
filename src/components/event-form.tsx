@@ -76,7 +76,7 @@ export function EventForm({
     repeatUntil: null,
   }));
 
-  const [error, setError] = useState<InlineError | null>(null);
+  const [error, setError] = useState<(InlineError & { fields: EventDraftFields }) | null>(null);
   const [pending, startTransition] = useTransition();
   const formRef = useCloseOnOutside(isEditing);
 
@@ -95,6 +95,7 @@ export function EventForm({
       : event
         ? initialEventFields(event, initialDate)
         : localFields;
+  const shownError = error && (error.unauthenticated || error.fields === fields) ? error : null;
 
   function patchFields(patch: Partial<EventDraftFields>) {
     if (event) updateEventDraft(event.id, patch);
@@ -169,6 +170,7 @@ export function EventForm({
           setError({
             message: result.error,
             unauthenticated: result.code === "unauthenticated",
+            fields,
           });
           return;
         }
@@ -331,7 +333,7 @@ export function EventForm({
               />
             )}
           </div>
-      {error && <ActionAlert error={error} />}
+      {shownError && <ActionAlert error={shownError} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">

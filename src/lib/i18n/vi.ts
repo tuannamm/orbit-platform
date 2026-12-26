@@ -1,9 +1,19 @@
 import type { Messages } from "./en.ts";
 
 export const vi: Messages = {
+  series: {
+    repeat: "Lặp lại",
+    no: "Không",
+    weekly: "Hằng tuần",
+    repeatsWeekly: "Lặp hằng tuần",
+    needsPlannedDay: "Chọn ngày làm để lặp hằng tuần.",
+    applyToLater: "Áp dụng cho các buổi sau",
+    appliedToLater: "Đã áp dụng cho các buổi sau.",
+    stopped: "Đã tắt lặp hằng tuần.",
+    restored: "Đã khôi phục lặp hằng tuần.",
+  },
   todayMatrix: {
     title: "Tổng quan hôm nay",
-    allTasks: "Tất cả việc",
     wholeDay: "Xem cả ngày",
     expand: "Mở tổng quan hôm nay",
     collapse: "Thu gọn tổng quan hôm nay",
@@ -590,6 +600,8 @@ export const vi: Messages = {
     testing: "Đang thử",
   },
   errors: {
+    repeatPlannedDateRequired: "Chọn ngày làm để lặp hằng tuần.",
+    seriesNotFound: "Không tìm thấy chuỗi lặp.",
     priorityInvalid: "Hãy chọn mức quan trọng hoặc độ gấp hợp lệ.",
 
     clearDataFailed: "Không thể xóa dữ liệu. Hãy thử lại.",

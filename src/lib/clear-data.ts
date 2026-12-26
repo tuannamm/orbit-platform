@@ -1,6 +1,6 @@
 import { and, count, eq, isNull } from "drizzle-orm";
 import { accountWrite, db } from "../db/index.ts";
-import { categories, events, tasks, projects, userSettings } from "../db/schema.ts";
+import { categories, events, taskSeries, tasks, projects, userSettings } from "../db/schema.ts";
 import { createDefaultCategories } from "./categories.ts";
 import { resolveLocale } from "./i18n/locale.ts";
 import { formatLogError, runDataAction } from "./tasks.ts";
@@ -40,6 +40,7 @@ export function createClearDataActions(deps: {
             await tx.select({ id: projects.id }).from(projects).where(eq(projects.userId, id)).for("update");
             const [settings] = await tx.select({ locale: userSettings.locale }).from(userSettings).where(eq(userSettings.userId, id));
             await tx.delete(tasks).where(eq(tasks.userId, id));
+            await tx.delete(taskSeries).where(eq(taskSeries.userId, id));
             // Event cancellations are removed by the existing foreign-key cascade.
             await tx.delete(events).where(eq(events.userId, id));
             await tx.delete(projects).where(eq(projects.userId, id));

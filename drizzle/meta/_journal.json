@@ -57,6 +57,13 @@
       "when": 1798259222074,
       "tag": "0007_eisenhower",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798274572154,
+      "tag": "0008_task_series",
+      "breakpoints": true
     }
   ]
 }

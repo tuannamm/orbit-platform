@@ -54,7 +54,7 @@ export async function getReview(userId: string, now = new Date()) {
 export async function getPlanning(userId: string, now = new Date()) {
   const [day, inbox, projectTasks] = await Promise.all([
     getDay(userId, addDays(reviewDay(now), 1), now),
-    db.select().from(tasks).where(and(open(userId), isNull(tasks.plannedDate), isNull(tasks.projectId))).orderBy(sql`case when ${tasks.important} = true then 0 else 1 end`, tasks.createdAt),
+    db.select(taskColumns).from(tasks).where(and(open(userId), isNull(tasks.plannedDate), isNull(tasks.projectId))).orderBy(sql`case when ${tasks.important} = true then 0 else 1 end`, tasks.createdAt),
     projectSuggestions(userId, reviewDay(now)),
   ]).catch(redactFailure);
   return { day, inbox, projectTasks };

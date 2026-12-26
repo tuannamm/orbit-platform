@@ -230,6 +230,7 @@ export type TaskValues = {
   projectId?: string | null;
   stageId?: string | null;
   categoryId?: string | null;
+  repeatsWeekly?: boolean;
   title: string;
   notes: string;
   plannedDate: string | null;
@@ -293,6 +294,7 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
     ...(data.has("projectId") && { projectId: parseProjectId(data.get("projectId")) }),
     ...(data.has("stageId") && { stageId: parseProjectId(data.get("stageId")) }),
     ...(data.has("categoryId") && { categoryId: parseCategoryId(data.get("categoryId")) }),
+    ...(data.has("repeatsWeekly") && { repeatsWeekly: parseFormBoolean(data.get("repeatsWeekly")) }),
     title: parseTitle(data.get("title")),
     notes: data.has("notes") ? parseNotes(data.get("notes")) : "",
     plannedDate: data.has("plannedDate") ? parseDate(data.get("plannedDate")) : null,
@@ -303,6 +305,9 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
     remindMinutes: data.has("remindMinutes") ? parseRemind(data.get("remindMinutes")) : REMIND_DEFAULT,
   };
   validateTaskTiming(values);
+  if (values.repeatsWeekly && values.plannedDate === null) {
+    throw new ValidationError("repeatPlannedDateRequired");
+  }
   return id ? { id, ...values } : values;
 }
 
@@ -314,6 +319,7 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
   if (data.has("projectId")) patch.projectId = parseProjectId(data.get("projectId"));
   if (data.has("stageId")) patch.stageId = parseProjectId(data.get("stageId"));
   if (data.has("categoryId")) patch.categoryId = parseCategoryId(data.get("categoryId"));
+  if (data.has("repeatsWeekly")) patch.repeatsWeekly = parseFormBoolean(data.get("repeatsWeekly"));
   if (data.has("title")) patch.title = parseTitle(data.get("title"));
   if (data.has("notes")) patch.notes = parseNotes(data.get("notes"));
   if (data.has("plannedDate")) patch.plannedDate = parseDate(data.get("plannedDate"));
@@ -331,6 +337,9 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
   }
   if (patch.startTime !== undefined && patch.startTime !== null && patch.durationMinutes === null) {
     throw new ValidationError("timedDurationRequired");
+  }
+  if (patch.repeatsWeekly === true && patch.plannedDate === null) {
+    throw new ValidationError("repeatPlannedDateRequired");
   }
   return patch;
 }

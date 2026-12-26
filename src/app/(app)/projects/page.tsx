@@ -7,7 +7,7 @@ export default async function ProjectsPage() {
   const user = await requireUser();
   const today = localDate();
   const [projectRows, quietRows] = await Promise.all([
-    getProjects(user.id),
+    getProjects(user.id, today),
     quietProjects(user.id, today),
   ]);
 

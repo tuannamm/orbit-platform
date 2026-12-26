@@ -18,6 +18,7 @@ export type TaskDraftFields = {
   durationMinutes: string;
   travelMinutes: string;
   remindMinutes: string;
+  repeatsWeekly: boolean;
 };
 
 export type EventDraftFields = {
@@ -86,6 +87,9 @@ export function taskDraftUpdate(task: Task, fields: TaskDraftFields) {
   if (fields.categoryId !== task.categoryId) entries.push(["categoryId", fields.categoryId ?? ""]);
   if (fields.important !== task.important) entries.push(["important", fields.important === null ? "" : String(fields.important)]);
   if (fields.urgent !== task.urgent) entries.push(["urgent", fields.urgent === null ? "" : String(fields.urgent)]);
+  if (fields.repeatsWeekly !== Boolean(task.repeatsWeekly) || (fields.repeatsWeekly && !fields.plannedDate)) {
+    entries.push(["repeatsWeekly", fields.repeatsWeekly ? "true" : "false"]);
+  }
   return entries;
 }
 
@@ -108,6 +112,7 @@ export function initialTaskFields(task: Task): TaskDraftFields {
     durationMinutes: task.durationMinutes ? String(task.durationMinutes) : "",
     travelMinutes: String(task.travelMinutes ?? 0),
     remindMinutes: task.remindMinutes === null ? "" : String(task.remindMinutes),
+    repeatsWeekly: Boolean(task.repeatsWeekly),
   };
 }
 

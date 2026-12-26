@@ -93,6 +93,7 @@ export const projects = pgTable("projects", {
   undo: jsonb("undo").$type<{
     status: "active" | "paused" | "done"; statusChangedAt: string; completedAt: string | null;
     tasks: { id: string; stageId: string | null; projectPosition: number }[];
+    series?: { id: string; stageId: string | null; stopped: boolean }[];
   }>(),
 }, t => [
   uniqueIndex("projects_owner_idx").on(t.userId, t.id),
@@ -114,6 +115,43 @@ export const projectStages = pgTable("project_stages", {
   check("stages_position", sql`"position" >= 0`),
 ]);
 
+export const taskSeries = pgTable("task_series", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: userId(),
+  startDate: date("start_date").notNull(),
+  title: text("title").notNull(),
+  notes: text("notes").notNull().default(""),
+  categoryId: categoryId(),
+  categoryUndoId: uuid("category_undo_id"),
+  projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+  stageId: uuid("stage_id").references(() => projectStages.id, { onDelete: "set null" }),
+  stageProjectId: uuid("stage_project_id").generatedAlwaysAs(sql`case when stage_id is not null then project_id end`),
+  startTime: time("start_time"),
+  durationMinutes: integer("duration_minutes"),
+  travelMinutes: integer("travel_minutes").notNull().default(0),
+  remindMinutes: integer("remind_minutes").default(15),
+  important: boolean("important"),
+  urgent: boolean("urgent"),
+  createdUntil: date("created_until").notNull(),
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+  createdAt,
+  undo: jsonb("undo").$type<{ taskId: string; taskSeriesDate: string; deletedIds: string[] }>(),
+}, (t) => [
+  uniqueIndex("task_series_owner_idx").on(t.userId, t.id),
+  index("task_series_user_idx").on(t.userId),
+  foreignKey({ columns: [t.userId, t.projectId], foreignColumns: [projects.userId, projects.id] }),
+  foreignKey({ columns: [t.stageProjectId, t.stageId], foreignColumns: [projectStages.projectId, projectStages.id] }),
+  check("task_series_title_length", sql`char_length(btrim("title")) >= 1 and char_length("title") <= 500`),
+  check("task_series_notes_length", sql`char_length("notes") <= 10000`),
+  check("task_series_timed_requires_duration", sql`"start_time" is null or "duration_minutes" is not null`),
+  check("task_series_duration_range", sql`"duration_minutes" is null or ("duration_minutes" >= 1 and "duration_minutes" <= 1440)`),
+  check("task_series_travel_range", sql`"travel_minutes" >= 0 and "travel_minutes" <= 720`),
+  check("task_series_remind_range", sql`"remind_minutes" is null or ("remind_minutes" >= 0 and "remind_minutes" <= 1440)`),
+  check("task_series_created_until", sql`"created_until" >= "start_date"`),
+]);
+
+export type TaskSeries = Omit<typeof taskSeries.$inferSelect, "stageProjectId">;
+
 export const tasks = pgTable("tasks", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
@@ -124,6 +162,8 @@ export const tasks = pgTable("tasks", {
   // MATCH FULL in 0006 rejects a stage without a project after both SET NULL cascades run.
   stageProjectId: uuid("stage_project_id").generatedAlwaysAs(sql`case when stage_id is not null then project_id end`),
   projectPosition: integer("project_position").notNull().default(0),
+  seriesId: uuid("series_id").references(() => taskSeries.id, { onDelete: "set null" }),
+  seriesDate: date("series_date"),
   title: text("title").notNull(),
   notes: text("notes").notNull().default(""),
   plannedDate: date("planned_date"),
@@ -140,6 +180,8 @@ export const tasks = pgTable("tasks", {
 }, (t) => [
   foreignKey({ columns: [t.userId, t.projectId], foreignColumns: [projects.userId, projects.id] }),
   foreignKey({ columns: [t.stageProjectId, t.stageId], foreignColumns: [projectStages.projectId, projectStages.id] }),
+  foreignKey({ columns: [t.userId, t.seriesId], foreignColumns: [taskSeries.userId, taskSeries.id] }),
+  uniqueIndex("tasks_series_date_idx").on(t.seriesId, t.seriesDate),
   index("tasks_project_idx").on(t.projectId, t.stageId, t.projectPosition),
   check("tasks_project_position", sql`"project_position" >= 0`),
   index("tasks_user_id_idx").on(t.userId),
@@ -147,9 +189,10 @@ export const tasks = pgTable("tasks", {
   check("tasks_duration_range", sql`"duration_minutes" is null or ("duration_minutes" >= 1 and "duration_minutes" <= 1440)`),
   check("tasks_travel_range", sql`"travel_minutes" >= 0 and "travel_minutes" <= 720`),
   check("tasks_remind_range", sql`"remind_minutes" is null or ("remind_minutes" >= 0 and "remind_minutes" <= 1440)`),
+  check("tasks_series_requires_date", sql`"series_id" is null or "series_date" is not null`),
 ]);
 
-export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId"> & { projectName?: string | null };
+export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId"> & { projectName?: string | null; repeatsWeekly?: boolean };
 
 export const events = pgTable("events", {
   id: uuid("id").primaryKey().defaultRandom(),
