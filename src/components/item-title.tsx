@@ -40,7 +40,7 @@ export function ItemTitle({
   function requestClose() {
     cancelClose();
     const row = root.current?.closest("li, [data-editor-boundary]");
-    if (!row || row.closest("dialog") || row.querySelector("[data-unsaved]")) return;
+    if (!row || row.closest("dialog") || row.querySelector("[data-unsaved]:not([data-checklist-add])")) return;
     row.querySelector<HTMLFormElement>("form[data-editor-open]")?.requestSubmit();
   }
 
@@ -196,8 +196,8 @@ export function ItemTitle({
 
     >
       <span data-item-title-name="" className={`block select-none wrap-anywhere text-base ${titleClassName}`}><span>{value}</span>{badge}</span>
-      {!open && metadata}
+      {metadata}
     </button>}
-    {open && metadata}
+    {showInput && metadata}
   </div>;
 }

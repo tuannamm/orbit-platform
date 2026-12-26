@@ -20,7 +20,7 @@ export function useCloseOnOutside(enabled = true) {
     function close(next: NonNullable<typeof closing>) {
       setTimeout(() => {
         // A half-typed new category lives outside the draft, so keep the editor rather than lose it.
-        if (!form!.isConnected || row!.querySelector("[data-unsaved]")) return;
+        if (!form!.isConnected || form!.dataset.editorOpen !== "true" || row!.querySelector("[data-unsaved]:not([data-checklist-add])")) return;
         closing = next;
         form!.requestSubmit();
       });
@@ -54,9 +54,9 @@ export function useCloseOnOutside(enabled = true) {
       const done = closing;
       if (!done) return;
       requestAnimationFrame(() => {
-        if (done.escaped) (row.querySelector<HTMLElement>('button[aria-expanded="false"]') ?? (row as HTMLElement)).focus();
+        if (done.escaped) (row.querySelector<HTMLElement>('button[aria-expanded="false"]') ?? (row as HTMLElement)).focus({ preventScroll: true });
         // This editor collapsing moves the page: bring the row that was tapped back into view.
-        if (done.tapped?.isConnected && done.tapped.querySelector("[data-editor-open]")) {
+        if (done.tapped?.isConnected && !done.tapped.querySelector(".row-editor") && done.tapped.querySelector("[data-editor-open]")) {
           const { top } = done.tapped.getBoundingClientRect();
           if (done.tapped.closest("[data-day-scroll]") && window.matchMedia("(min-width: 960px)").matches) revealInColumn(done.tapped as HTMLElement);
           else if (top < 72 || top > window.innerHeight - 200) window.scrollBy(0, top - 72);

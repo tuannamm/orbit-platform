@@ -5,9 +5,10 @@ import { useMessages, useLocale } from "@/lib/i18n/provider";
 import { SwipeRow } from "@/components/swipe-row";
 import Link from "next/link";
 import { ItemTitle } from "./item-title";
+import { RowEditor } from "./row-editor";
 import { ProjectLabel } from "./project-label";
 import { RepeatMark } from "./repeat-mark";
-import { ChecklistMark } from "./checklist";
+import { ChecklistMark, flushChecklist } from "./checklist";
 import { TaskFilesMark } from "./task-files";
 import { CategoryLabel } from "@/components/category-label";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -122,10 +123,11 @@ function TimedItemRow({
 
   useEffect(() => registerMounted(key), [registerMounted, key]);
 
-  function toggleEdit() {
+  async function toggleEdit() {
     if (isEditing) {
+      if (item.kind === "task" && !await flushChecklist(item.id)) return;
       closeDraft(key);
-      requestAnimationFrame(() => openButtonRef.current?.focus());
+      requestAnimationFrame(() => openButtonRef.current?.focus({ preventScroll: true }));
     } else if (item.kind === "task") {
       openTask(item.task, today);
     } else {
@@ -181,13 +183,14 @@ function TimedItemRow({
                 titleClassName={`font-semibold ${item.done ? "text-muted line-through" : "text-ink"}`}
                 metadata={metadata}
               />
-              {isEditing && <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={m.dayView.close} onClick={toggleEdit}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>}
+              <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={isEditing ? m.dayView.close : item.title} aria-expanded={isEditing} onClick={() => void toggleEdit()}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
             </div>
           </div>
         </div>
       </div>
 
-      {isEditing && item.kind === "task" && (
+      <RowEditor open={isEditing}>
+      {item.kind === "task" && (
         <TaskEditorForm
           task={item.task}
           inlineTitle
@@ -197,8 +200,8 @@ function TimedItemRow({
           onCancel={toggleEdit}
         />
       )}
-      {isEditing && item.kind === "event" && item.event.repeatsWeekly && <div className="px-3 py-2"><button type="button" className="button button-quiet" disabled={pending} onClick={() => onCancelOccurrence(item.id, item.title)}>{m.dayView.cancelOccurrence}</button></div>}
-      {isEditing && item.kind === "event" && (
+      {item.kind === "event" && item.event.repeatsWeekly && <div className="px-3 py-2"><button type="button" className="button button-quiet" disabled={pending} onClick={() => onCancelOccurrence(item.id, item.title)}>{m.dayView.cancelOccurrence}</button></div>}
+      {item.kind === "event" && (
         <EventForm
           event={item.event}
           inlineTitle
@@ -208,6 +211,7 @@ function TimedItemRow({
           onCancel={toggleEdit}
         />
       )}
+      </RowEditor>
     </SwipeRow>
   );
 }
@@ -314,7 +318,8 @@ export function DayView({
     const revealTimers = new Set<ReturnType<typeof setTimeout>>();
     const revealEditors = () => {
       for (const form of column.querySelectorAll("form")) {
-        if (seen.has(form)) continue;
+        // RowEditor owns reveal timing and scroll position throughout its movement.
+        if (form.closest(".row-editor") || seen.has(form)) continue;
         seen.add(form);
         // Keep the name stationary until a possible second tap has finished.
         const timer = setTimeout(() => {
@@ -329,17 +334,25 @@ export function DayView({
     };
     const observer = new MutationObserver(revealEditors);
     observer.observe(column, { childList: true, subtree: true });
+    let keyboardFocus = false;
+    const onPointerDown = () => { keyboardFocus = false; };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Tab") keyboardFocus = true; };
     const onFocus = (event: FocusEvent) => {
       const target = event.target;
       if (!(target instanceof HTMLElement) || target.closest(".day-schedule-heading, .bloc-heading-row")) return;
-      if (!target.matches(":focus-visible")) return;
+      // Text inputs match :focus-visible even when a mouse or finger focuses them.
+      if (!keyboardFocus || !target.matches(":focus-visible")) return;
       revealInColumn(target);
     };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
     column.addEventListener("focusin", onFocus);
     return () => {
       media.removeEventListener("change", initialize);
       observer.disconnect();
       for (const timer of revealTimers) clearTimeout(timer);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
       column.removeEventListener("focusin", onFocus);
     };
   }, [contained, data.date, data.today, data.next]);

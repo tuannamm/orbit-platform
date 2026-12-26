@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   addChecklistItems,
   applySeriesChanges,
@@ -18,6 +19,13 @@ import { useUndo } from "./undo-toast";
 import { useMessages } from "@/lib/i18n/provider";
 import { isTitleDoubleTap, type TitleTap } from "@/lib/item-title";
 import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
+import { raceWithTimeout } from "./review-contract";
+
+const checklistClosers = new Map<string, () => Promise<boolean>>();
+
+export function flushChecklist(taskId: string): Promise<boolean> {
+  return checklistClosers.get(taskId)?.() ?? Promise.resolve(true);
+}
 
 const CHECKLIST_LIMIT = 50;
 const CHECKLIST_TEXT_MAX = 200;
@@ -398,6 +406,7 @@ export function ChecklistEditor({
   const [dragVisual, setDragVisual] = useState<DragVisual | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
+  const editorRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -408,12 +417,28 @@ export function ChecklistEditor({
   const pendingDraftIds = useRef<Map<string, string>>(new Map());
   const restoreFocus = useRef(false);
   const submittingRef = useRef(false);
+  const submission = useRef<Promise<boolean> | null>(null);
+  const flushRef = useRef<() => Promise<boolean>>(() => Promise.resolve(true));
   const pointerDownRef = useRef(false);
   const deferredBlurRef = useRef(false);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftRef = useRef(draft);
   const addingRef = useRef(adding);
 
+  useEffect(() => {
+    flushRef.current = () => {
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+      deferredBlurRef.current = false;
+      if (submission.current) return submission.current;
+      const text = draftRef.current;
+      return submitLines(splitLines(text), text, false, true);
+    };
+  });
+  useEffect(() => {
+    const flush = () => flushRef.current();
+    checklistClosers.set(taskId, flush);
+    return () => { if (checklistClosers.get(taskId) === flush) checklistClosers.delete(taskId); };
+  }, [taskId]);
   useEffect(() => { itemsRef.current = items; }, [items]);
   useEffect(() => { draftRef.current = draft; }, [draft]);
   useEffect(() => { addingRef.current = adding; }, [adding]);
@@ -701,21 +726,22 @@ export function ChecklistEditor({
     });
   }
 
-  async function submitLines(
+  function submitLines(
     lines: string[],
     restoreTextOnError: string,
     keepFocus: boolean,
     closeOnSuccess = false,
-  ) {
-    if (lines.length === 0 || submittingRef.current) return;
+  ): Promise<boolean> {
+    if (submission.current) return submission.current;
+    if (lines.length === 0) return Promise.resolve(true);
     if (items.length + lines.length > CHECKLIST_LIMIT) {
       setError({ message: "checklistLimit", unauthenticated: false });
-      return;
+      return Promise.resolve(false);
     }
     const oversized = lines.some((line) => [...line].length > CHECKLIST_TEXT_MAX);
     if (oversized) {
       setError({ message: "checklistTextLength", unauthenticated: false });
-      return;
+      return Promise.resolve(false);
     }
 
     const { payload, nextPending } = prepareChecklistSubmission(pendingDraftIds.current, lines);
@@ -723,24 +749,44 @@ export function ChecklistEditor({
 
     setError(null);
     submittingRef.current = true;
-    setAdding(true);
+    // Navigation may call this inside a transition; disable add controls immediately.
+    flushSync(() => setAdding(true));
+    const row = editorRef.current?.closest("li, [data-editor-boundary]");
+    row?.setAttribute("aria-busy", "true");
     restoreFocus.current = keepFocus;
-    try {
-      const result = await callTaskAction(() => addChecklistItems(taskId, payload), ACTION_ERROR.save);
-      if (!result.ok) {
-        setDraft(restoreTextOnError);
-        setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
-        return;
+    const flight = (async () => {
+      try {
+        const outcome = await raceWithTimeout(callTaskAction(() => addChecklistItems(taskId, payload), ACTION_ERROR.save));
+        if (outcome.timedOut) {
+          setAddOpen(true);
+          setError({ message: m.reviewContract.timeout, unauthenticated: false });
+          return false;
+        }
+        const result = outcome.value;
+        if (!result.ok) {
+          setAddOpen(true);
+          draftRef.current = restoreTextOnError;
+          setDraft(restoreTextOnError);
+          setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
+          return false;
+        }
+        pendingDraftIds.current.clear();
+        itemsRef.current = result.data.items;
+        setItems(result.data.items);
+        draftRef.current = "";
+        setDraft("");
+        if (closeOnSuccess) setAddOpen(false);
+        offerSeriesApply(notify, m, m.checklist.added, result.data.seriesApply);
+        return true;
+      } finally {
+        row?.removeAttribute("aria-busy");
+        submission.current = null;
+        submittingRef.current = false;
+        setAdding(false);
       }
-      pendingDraftIds.current.clear();
-      setItems(result.data.items);
-      setDraft("");
-      if (closeOnSuccess) setAddOpen(false);
-      offerSeriesApply(notify, m, m.checklist.added, result.data.seriesApply);
-    } finally {
-      submittingRef.current = false;
-      setAdding(false);
-    }
+    })();
+    submission.current = flight;
+    return flight;
   }
 
   async function handleToggle(item: ChecklistItem, nextDone: boolean) {
@@ -817,7 +863,7 @@ export function ChecklistEditor({
   }
 
   return (
-    <div className="flex flex-col gap-1" data-checklist={isEmpty ? "empty" : "filled"}>
+    <div ref={editorRef} className="flex flex-col gap-1" data-checklist={isEmpty ? "empty" : "filled"} aria-busy={adding}>
       <span role="status" aria-live="polite" className="sr-only">
         {announcement}
       </span>
@@ -825,6 +871,7 @@ export function ChecklistEditor({
       <div className="flex min-h-11 items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-ink">{m.checklist.title}</span>
+          {adding && <span role="status" className="text-xs text-muted">{m.language.saving}</span>}
           {hasItems && (
             <span className="text-xs font-medium text-muted tabular-nums">
               {doneCount}/{items.length}
@@ -888,6 +935,7 @@ export function ChecklistEditor({
             value={draft}
             disabled={adding}
             onChange={(event) => {
+              draftRef.current = event.target.value;
               setDraft(event.target.value);
               if (error) setError(null);
             }}

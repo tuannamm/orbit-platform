@@ -1,5 +1,6 @@
 "use client";
 
+import { RowEditor } from "./row-editor";
 import { useMessages } from "@/lib/i18n/provider";
 import { useEffect, useRef, useState } from "react";
 import { deleteEvent, deleteTask, restoreEvent, restoreTask } from "@/app/actions";
@@ -142,7 +143,7 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
       }}
       onPointerCancel={() => { blockClick.current = false; setDragging(false); gesture.current = null; setOffset(0); }}>
       {children}
-      {hint && editing && <p className="px-3 pb-3 text-sm text-muted">{m.swipeRow.swipeHint}</p>}
+      <RowEditor open={hint && editing} reveal={false}><p className="px-3 pb-3 text-sm text-muted">{m.swipeRow.swipeHint}</p></RowEditor>
       {/* Touch can synthesize hover before clicking on hybrid devices. */}
       {!editing && <button type="button" aria-label={m.common.deleteItem(kind, title)} style={{ backgroundColor: overlap ? "var(--warn-bg)" : undefined }} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType === "touch" || event.detail > 1) return; void remove(); }} className={`absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:sr-only ${pointerArmed ? "[@media(hover:hover)]:pointer-events-auto [@media(hover:hover)]:opacity-100" : ""}`}>
         <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>

@@ -9,6 +9,7 @@ import type { InlineError } from "./action-alert";
 import { notifyTaskUpdate } from "./task-item";
 import { taskDraftUpdate, useDraftStore } from "./draft-store";
 import { useUndo } from "./undo-toast";
+import { flushChecklist } from "./checklist";
 
 export function useSaveDrafts(today: string, setError: (error: InlineError | null) => void) {
   const { drafts, acquireFlight, releaseFlight, closeDraft, markTitleError } = useDraftStore();
@@ -20,6 +21,7 @@ export function useSaveDrafts(today: string, setError: (error: InlineError | nul
       const draftKey = draft.key;
       if (!acquireFlight(draftKey)) return false;
       try {
+        if (draft.kind === "task" && !await flushChecklist(draft.item.id)) return false;
         const entries = draft.kind === "task" ? taskDraftUpdate(draft.item, draft.fields) : buildEventUpdateFields(eventSnapshotFromItem(draft.item, draft.initialDate), {
           ...draft.fields, date: draft.fields.date ?? "", repeatUntil: draft.fields.repeatUntil ?? "", repeatsWeekly: draft.fields.repeatsWeekly ? "true" : "",
         });

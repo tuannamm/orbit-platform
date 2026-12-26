@@ -3,6 +3,7 @@
 import { useMessages } from "@/lib/i18n/provider";
 
 import { ItemTitle } from "./item-title";
+import { useRowEditorDraft, useRowEditorOpen } from "./row-editor";
 import { CategoryPicker } from "@/components/category-picker";
 import { useEffect, useImperativeHandle, useRef, useState, useTransition, type Ref } from "react";
 import { addEvent, updateEvent } from "@/app/actions";
@@ -60,7 +61,8 @@ export function EventForm({
 
   const isEditing = Boolean(event);
   const key = event ? eventDraftKey(event.id) : "event:new";
-  const stored = event ? drafts[key] : undefined;
+  const editorOpen = useRowEditorOpen();
+  const stored = useRowEditorDraft(event ? drafts[key] : undefined);
   const draftIdRef = useRef<string>("");
 
   const [localFields, setLocalFields] = useState<EventDraftFields>(() => ({
@@ -78,11 +80,11 @@ export function EventForm({
 
   const [error, setError] = useState<(InlineError & { fields: EventDraftFields }) | null>(null);
   const [pending, startTransition] = useTransition();
-  const formRef = useCloseOnOutside(isEditing);
+  const formRef = useCloseOnOutside(isEditing && editorOpen);
 
   useEffect(() => {
-    if (event && !stored) openEvent(event, initialDate, today);
-  }, [event, stored, openEvent, initialDate, today]);
+    if (editorOpen && event && !stored) openEvent(event, initialDate, today);
+  }, [event, stored, openEvent, initialDate, today, editorOpen]);
 
   // Always diff against the event captured when the draft was opened, not a freshly fetched prop after remount.
   const baselineEvent =
@@ -109,7 +111,7 @@ export function EventForm({
 
   function handleSubmit(e?: React.FormEvent<HTMLFormElement>): Promise<boolean> {
     e?.preventDefault();
-    if (!acquireFlight(key)) return Promise.resolve(false);
+    if (!editorOpen || !acquireFlight(key)) return Promise.resolve(false);
 
     const form = new FormData();
     const nextDate = fields.date ?? "";
@@ -198,7 +200,7 @@ export function EventForm({
   return (
     <form
       ref={formRef}
-      data-editor-open="true"
+      data-editor-open={editorOpen ? "true" : undefined}
       className="flex flex-col gap-2.5 border-t border-line bg-bg px-3 py-3 sm:px-4"
       noValidate
       onSubmit={handleSubmit}

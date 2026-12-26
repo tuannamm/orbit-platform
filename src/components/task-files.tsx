@@ -502,6 +502,14 @@ export function TaskFilesEditor({
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [files, setFiles] = useState<TaskFileItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reservationReleased, setReservationReleased] = useState(false);
+
+  useEffect(() => {
+    if (loading) return;
+    // Keep the estimate until the fetched list finishes growing, then release it to natural height.
+    const timer = window.setTimeout(() => setReservationReleased(true), 200);
+    return () => clearTimeout(timer);
+  }, [loading]);
   const [loadError, setLoadError] = useState<InlineError | null>(null);
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [sectionError, setSectionError] = useState<InlineError | null>(null);
@@ -861,7 +869,10 @@ export function TaskFilesEditor({
     <div
       ref={sectionRef}
       data-task-files={hasContent ? "filled" : "empty"}
-      className={`flex flex-col gap-1.5 transition-colors ${
+      role="region"
+      aria-label={m.files.title}
+      style={{ minHeight: !reservationReleased && initialCount > 0 ? `${60 + Math.ceil(initialCount / 4) * 72}px` : "0px" }}
+      className={`flex flex-col gap-1.5 transition-[min-height,background-color,border-color] duration-180 motion-reduce:transition-none ${
         dragOver
           ? "rounded-xl border border-dashed border-accent bg-accent/5 p-2"
           : hasContent
@@ -907,6 +918,11 @@ export function TaskFilesEditor({
         }}
       />
 
+      {hasContent && <div
+        className="grid transition-[grid-template-rows] duration-180 ease-out motion-reduce:transition-none"
+        style={{ gridTemplateRows: loading ? "0fr" : "1fr" }}
+        inert={!reservationReleased && initialCount > 0}
+      ><div className="min-h-0 overflow-hidden"><div className="flex flex-col gap-1.5">
       {dragOver && (
         <p className="text-xs font-semibold text-accent">{m.files.dropHint}</p>
       )}
@@ -1081,6 +1097,8 @@ export function TaskFilesEditor({
           ))}
         </ul>
       )}
+
+      </div></div></div>}
 
       {viewerIndex !== null && imageFiles.length > 0 && (
         <ImageLightbox

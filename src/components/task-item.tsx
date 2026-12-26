@@ -4,8 +4,9 @@ import { useMessages, useLocale } from "@/lib/i18n/provider";
 import { ProjectLabel } from "./project-label";
 import { useProjectChoices } from "./project-store";
 import { ItemTitle } from "./item-title";
+import { RowEditor, useRowEditorDraft, useRowEditorOpen } from "./row-editor";
 import { RepeatMark } from "./repeat-mark";
-import { ChecklistEditor, ChecklistMark } from "./checklist";
+import { ChecklistEditor, ChecklistMark, flushChecklist } from "./checklist";
 import { TaskFilesEditor, TaskFilesMark } from "./task-files";
 import { taskPriority } from "@/lib/matrix";
 
@@ -131,7 +132,8 @@ export function TaskEditorForm({
   } = useDraftStore();
 
   const key = taskDraftKey(task.id);
-  const stored = drafts[key];
+  const editorOpen = useRowEditorOpen();
+  const stored = useRowEditorDraft(drafts[key]);
   // Always diff against the item captured when the draft was opened, not a freshly fetched prop after remount.
   const baselineTask = stored && stored.kind === "task" ? stored.item : task;
   const fields =
@@ -146,12 +148,12 @@ export function TaskEditorForm({
   const estimateError = shownError && isEstimateErrorKey(shownError.message) ? m.errors[shownError.message] : null;
   const formError = shownError && !isEstimateErrorKey(shownError.message) ? shownError : null;
   const [pending, startTransition] = useTransition();
-  const formRef = useCloseOnOutside();
+  const formRef = useCloseOnOutside(editorOpen);
   const estimateRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!stored) openTask(task, today);
-  }, [stored, openTask, task, today]);
+    if (editorOpen && !stored) openTask(task, today);
+  }, [stored, openTask, task, today, editorOpen]);
 
   const urgencyHintId = useId();
   const liveToday = localDate();
@@ -159,8 +161,9 @@ export function TaskEditorForm({
     fields.plannedDate && fields.dueDate && fields.plannedDate > fields.dueDate,
   );
 
-  function submitUpdate() {
-    if (!acquireFlight(key)) return;
+  async function submitUpdate() {
+    if (!editorOpen || !acquireFlight(key)) return;
+    if (!await flushChecklist(task.id)) { releaseFlight(key); return; }
     const changedEntries = taskDraftUpdate(baselineTask, fields);
     const unchanged = changedEntries.length === 0 || (baselineTask.durationMinutes === null && changedEntries.length === 1 && changedEntries[0][0] === "durationMinutes" && changedEntries[0][1] === "");
     if (unchanged) {
@@ -212,14 +215,14 @@ export function TaskEditorForm({
 
   function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    submitUpdate();
+    startTransition(submitUpdate);
   }
 
 
   return (
     <form
       ref={formRef}
-      data-editor-open="true"
+      data-editor-open={editorOpen ? "true" : undefined}
       className="flex flex-col gap-1.5 border-t border-line bg-bg px-3 py-2 sm:px-4"
       noValidate
       onSubmit={handleSave}
@@ -392,10 +395,11 @@ export function TaskEditorForm({
             type="button"
             className="button button-quiet"
             disabled={pending}
-            onClick={() => {
+            onClick={() => startTransition(async () => {
+              if (!await flushChecklist(task.id)) return;
               closeDraft(key);
               onCancel();
-            }}
+            })}
           >
             {m.taskItem.close}
           </button>
@@ -425,8 +429,11 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
   useEffect(() => registerMounted(key), [registerMounted, key]);
 
   function closeEditor() {
-    closeDraft(key);
-    requestAnimationFrame(() => openButtonRef.current?.focus());
+    startTransition(async () => {
+      if (!await flushChecklist(task.id)) return;
+      closeDraft(key);
+      requestAnimationFrame(() => openButtonRef.current?.focus({ preventScroll: true }));
+    });
   }
 
   const done = task.completedAt !== null;
@@ -515,7 +522,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
             </span>
           )}
           />
-          {editing && <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={m.taskItem.close} onClick={closeEditor}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>}
+          <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
           {!editing && trailing}
         </div>
       </div>
@@ -523,7 +530,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
       {error?.source === "row" && <ActionAlert error={error} className="mx-3 mb-3" />}
       {!editing && actions}
 
-      {editing && (
+      <RowEditor open={editing}>
         <TaskEditorForm
           task={task}
           inlineTitle
@@ -532,7 +539,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
           onDeleted={() => closeDraft(key)}
           onCancel={closeEditor}
         />
-      )}
+      </RowEditor>
     </SwipeRow>
   );
 }
