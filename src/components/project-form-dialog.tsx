@@ -184,6 +184,10 @@ function ProjectFormDialogInner({
             {source === "outline" && <>
               <textarea className="field" rows={5} aria-label={labels.outline} placeholder={labels.example}
                 maxLength={200000} value={outline} onChange={event => setOutline(event.target.value)} />
+              {parsed.skipped.length > 0 && <details className="text-muted">
+                <summary className="cursor-pointer">{labels.untimed} ({parsed.skipped.length})</summary>
+                <ul className="max-h-32 overflow-auto">{parsed.skipped.map((title, i) => <li key={i}>{title}</li>)}</ul>
+              </details>}
               {parsed.unresolved.length > 0 && <p role="alert" className="wrap-anywhere text-warn-ink">
                 {labels.unresolved} · {parsed.unresolved.slice(0, 3).join(" / ")}
               </p>}

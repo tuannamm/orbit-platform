@@ -25,13 +25,19 @@ export function validLessons(rows: unknown): rows is Lesson[] {
 export function parseOutline(text: string) {
   const lessons: Lesson[] = [];
   const unresolved: string[] = [];
+  const skipped: string[] = [];
+  function untimed(title: string) {
+    if (/^(?:quiz\b|câu hỏi ôn tập(?: chương)?$|(?:đề bài )?(?:final )?assignment\b)/i.test(title)) skipped.push(title);
+    else unresolved.push(title);
+  }
   let chapter = "", pending = "";
   for (const line of text.split(/\r?\n/).map(s => s.trim()).filter(Boolean)) {
+    if (/^\d+\s+(?:phần|sections?)\s*[•·]\s*\d+\s+(?:bài giảng|lectures?)/i.test(line)) continue;
     if (/^\d+\s*(lectures?|bài giảng|bài học|videos?)\b/i.test(line) || /^(play|preview|start|phát|xem trước|bắt đầu)$/i.test(line)) continue;
     const section = line.match(/^(?:section|chapter|phần|chương)\s*\d+\s*[:.-]\s*(.+)|^#\s+(.+)/i);
     const duration = line.match(/(?:^|\s)(\d+(?::\d\d){1,2})$/);
     const title = duration ? line.slice(0, duration.index).trim() : line;
-    if (pending && (section || title)) unresolved.push(pending);
+    if (pending && (section || title)) untimed(pending);
     if (section) {
       chapter = section[1] || section[2];
       pending = "";
@@ -42,6 +48,6 @@ export function parseOutline(text: string) {
       pending = "";
     } else pending = line;
   }
-  if (pending) unresolved.push(pending);
-  return { lessons, unresolved };
+  if (pending) untimed(pending);
+  return { lessons, unresolved, skipped };
 }

@@ -19,8 +19,9 @@ import {
 } from "@/app/actions";
 import { ActionAlert, type InlineError, withReminderWarning } from "@/components/action-alert";
 import { useCategories } from "@/components/category-store";
+import { useProjectDrag } from "./project-drag";
 import { InlineAddTask } from "./project-add-task";
-import { ProjectDetailDialogs, type MovingProjectTask, type ProjectClosePrompt } from "./project-detail-dialogs";
+import { ProjectDetailDialogs, type ProjectClosePrompt } from "./project-detail-dialogs";
 import { ProjectFormDialog } from "@/components/project-form-dialog";
 import { TaskItem } from "@/components/task-item";
 import { useUndo } from "@/components/undo-toast";
@@ -95,6 +96,7 @@ export function ProjectDetailView({
   const overdue = project.status === "active" && project.dueDate !== null && project.dueDate < today;
   const openCount = project.openTaskCount;
 
+  const [moveNotice, setMoveNotice] = useState("");
   const [error, setError] = useState<InlineError | null>(null);
   const [pending, startTransition] = useTransition();
   const flight = useRef(false);
@@ -135,9 +137,6 @@ export function ProjectDetailView({
 
   // Confirm delete stage dialog
   const [deletingStage, setDeletingStage] = useState<Stage | null>(null);
-
-  // Task move dialog (single shared dialog)
-  const [movingTask, setMovingTask] = useState<MovingProjectTask | null>(null);
 
   // Close project menu on outside click / Escape
   useEffect(() => {
@@ -337,8 +336,8 @@ export function ProjectDetailView({
 
   function handleMoveTask(taskId: string, targetStageId: string | null, position: number) {
     if (flight.current) return;
+    setMoveNotice("");
     flight.current = true;
-    setMovingTask(null);
     setError(null);
     startTransition(async () => {
       try {
@@ -350,7 +349,8 @@ export function ProjectDetailView({
           setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
           return;
         }
-        notify(m.projects.taskMoved);
+        if (targetStageId) setStageExpanded(prev => ({ ...prev, [targetStageId]: true }));
+        setMoveNotice(m.projects.taskMoved);
         router.refresh();
       } finally {
         flight.current = false;
@@ -358,7 +358,9 @@ export function ProjectDetailView({
     });
   }
 
-  function renderTaskRow(task: Task, stageId: string | null, index: number, groupLength: number) {
+  const { grip, dragging } = useProjectDrag(project, pending, handleMoveTask);
+
+  function renderTaskRow(task: Task, stageId: string | null, index: number) {
     const isNext = project.nextTask?.id === task.id;
     return (
       <TaskItem
@@ -373,22 +375,12 @@ export function ProjectDetailView({
             </span>
           ) : undefined
         }
-        trailing={
-          <button
-            type="button"
-            aria-label={m.projects.taskActions(task.title)}
-            disabled={pending}
-            onClick={() => setMovingTask({ task, stageId, index, groupLength })}
-            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
-          >
-            <MoreIcon />
-          </button>
-        }
+        trailing={grip(task, stageId, index)}
       />
     );
   }
 
-  const showUnstaged = project.unstaged.length > 0 || project.stages.length === 0;
+  const showUnstaged = dragging || project.unstaged.length > 0 || project.stages.length === 0;
   const statusLabel =
     project.status === "paused"
       ? m.projects.statusPaused
@@ -573,6 +565,8 @@ export function ProjectDetailView({
 
       {error && <ActionAlert error={error} />}
 
+      <span role="status" className="sr-only">{moveNotice}</span>
+      <span id="project-drag-hint" className="sr-only">{m.projects.dragHint}</span>
       {project.stages.map((stage, stageIndex) => {
         const defaultExpanded = !(stage.progress.total > 0 && stage.progress.done === stage.progress.total && !stage.tasks.some(t => !t.completedAt));
         const expanded = stageExpanded[stage.id] ?? defaultExpanded;
@@ -581,6 +575,7 @@ export function ProjectDetailView({
         return (
           <section
             key={stage.id}
+            data-project-stage={stage.id}
             className="overflow-hidden rounded-xl border border-line bg-surface"
           >
             <div className="flex items-center gap-1 pr-1">
@@ -660,7 +655,7 @@ export function ProjectDetailView({
                 ) : (
                   <ul className="divide-y divide-line">
                     {stage.tasks.map((task, idx) =>
-                      renderTaskRow(task, stage.id, idx, stage.tasks.length),
+                      renderTaskRow(task, stage.id, idx),
                     )}
                   </ul>
                 )}
@@ -672,7 +667,7 @@ export function ProjectDetailView({
       })}
 
       {showUnstaged && (
-        <section className="overflow-hidden rounded-xl border border-line bg-surface">
+        <section data-project-stage="" className="overflow-hidden rounded-xl border border-line bg-surface">
           {project.stages.length > 0 && (
             <div className="flex min-h-11 items-center justify-between gap-2 px-3.5 py-2">
               <h2 className="text-sm font-semibold text-muted">{m.projects.unstaged}</h2>
@@ -683,11 +678,11 @@ export function ProjectDetailView({
           )}
           <div className={project.stages.length > 0 ? "border-t border-line" : ""}>
             {project.unstaged.length === 0 ? (
-              <p className="px-3.5 py-2.5 text-sm text-muted">{m.projects.emptyProject}</p>
+              <p className="px-3.5 py-2.5 text-sm text-muted">{dragging ? m.projects.emptyStage : m.projects.emptyProject}</p>
             ) : (
               <ul className="divide-y divide-line">
                 {project.unstaged.map((task, idx) =>
-                  renderTaskRow(task, null, idx, project.unstaged.length),
+                  renderTaskRow(task, null, idx),
                 )}
               </ul>
             )}
@@ -782,9 +777,8 @@ export function ProjectDetailView({
         openTasksPrompt={openTasksPrompt} setOpenTasksPrompt={setOpenTasksPrompt}
         activeStage={activeStage} setActiveStage={setActiveStage}
         deletingStage={deletingStage} setDeletingStage={setDeletingStage}
-        movingTask={movingTask} setMovingTask={setMovingTask}
         executeCloseProject={executeCloseProject} handleMoveStage={handleMoveStage}
-        confirmDeleteStage={confirmDeleteStage} handleMoveTask={handleMoveTask}
+        confirmDeleteStage={confirmDeleteStage}
         onRenameStage={stage => {
           setRenamingStageId(stage.id);
           setRenameValue(stage.name);

@@ -303,3 +303,16 @@ test("course imports are atomic and video tasks retain exact seconds through edi
   assert(!(await x.addTask(form({ projectId: x.id, title: "Bad", videoDuration: "0:20" }))).ok);
   assert((await x.addTask(form({ projectId: project.id, title: "Extra", videoDuration: "0:20" }))).ok);
 });
+
+test("move down, across stages, and back to unstaged preserves other rows", async t => {
+  const x = await setup(t);
+  const a = await x.add(), b = await x.add(), c = await x.add();
+  const order = async () => (await getProject(x.a, x.id))!.stages[0].tasks.map(task => task.id);
+  assert((await x.moveProjectTask(x.id, a, x.stage, 2)).ok);
+  assert.deepEqual(await order(), [b, c, a]);
+  assert((await x.moveProjectTask(x.id, c, null, 0)).ok);
+  assert.deepEqual(await order(), [b, a]);
+  assert.equal((await x.read(c)).stageId, null);
+  assert((await x.moveProjectTask(x.id, c, x.stage, 1)).ok);
+  assert.deepEqual(await order(), [b, c, a]);
+});

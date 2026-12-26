@@ -345,19 +345,25 @@ export function createProjectActions(deps: {
       return change(async (tx, userId) => {
         const project = await lock(tx, userId, id);
         const target = stageId === null ? null : findStage(await stageList(tx, project.id), stageId).id;
-        const rows = await tx.select({ id: tasks.id, stageId: tasks.stageId, position: tasks.projectPosition })
+        const rows = await tx.select({ id: tasks.id, stageId: tasks.stageId, position: tasks.projectPosition,
+          seriesId: tasks.seriesId, seriesDate: tasks.seriesDate, plannedDate: tasks.plannedDate,
+          dueDate: tasks.dueDate, startTime: tasks.startTime, completedAt: tasks.completedAt })
           .from(tasks).where(and(eq(tasks.projectId, project.id), isNull(tasks.deletedAt)))
           .orderBy(tasks.projectPosition, tasks.createdAt, tasks.id).for("update");
         const key = parseTaskId(taskId).toLowerCase();
         const row = rows.find(item => item.id === key);
         const group = rows.filter(item => item.stageId === target && item.id !== key);
-        if (!row || !Number.isInteger(position) || position < 0 || position > group.length) throw new ValidationError("dataInvalid");
-        group.splice(position, 0, row);
-        for (const [index, task] of group.entries()) {
-          if (task.stageId !== target || task.position !== index) {
-            await tx.update(tasks).set({ stageId: target, projectPosition: index }).where(eq(tasks.id, task.id));
-          }
-        }
+        const visible = collapseSeriesTasks(group, localDate(now()));
+        if (!row || !Number.isInteger(position) || position < 0 || position > visible.length) throw new ValidationError("dataInvalid");
+        group.splice(position === visible.length ? group.length : group.indexOf(visible[position]), 0, row);
+        // Save a long playlist in one round trip, including moves into another stage.
+        const changes = group.flatMap((task, index) => task.stageId === target && task.position === index
+          ? [] : [sql`(${task.id}::uuid, ${index}::int)`]);
+        if (changes.length) await tx.execute(sql`
+          update tasks set stage_id = ${target}::uuid, project_position = moved.pos
+          from (values ${sql.join(changes, sql`, `)}) as moved(id, pos)
+          where tasks.id = moved.id and tasks.project_id = ${project.id} and tasks.user_id = ${userId}
+        `);
         return undefined;
       });
     },

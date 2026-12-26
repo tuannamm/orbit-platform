@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { findScrollContainer, GripIcon, scrollAtEdge } from "./drag-handle";
 import { flushSync } from "react-dom";
 import {
   addChecklistItems,
@@ -29,9 +30,6 @@ export function flushChecklist(taskId: string): Promise<boolean> {
 
 const CHECKLIST_LIMIT = 50;
 const CHECKLIST_TEXT_MAX = 200;
-const AUTO_SCROLL_EDGE_PX = 56;
-const AUTO_SCROLL_MAX_STEP = 12;
-
 function splitLines(raw: string): string[] {
   return raw
     .split(/\r?\n/)
@@ -39,25 +37,8 @@ function splitLines(raw: string): string[] {
     .filter((line) => line.length > 0);
 }
 
-function findScrollContainer(el: HTMLElement | null): HTMLElement | null {
-  let node = el?.parentElement ?? null;
-  while (node) {
-    const style = getComputedStyle(node);
-    if ((style.overflowY === "auto" || style.overflowY === "scroll") && node.scrollHeight > node.clientHeight) {
-      return node;
-    }
-    node = node.parentElement;
-  }
-  return null;
-}
-
 function getScrollTop(container: HTMLElement | null): number {
   return container ? container.scrollTop : window.scrollY;
-}
-
-function scrollByDelta(container: HTMLElement | null, delta: number) {
-  if (container) container.scrollTop += delta;
-  else window.scrollBy(0, delta);
 }
 
 function ListIcon({ className = "size-3.5 shrink-0" }: { className?: string }) {
@@ -74,19 +55,6 @@ function ListIcon({ className = "size-3.5 shrink-0" }: { className?: string }) {
     >
       <path d="M9 6h11M9 12h11M9 18h11" />
       <path d="M4 6h.01M4 12h.01M4 18h.01" />
-    </svg>
-  );
-}
-
-function GripIcon() {
-  return (
-    <svg className="size-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-      <circle cx="7" cy="5" r="1.5" />
-      <circle cx="13" cy="5" r="1.5" />
-      <circle cx="7" cy="10" r="1.5" />
-      <circle cx="13" cy="10" r="1.5" />
-      <circle cx="7" cy="15" r="1.5" />
-      <circle cx="13" cy="15" r="1.5" />
     </svg>
   );
 }
@@ -653,19 +621,7 @@ export function ChecklistEditor({
     const tickAutoScroll = () => {
       const active = dragRef.current;
       if (!active || active.pointerId !== drag.pointerId) return;
-      const bounds = active.scrollContainer
-        ? active.scrollContainer.getBoundingClientRect()
-        : { top: 0, bottom: window.innerHeight };
-      let step = 0;
-      if (active.lastClientY < bounds.top + AUTO_SCROLL_EDGE_PX) {
-        const ratio = Math.min(1, (bounds.top + AUTO_SCROLL_EDGE_PX - active.lastClientY) / AUTO_SCROLL_EDGE_PX);
-        step = -Math.ceil(ratio * AUTO_SCROLL_MAX_STEP);
-      } else if (active.lastClientY > bounds.bottom - AUTO_SCROLL_EDGE_PX) {
-        const ratio = Math.min(1, (active.lastClientY - (bounds.bottom - AUTO_SCROLL_EDGE_PX)) / AUTO_SCROLL_EDGE_PX);
-        step = Math.ceil(ratio * AUTO_SCROLL_MAX_STEP);
-      }
-      if (step !== 0) {
-        scrollByDelta(active.scrollContainer, step);
+      if (scrollAtEdge(active.scrollContainer, active.lastClientY)) {
         updateDragPosition(active);
       }
       active.rafId = requestAnimationFrame(tickAutoScroll);

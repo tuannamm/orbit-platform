@@ -26,3 +26,22 @@ test("playlist keeps order across pages and reports unavailable positions", asyn
   await assert.rejects(playlist(url, "test"), /Invalid playlist/);
   await assert.rejects(playlist("https://example.com/?list=abc", "test"));
 });
+
+test("Udemy summary and untimed exercises do not block timed lessons", () => {
+  const input = `29 phần • 398 bài giảng • 30 giờ 57 phút tổng thời lượng
+Giới thiệu
+3:04
+Quiz ôn tập
+Câu hỏi ôn tập chương
+Assignment-1 Đề bài.
+2:05
+Assignment 1 - Container Architecture
+Đề bài Final Assignment 2
+Quiz ôn tập đề mẫu SAA
+Bonus khoá học.
+0:28`;
+  const result = parseOutline(input);
+  assert.deepEqual(result.unresolved, []);
+  assert.equal(result.skipped.length, 5);
+  assert.deepEqual(result.lessons.map(l => l.seconds), [184, 125, 28]);
+});
