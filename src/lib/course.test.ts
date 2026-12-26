@@ -13,15 +13,16 @@ test("course durations preserve seconds, including short lessons and hours", () 
   assert(!validLessons([{ ...lessons[0], seconds: 1.2 }]));
 });
 
-test("playlist keeps order across pages and fails on unavailable videos", async t => {
+test("playlist keeps order across pages and reports unavailable positions", async t => {
   const id = "abcdefghijk";
-  const pages = [{ items: [{ snippet: { resourceId: { videoId: id } } }], nextPageToken: "next" },
+  const pages = [{ items: [{ snippet: { resourceId: { videoId: "missing" } } }, { snippet: { resourceId: { videoId: id } } }], nextPageToken: "next" },
     { items: [{ id, snippet: { title: "Intro" }, contentDetails: { duration: "PT5M20S" } }] },
-    { items: [{ snippet: { resourceId: { videoId: id } } }] },
+    { items: [{ snippet: { resourceId: { videoId: "missing" } } }, { snippet: { resourceId: { videoId: id } } }] },
     { items: [{ id, snippet: { title: "Intro" }, contentDetails: { duration: "PT5M20S" } }] }];
   t.mock.method(globalThis, "fetch", async () => Response.json(pages.shift() ?? { items: [] }));
   const url = "https://www.youtube.com/playlist?list=abc";
-  assert.deepEqual(await playlist(url, "test"), Array(2).fill({ title: "Intro", seconds: 320, chapter: "" }));
-  await assert.rejects(playlist(url, "test"));
+  assert.deepEqual(await playlist(url, "test"), { lessons: Array(2).fill({ title: "Intro", seconds: 320, chapter: "" }), skipped: [1, 3] });
+  pages.push({ items: [{ snippet: { resourceId: { videoId: id } } }] }, { items: [] });
+  await assert.rejects(playlist(url, "test"), /Invalid playlist/);
   await assert.rejects(playlist("https://example.com/?list=abc", "test"));
 });

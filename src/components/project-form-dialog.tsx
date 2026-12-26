@@ -43,11 +43,14 @@ function ProjectFormDialogInner({
 
   async function preview() {
     setLoading(true);
+    setPlaylist([]);
     setIssue("");
     try {
       const rows = await previewPlaylist(url.trim());
-      if (Array.isArray(rows)) setPlaylist(rows);
-      else setIssue(rows === "missingKey" ? labels.missingKey : labels.unavailable);
+      if (rows && rows !== "missingKey") {
+        setPlaylist(rows.lessons);
+        if (rows.skipped.length) setIssue(labels.skippedVideos(rows.skipped.join(", ")));
+      } else setIssue(rows === "missingKey" ? labels.missingKey : labels.unavailable);
     } catch {
       setIssue(labels.unavailable);
     } finally {

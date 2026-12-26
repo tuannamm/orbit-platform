@@ -811,6 +811,7 @@ export const vi: Messages = {
     preview: "Xem trước",
     invalid: "Kiểm tra tên và thời lượng từng bài (mm:ss hoặc h:mm:ss). Tối đa 1.000 video, 100 chương.",
     unresolved: "Các dòng cần sửa hoặc xóa",
+    skippedVideos: (positions: string) => `Orbit sẽ bỏ qua các vị trí sau vì YouTube không trả đủ tên và thời lượng (${positions}).`,
     missingKey: "Chưa cấu hình YouTube. Bạn có thể dán danh sách video kèm thời lượng.",
     unavailable: "Không đọc được toàn bộ playlist. Kiểm tra link, quyền xem và thời lượng hoặc dán mục lục.",
     videoTime: "Thời lượng video",

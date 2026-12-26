@@ -809,6 +809,7 @@ export const en = {
     preview: "Preview",
     invalid: "Check titles and durations (mm:ss or h:mm:ss). Limit 1,000 videos and 100 chapters.",
     unresolved: "Fix or remove these lines",
+    skippedVideos: (positions: string) => `YouTube did not return titles and durations for the following positions. Orbit will skip them (${positions}).`,
     missingKey: "YouTube is not configured. Paste video titles with durations instead.",
     unavailable: "Could not read the full playlist. Check the link, access and durations or paste the outline.",
     videoTime: "Video duration",
