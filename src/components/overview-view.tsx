@@ -1,4 +1,5 @@
 import { getLocale, getMessages } from "@/lib/i18n/server";
+import { ProjectLabel } from "./project-label";
 import Link from "next/link";
 import type { Category } from "@/lib/categories";
 import { topCategories, type Overview } from "@/lib/overview";
@@ -23,7 +24,8 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
   const categoryMax = Math.max(1, ...categoryRows.map((row) => row.totalMinutes));
   const loadMax = Math.max(480, ...data.load.map((day) => day.minutes));
   const hasLoad = data.load.filter((day) => day.minutes > 0).length >= 2;
-  const hasAttention = attention.overdueCount > 0 || attention.oldInboxCount > 0;
+  const attentionCount = attention.overdueCount + attention.oldInboxCount + attention.quietProjects.length;
+  const hasAttention = attentionCount > 0;
   const isEmpty = !data.next && !data.openToday && !data.doneToday && !data.overlapsToday && !data.upcoming.length && !data.load.some(day => day.items > 0) && !week.doneTasks && !categoryRows.length && !hasAttention;
   const calendarHref = `/calendar?view=week&date=${data.today}`;
   const weekHref = `/calendar?view=week&date=${week.from}`;
@@ -55,6 +57,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                     <span className="text-sm font-medium">{data.next.until === "leave" ? m.overviewView.leave : m.overviewView.start}</span>
                   </p>
                   <p className="mt-1 line-clamp-2 text-base font-semibold wrap-anywhere">{data.next.title}</p>
+                  <ProjectLabel name={data.next.projectName} />
                   {data.next.until === "leave" && <p className="mt-1 text-sm text-muted">{m.common.appointmentTravel(formatTime(data.next.startTime, locale), formatDuration(data.next.travelMinutes, locale))}</p>}
                 </Link>
               ) : <p className="mt-2 text-base">{m.overviewView.noUpcoming}</p>}
@@ -66,7 +69,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
             </section>
 
             {hasAttention ? <section aria-labelledby="overview-attention">
-              <div className="bloc-heading-row"><h2 id="overview-attention" className="bloc-heading">{m.overviewView.needsAttention}</h2></div>
+              <div className="bloc-heading-row"><h2 id="overview-attention" className="bloc-heading">{m.overviewView.needsAttention}</h2><span className="bloc-count">{attentionCount}</span></div>
               <div className={`${surface} divide-y divide-line`}>
                 {([
                   { count: attention.overdueCount, tasks: attention.overdue, title: m.overviewView.overdue, all: m.common.allOverdue, href: "/review" },
@@ -74,11 +77,15 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                 ]).filter((group) => group.count > 0).map((group) => <div key={group.href} className="px-4 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-x-2"><h3 className="text-sm font-semibold">{group.title}</h3><Link href={group.href} aria-label={group.all(group.count)} className={linkClass}>{m.common.showAll(group.count)}</Link></div>
                   <ul>{group.tasks.slice(0, 3).map((task) => <li key={task.id}>
-                    <Link href={group.href} className="flex min-h-11 items-center rounded py-1 text-sm hover:bg-surface-2 active:bg-surface-2"><span className="line-clamp-2 wrap-anywhere">{task.title}</span></Link>
+                    <Link href={group.href} className="flex min-h-11 flex-col items-start justify-center rounded py-1 text-sm hover:bg-surface-2 active:bg-surface-2"><span className="line-clamp-2 wrap-anywhere">{task.title}</span><ProjectLabel name={task.projectName} /></Link>
                   </li>)}</ul>
                 </div>)}
+                {attention.quietProjects.length > 0 && <div className="px-4 py-2">
+                  <h3 className="py-2 text-sm font-semibold">{m.projectLinks.quietProjects}</h3>
+                  <ul>{attention.quietProjects.map(project => <li key={project.id}><Link href={`/projects/${project.id}`} className="flex min-h-11 items-center rounded py-1 hover:bg-surface-2 active:bg-surface-2"><ProjectLabel name={project.name} /></Link></li>)}</ul>
+                </div>}
               </div>
-            </section> : <p className="text-sm text-muted">{m.overviewView.noAttention}</p>}
+            </section> : <p className="text-sm text-muted">{m.projectLinks.noAttention}</p>}
 
             <section aria-labelledby="overview-upcoming">
               <div className="bloc-heading-row"><h2 id="overview-upcoming" className="bloc-heading">{m.overviewView.upcomingAppointments}</h2><Link href={calendarHref} className={linkClass}>{m.overviewView.viewCalendar}</Link></div>

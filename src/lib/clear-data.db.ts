@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { eq, inArray, sql } from "drizzle-orm";
-import { account, categories, eventCancellations, events, probes, pushSubscriptions, sentReminders, session, tasks, user, userSettings } from "../db/schema.ts";
+import { account, categories, eventCancellations, events, probes, projects, projectStages, pushSubscriptions, sentReminders, session, tasks, user, userSettings } from "../db/schema.ts";
 import { messagesFor } from "./i18n/messages.ts";
 import type { Locale } from "./i18n/locale.ts";
 
@@ -27,6 +27,8 @@ async function setup(t: TestContext, locale: Locale = "en") {
     await db.insert(pushSubscriptions).values({ userId, endpoint: userId, auth: "kept", p256dh: "kept" });
     await db.insert(probes).values({ userId, runId: crypto.randomUUID(), endpoint: userId, scheduledAt: new Date("2028-02-28") });
     await db.insert(sentReminders).values({ userId, key: "kept", endpoint: userId });
+    const [project] = await db.insert(projects).values([{ userId, name: "Active", position: 0 }, { userId, name: "Deleted", position: 1, deletedAt: new Date() }]).returning();
+    await db.insert(projectStages).values({ projectId: project.id, name: "Stage", position: 0 });
     await db.insert(tasks).values([
       { userId, title: "Open", plannedDate: "2028-02-29", startTime: "09:00", durationMinutes: 30 },
       { userId, title: "Completed", completedAt: new Date() },
@@ -57,9 +59,11 @@ for (const locale of ["en", "vi"] as const) {
     const before = await kept([own, other]);
     const foreignTasks = await db.select().from(tasks).where(eq(tasks.userId, other));
     const foreignEvents = await db.select().from(events).where(eq(events.userId, other));
+    const foreignProjects = await db.select().from(projects).where(eq(projects.userId, other));
+    const ownProjects = await db.select().from(projects).where(eq(projects.userId, own));
     const foreignCategories = await getCategories(other);
     const ownEvents = await db.select().from(events).where(eq(events.userId, own));
-    assert.deepEqual(await actions.counts(), { ok: true, data: { tasks: 2, appointments: 1 } });
+    assert.deepEqual(await actions.counts(), { ok: true, data: { tasks: 2, appointments: 1, projects: 1 } });
     assert.equal((await actions.clear()).ok, true);
     assert.equal(refreshed(), 1);
     assert.deepEqual(await db.select().from(tasks).where(eq(tasks.userId, own)), []);
@@ -68,10 +72,13 @@ for (const locale of ["en", "vi"] as const) {
     assert.deepEqual(await db.select().from(tasks).where(eq(tasks.userId, other)), foreignTasks);
     assert.deepEqual(await db.select().from(events).where(eq(events.userId, other)), foreignEvents);
     assert.deepEqual(await getCategories(other), foreignCategories);
+    assert.deepEqual(await db.select().from(projects).where(eq(projects.userId, own)), []);
+    assert.deepEqual(await db.select().from(projectStages).where(inArray(projectStages.projectId, ownProjects.map(row => row.id))), []);
+    assert.deepEqual(await db.select().from(projects).where(eq(projects.userId, other)), foreignProjects);
     assert.deepEqual(await kept([own, other]), before);
     const m = messagesFor(locale).categories;
     assert.deepEqual((await getCategories(own)).map(row => row.name), [m.work, m.sideProjects, m.learning, m.home]);
-    assert.deepEqual(await actions.counts(), { ok: true, data: { tasks: 0, appointments: 0 } });
+    assert.deepEqual(await actions.counts(), { ok: true, data: { tasks: 0, appointments: 0, projects: 0 } });
   });
 }
 

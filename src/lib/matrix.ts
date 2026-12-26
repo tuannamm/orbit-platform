@@ -32,3 +32,7 @@ export function compareMatrixTasks(
     (a.startTime ?? "99").localeCompare(b.startTime ?? "99") ||
     +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id);
 }
+
+export function matrixTodayOnly(scope: string | null) {
+  return scope !== "all";
+}

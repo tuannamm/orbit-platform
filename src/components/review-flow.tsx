@@ -3,6 +3,7 @@
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 
 import Link from "next/link";
+import { ProjectLabel } from "./project-label";
 import { CategoryLabel } from "@/components/category-label";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -440,6 +441,7 @@ export function ReviewFlow({
               >
                 {current.title}
               </h2>
+              <ProjectLabel name={current.projectName} />
 
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
                 {current.startTime ? <span>{current.startTime.slice(0, 5)}</span> : <span>{m.reviewFlow.noScheduledTime}</span>}
@@ -658,7 +660,7 @@ function ReviewPlanning({
   const [pending, setPending] = useState(false);
   const inFlightRef = useRef(false);
 
-  const { day, inbox } = planning;
+  const { day, inbox, projectTasks } = planning;
   const totalMinutes = day.totals.durationMinutes + day.totals.travelMinutes;
   const overlaps = uniqueOverlaps(day.timed);
   const timelineRows = mergeTimelineRows(day.timed, day.gaps);
@@ -827,6 +829,7 @@ function ReviewPlanning({
                     </div>
                     <div className="min-w-0">
                       <p className="wrap-anywhere text-base font-semibold text-ink">{item.title}</p>
+                      {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
                       {item.kind === "event" && (item.event.repeatsWeekly || item.event.location) && (
                         <p className="mt-0.5 wrap-anywhere text-xs text-muted">
                           {item.event.repeatsWeekly && item.event.location
@@ -868,7 +871,7 @@ function ReviewPlanning({
               <li key={task.id} className="px-3 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="wrap-anywhere font-medium text-ink">{task.title}</p><CategoryLabel categoryId={task.categoryId} />
+                    <p className="wrap-anywhere font-medium text-ink">{task.title}</p><ProjectLabel name={task.projectName} /><CategoryLabel categoryId={task.categoryId} />
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                       {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
                       <DueDateLabel task={task} today={reviewDay} />
@@ -892,7 +895,7 @@ function ReviewPlanning({
           {inbox.map((task) => (
             <li key={task.id} className="flex items-center justify-between gap-3 px-3 py-3">
               <div className="min-w-0">
-                <p className="wrap-anywhere text-ink">{task.title}</p><CategoryLabel categoryId={task.categoryId} />
+                <p className="wrap-anywhere text-ink">{task.title}</p><ProjectLabel name={task.projectName} /><CategoryLabel categoryId={task.categoryId} />
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                   {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
                   <DueDateLabel task={task} today={reviewDay} />
@@ -913,6 +916,16 @@ function ReviewPlanning({
           )}
         </ul>
       </section>
+
+      {projectTasks.length > 0 && <section>
+        <div className="bloc-heading-row"><h2 className="bloc-heading">{m.projectLinks.nextInProjects}</h2></div>
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+          {projectTasks.slice(0, 5).map(task => <li key={task.id} className="flex items-center justify-between gap-3 px-3 py-3">
+            <div className="min-w-0"><p className="wrap-anywhere text-ink">{task.title}</p><ProjectLabel name={task.projectName} /></div>
+            <button type="button" className="button button-quiet shrink-0 px-3" disabled={pending} onClick={() => addFromInbox(task)}>{m.reviewFlow.add}</button>
+          </li>)}
+        </ul>
+      </section>}
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className="button button-primary" onClick={onFinish}>

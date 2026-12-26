@@ -25,6 +25,16 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
   const [pending, setPending] = useState(false);
   const [threshold, setThreshold] = useState(144);
   const [dragging, setDragging] = useState(false);
+  const armOrigin = useRef<{ x: number; y: number } | null>(null);
+  const [pointerArmed, setPointerArmed] = useState(false);
+  const [prevEditing, setPrevEditing] = useState(editing);
+  if (prevEditing !== editing) {
+    setPrevEditing(editing);
+    setPointerArmed(false);
+  }
+  useEffect(() => {
+    armOrigin.current = null;
+  }, [editing]);
 
   const [hint, setHint] = useState(false);
   useEffect(() => {
@@ -67,7 +77,28 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
     setPending(false);
   }
 
-  return <li ref={row} tabIndex={0} className={`group relative overflow-hidden ${className}`} onKeyDown={event => {
+  return <li ref={row} tabIndex={0} className={`group relative overflow-hidden ${className}`}
+    onPointerEnter={event => {
+      if (editing || event.pointerType === "touch") return;
+      setPointerArmed(false);
+      armOrigin.current = { x: event.clientX, y: event.clientY };
+    }}
+    onPointerMove={event => {
+      if (editing || event.pointerType === "touch") return;
+      const origin = armOrigin.current;
+      if (!origin) {
+        armOrigin.current = { x: event.clientX, y: event.clientY };
+        return;
+      }
+      if (!pointerArmed && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 4) {
+        setPointerArmed(true);
+      }
+    }}
+    onPointerLeave={() => {
+      setPointerArmed(false);
+      armOrigin.current = null;
+    }}
+    onKeyDown={event => {
     if (event.key === "Delete" && event.target === event.currentTarget) { event.preventDefault(); void remove(); }
   }}>
     <div aria-hidden="true" className="absolute inset-0 flex items-center justify-end gap-2 bg-danger px-5 text-surface">
@@ -112,7 +143,7 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
       {children}
       {hint && editing && <p className="px-3 pb-3 text-sm text-muted">{m.swipeRow.swipeHint}</p>}
       {/* Touch can synthesize hover before clicking on hybrid devices. */}
-      {!editing && <button type="button" aria-label={m.common.deleteItem(kind, title)} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType !== "touch") void remove(); }} className="absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:none)]:sr-only">
+      {!editing && <button type="button" aria-label={m.common.deleteItem(kind, title)} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType === "touch" || event.detail > 1) return; void remove(); }} className={`absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:sr-only ${pointerArmed ? "[@media(hover:hover)]:pointer-events-auto [@media(hover:hover)]:opacity-100" : ""}`}>
         <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
       </button>}
     </div>

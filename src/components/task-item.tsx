@@ -1,14 +1,16 @@
 "use client";
 
 import { useMessages, useLocale } from "@/lib/i18n/provider";
-import { TaskSwitch } from "./task-switch";
+import { ProjectLabel } from "./project-label";
+import { useProjectChoices } from "./project-store";
+import { ItemTitle } from "./item-title";
 import { taskPriority } from "@/lib/matrix";
 
 import { TravelSelect } from "@/components/travel-select";
 import { SwipeRow } from "@/components/swipe-row";
 import { CategoryPicker } from "@/components/category-picker";
 import { CategoryLabel } from "@/components/category-label";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { setTaskDone, updateTask } from "@/app/actions";
 import {
   ActionAlert,
@@ -33,7 +35,6 @@ import {
   callTaskAction,
   localDate,
   NOTES_MAX,
-  TITLE_MAX,
 } from "@/lib/tasks";
 import { formatDayMonth, formatDuration, formatShortTaskDate, formatTime } from "@/lib/i18n/format";
 
@@ -78,10 +79,10 @@ export function TaskEditorForm({
     drafts,
     openTask,
     updateTaskDraft,
-    setTaskToday,
     closeDraft,
     acquireFlight,
     releaseFlight,
+    markTitleError,
   } = useDraftStore();
 
   const key = taskDraftKey(task.id);
@@ -91,6 +92,8 @@ export function TaskEditorForm({
   const fields =
     stored && stored.kind === "task" ? stored.fields : initialTaskFields(task);
 
+  const projects = useProjectChoices();
+  const project = projects.find(project => project.id === fields.projectId);
   const baseline = taskSnapshotFromItem(baselineTask);
 
   const [error, setError] = useState<InlineError | null>(null);
@@ -101,6 +104,7 @@ export function TaskEditorForm({
     if (!stored) openTask(task, today);
   }, [stored, openTask, task, today]);
 
+  const urgencyHintId = useId();
   const liveToday = localDate();
   const dateConflict = Boolean(
     fields.plannedDate && fields.dueDate && fields.plannedDate > fields.dueDate,
@@ -129,6 +133,7 @@ export function TaskEditorForm({
           ACTION_ERROR.save,
         );
         if (!result.ok) {
+          if (result.error === "titleRequired" || result.error === "titleLength" || result.error === "titleInvalid") markTitleError(key);
           setError({
             message: result.error,
             unauthenticated: result.code === "unauthenticated",
@@ -140,7 +145,7 @@ export function TaskEditorForm({
         const nextQuadrant = taskPriority({ important: fields.important, urgent: fields.urgent, dueDate: fields.dueDate }, liveToday).quadrant;
         notify(
           withReminderWarning(
-            nextQuadrant !== previousQuadrant ? m.matrix.moved(m.matrix[nextQuadrant]) : m.taskItem.saved(fields.title.trim() || task.title),
+            fields.projectId !== baselineTask.projectId ? (project ? m.projectLinks.movedToProject(project.name) : m.projectLinks.removedFromProject) : fields.stageId !== baselineTask.stageId ? m.projectLinks.movedToStage(project?.stages.find(stage => stage.id === fields.stageId)?.name ?? m.projectLinks.noStage) : nextQuadrant !== previousQuadrant ? m.matrix.moved(m.matrix[nextQuadrant]) : m.taskItem.saved(fields.title.trim() || task.title),
             result.reminderWarning,
             m.actionAlert.reminderWarning,
           ),
@@ -162,15 +167,46 @@ export function TaskEditorForm({
     <form
       ref={formRef}
       data-editor-open="true"
-      className="flex flex-col gap-4 border-t border-line bg-bg px-3 py-4 sm:px-4"
+      className="flex flex-col gap-2.5 border-t border-line bg-bg px-3 py-3 sm:px-4"
       noValidate
       onSubmit={handleSave}
     >
-      <CategoryPicker value={fields.categoryId} onChange={categoryId => updateTaskDraft(task.id, { categoryId })} disabled={pending} />
-      <div className="space-y-1">
-        <TaskSwitch checked={fields.important === true} disabled={pending} onChange={important => updateTaskDraft(task.id, { important })}>{m.matrix.important}</TaskSwitch>
-        <TaskSwitch checked={taskPriority({ important: fields.important, urgent: fields.urgent, dueDate: fields.dueDate }, liveToday).urgent} disabled={pending} onChange={urgent => updateTaskDraft(task.id, { urgent: urgent === taskPriority({ important: null, urgent: null, dueDate: fields.dueDate }, liveToday).urgent ? null : urgent })}>{m.matrix.urgent}</TaskSwitch>
-        {fields.urgent === null ? <p className="text-xs text-muted">{m.matrix.automaticUrgency}</p> : <button type="button" className="min-h-11 cursor-pointer text-sm text-accent underline" disabled={pending} onClick={() => updateTaskDraft(task.id, { urgent: null })}>{m.matrix.useAutomatic}</button>}
+      {!inlineTitle && <ItemTitle open value={fields.title} savedValue={baselineTask.title} label={m.taskItem.title} onChange={title => updateTaskDraft(task.id, { title })} titleErrorVersion={stored?.titleErrorVersion} />}
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+          {m.editor.importance}
+          <select className="field min-w-0 truncate font-normal" name="important" value={fields.important === null ? "" : String(fields.important)} disabled={pending} onChange={event => updateTaskDraft(task.id, { important: event.target.value === "" ? null : event.target.value === "true" })}>
+            <option value="">{m.editor.notChosen}</option>
+            <option value="true">{m.matrix.important}</option>
+            <option value="false">{m.matrix.notImportant}</option>
+          </select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+          {m.editor.urgency}
+          <select className="field min-w-0 truncate font-normal" name="urgent" value={fields.urgent === null ? "" : String(fields.urgent)} disabled={pending} aria-describedby={urgencyHintId} onChange={event => updateTaskDraft(task.id, { urgent: event.target.value === "" ? null : event.target.value === "true" })}>
+            <option value="">{taskPriority({ important: null, urgent: null, dueDate: fields.dueDate }, liveToday).urgent ? m.editor.automaticUrgent : m.editor.automatic}</option>
+            <option value="true">{m.matrix.urgent}</option>
+            <option value="false">{m.matrix.notUrgent}</option>
+          </select>
+        </label>
+      </div>
+      <p id={urgencyHintId} className="sr-only">{m.matrix.automaticUrgency}</p>
+      <div className="grid grid-cols-2 items-start gap-3">
+        <CategoryPicker paired value={fields.categoryId} onChange={categoryId => updateTaskDraft(task.id, { categoryId })} disabled={pending} />
+        <label className="order-2 flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+          {m.projectLinks.project}
+          <select className="field min-w-0 truncate font-normal" name="projectId" value={fields.projectId ?? ""} disabled={pending} onChange={event => updateTaskDraft(task.id, { projectId: event.target.value || null, stageId: null })}>
+            <option value="">{m.projectLinks.noProject}</option>
+            {projects.filter(project => project.status !== "done" || project.id === baselineTask.projectId).map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+          </select>
+        </label>
+        {fields.projectId && <label className="order-4 col-start-2 flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+          {m.projectLinks.stage}
+          <select className="field min-w-0 truncate font-normal" name="stageId" value={fields.stageId ?? ""} disabled={pending} onChange={event => updateTaskDraft(task.id, { stageId: event.target.value || null })}>
+            <option value="">{m.projectLinks.noStage}</option>
+            {project?.stages.map(stage => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+          </select>
+        </label>}
       </div>
       {dateConflict && fields.plannedDate && fields.dueDate && (
         <p
@@ -180,25 +216,6 @@ export function TaskEditorForm({
           {m.common.plannedAfterDue(formatDayMonth(fields.plannedDate, locale), formatDayMonth(fields.dueDate, locale))}
         </p>
       )}
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="flex flex-col gap-4">
-          {!inlineTitle && <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-            {m.taskItem.title}
-            <input
-              className="field font-normal"
-              name="title"
-              value={fields.title}
-              onChange={(event) =>
-                updateTaskDraft(task.id, { title: event.target.value })
-              }
-              maxLength={TITLE_MAX}
-              aria-required="true"
-            />
-          </label>}
-
-          <TaskSwitch checked={fields.plannedDate === liveToday} disabled={pending} onChange={checked => setTaskToday(task.id, localDate(), checked)}>{m.taskItem.doToday}</TaskSwitch>
-
           <div className="grid grid-cols-2 gap-3">
             <DatePickerField
               name="plannedDate"
@@ -224,7 +241,6 @@ export function TaskEditorForm({
               onChange={(next) => updateTaskDraft(task.id, { dueDate: next })}
             />
           </div>
-
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
               {m.taskItem.startTime}
@@ -266,9 +282,6 @@ export function TaskEditorForm({
               </select>
             </label>
           </div>
-        </div>
-
-        <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 items-end gap-3">
             <TravelSelect value={fields.travelMinutes} stored={baseline.travelMinutes} onChange={(travelMinutes) => updateTaskDraft(task.id, { travelMinutes })} />
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
@@ -289,13 +302,12 @@ export function TaskEditorForm({
               />
             </label>
           </div>
-
-          <label className="flex flex-1 flex-col gap-1 text-sm font-semibold text-ink">
+          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
             {m.taskItem.notes}
             <textarea
-              className="field min-h-28 flex-1 font-normal"
+              className="field min-h-11 max-h-40 resize-none overflow-y-auto font-normal [field-sizing:content]"
               name="notes"
-              rows={4}
+              rows={1}
               value={fields.notes}
               onChange={(event) =>
                 updateTaskDraft(task.id, { notes: event.target.value })
@@ -303,9 +315,6 @@ export function TaskEditorForm({
               maxLength={NOTES_MAX}
             />
           </label>
-        </div>
-      </div>
-
       {error && <ActionAlert error={error} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -332,8 +341,10 @@ export function TaskEditorForm({
   );
 }
 
-export function TaskItem({ task, today, actions }: { task: Task; today: string; actions?: React.ReactNode }) {
+export function TaskItem({ task, today, actions, badge, trailing, showProject = true }: { task: Task; today: string; actions?: React.ReactNode; badge?: React.ReactNode; trailing?: React.ReactNode; showProject?: boolean }) {
   const m = useMessages();
+  const projects = useProjectChoices();
+  const projectName = task.projectName === undefined ? projects.find(project => project.id === task.projectId)?.name : task.projectName;
   const locale = useLocale();
   const { notify } = useUndo();
   const { drafts, openTask, closeDraft, registerMounted, updateTaskDraft } = useDraftStore();
@@ -384,18 +395,22 @@ export function TaskItem({ task, today, actions }: { task: Task; today: string; 
             onChange={() => handleRowAction(() => setTaskDone(task.id, !done))}
           />
         </label>
-        {editing && drafts[key]?.kind === "task" ? (
-          <div className="flex min-w-0 flex-1 items-start gap-2">
-            <textarea autoFocus aria-label={m.taskItem.title} name="title" rows={1} maxLength={TITLE_MAX} value={drafts[key].fields.title} onChange={(event) => updateTaskDraft(task.id, { title: event.target.value })} className="touch-pan-y min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-medium text-ink [field-sizing:content]" />
-            <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={m.taskItem.close} onClick={closeEditor}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
-          </div>
-        ) : (
-        <button ref={openButtonRef} type="button" className="min-h-11 min-w-0 flex-1 cursor-pointer py-1.5 text-left" aria-expanded={false} onClick={() => { setError(null); openTask(task, today); }}>
-          <span className={`block wrap-anywhere text-base font-medium ${done ? "text-muted line-through" : "text-ink"}`}>{task.title}</span>
-          {((task.plannedDate && task.plannedDate !== today) ||
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <ItemTitle
+            open={editing}
+            value={drafts[key]?.kind === "task" ? drafts[key].fields.title : task.title}
+            savedValue={drafts[key]?.kind === "task" ? drafts[key].item.title : task.title}
+            label={m.taskItem.title}
+            buttonRef={openButtonRef}
+            onOpen={() => { setError(null); openTask(task, today); }}
+            onChange={title => updateTaskDraft(task.id, { title })}
+            titleErrorVersion={drafts[key]?.titleErrorVersion}
+            titleClassName={`font-medium ${done ? "text-muted line-through" : "text-ink"}`}
+            badge={badge}
+            metadata={editing ? undefined : <>{((task.plannedDate && task.plannedDate !== today) ||
             task.startTime ||
             task.durationMinutes ||
-            task.dueDate || task.categoryId) && (
+            task.dueDate || task.categoryId || (showProject && projectName)) && (
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
               {task.plannedDate && task.plannedDate !== today && (
                 <span>
@@ -403,6 +418,7 @@ export function TaskItem({ task, today, actions }: { task: Task; today: string; 
                   <span aria-hidden="true">{formatShortTaskDate(task.plannedDate, today, locale)}</span>
                 </span>
               )}
+              {showProject && <ProjectLabel name={projectName} />}
               <CategoryLabel categoryId={task.categoryId} />
               {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
               {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
@@ -416,8 +432,11 @@ export function TaskItem({ task, today, actions }: { task: Task; today: string; 
                 </span>
               )}
             </span>
-          )}
-        </button>)}
+          )}</>}
+          />
+          {editing && <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={m.taskItem.close} onClick={closeEditor}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>}
+          {!editing && trailing}
+        </div>
       </div>
 
       {error?.source === "row" && <ActionAlert error={error} className="mx-3 mb-3" />}

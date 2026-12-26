@@ -4,8 +4,13 @@ import { useMessages, useLocale } from "@/lib/i18n/provider";
 
 import { SwipeRow } from "@/components/swipe-row";
 import Link from "next/link";
+import { ItemTitle } from "./item-title";
+import { ProjectLabel } from "./project-label";
 import { CategoryLabel } from "@/components/category-label";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { MatrixView } from "./matrix-view";
+import { isTodayTask, QUADRANTS } from "@/lib/matrix";
+import type { Task } from "@/db/schema";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
 import {
@@ -77,6 +82,7 @@ function TimedItemRow({
   const repeats = item.kind === "event" && item.event.repeatsWeekly;
   const metadata = (
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+              {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
               <CategoryLabel categoryId={categoryId} />
               {repeats && <span>{categoryId ? "· " : ""}{m.dayView.repeatsWeekly}</span>}
               <span>{categoryId || repeats ? "· " : ""}{formatDuration(item.durationMinutes, locale)}</span>
@@ -130,20 +136,21 @@ function TimedItemRow({
             </label>
           )}
           <div className="min-w-0 flex-1">
-            {isEditing && drafts[key] ? (
-              <div className="flex items-start gap-2">
-                <textarea autoFocus aria-label={item.kind === "task" ? m.dayView.taskTitle : m.dayView.appointmentTitle} name="title" rows={1} maxLength={500} value={drafts[key].fields.title} onChange={(event) => item.kind === "task" ? updateTaskDraft(item.id, { title: event.target.value }) : updateEventDraft(item.id, { title: event.target.value })} className="touch-pan-y min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-semibold text-ink [field-sizing:content]" />
-                <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={m.dayView.close} onClick={toggleEdit}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
-              </div>
-            ) : (
-              <button ref={openButtonRef} type="button" className="min-h-11 w-full cursor-pointer py-1.5 text-left" aria-expanded={false} onClick={toggleEdit}>
-                <span className={`block wrap-anywhere text-base font-semibold ${item.done ? "text-muted line-through" : "text-ink"}`}>{item.title}</span>
-
-                {metadata}
-              </button>
-            )}
-
-            {isEditing && metadata}
+            <div className="flex items-start gap-2">
+              <ItemTitle
+                open={isEditing}
+                value={drafts[key]?.fields.title ?? item.title}
+                savedValue={drafts[key]?.item.title ?? item.title}
+                label={item.kind === "task" ? m.dayView.taskTitle : m.dayView.appointmentTitle}
+                buttonRef={openButtonRef}
+                onOpen={toggleEdit}
+                onChange={title => item.kind === "task" ? updateTaskDraft(item.id, { title }) : updateEventDraft(item.id, { title })}
+                titleErrorVersion={drafts[key]?.titleErrorVersion}
+                titleClassName={`font-semibold ${item.done ? "text-muted line-through" : "text-ink"}`}
+                metadata={metadata}
+              />
+              {isEditing && <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={m.dayView.close} onClick={toggleEdit}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>}
+            </div>
           </div>
         </div>
       </div>
@@ -176,10 +183,12 @@ function TimedItemRow({
 export function DayView({
   data,
   initialNowMs,
+  matrixTasks = [],
   review = null,
 }: {
   data: DayData;
   initialNowMs: number;
+  matrixTasks?: Task[];
   review?: { userId: string; day: string; taskIds: string[] } | null;
 }) {
   const m = useMessages();
@@ -196,6 +205,7 @@ export function DayView({
 
   const [nowMs, setNowMs] = useState(initialNowMs);
   const [addingEvent, setAddingEvent] = useState(false);
+  const newEventSave = useRef<(() => Promise<boolean>) | null>(null);
   const [jumpOpen, setJumpOpen] = useState(false);
   const jumpBtnRef = useRef<HTMLButtonElement | null>(null);
   const refreshedNextRef = useRef<string>("");
@@ -247,6 +257,21 @@ export function DayView({
   }, [data.next, router]);
 
   const isToday = data.date === data.today;
+  const params = useSearchParams();
+  const requestedQuadrant = params.get("quadrant");
+  const showOverview = isToday && matrixTasks.some(task => isTodayTask(task, data.today));
+  const hasSelectedQuadrant = showOverview && (requestedQuadrant === "unsorted" || QUADRANTS.some(key => key === requestedQuadrant));
+  const [matrixListTarget, setMatrixListTarget] = useState<HTMLDivElement | null>(null);
+  const previousDay = useRef(data.date);
+  useEffect(() => {
+    if (previousDay.current === data.date) return;
+    previousDay.current = data.date;
+    const next = new URL(window.location.href);
+    if (next.searchParams.has("quadrant")) {
+      next.searchParams.delete("quadrant");
+      window.history.replaceState(null, "", next);
+    }
+  }, [data.date]);
   const parsed = parseIsoDate(data.date);
   const isSunday = parsed.dayOfWeek === 0;
   const totalMinutes = data.totals.durationMinutes + data.totals.travelMinutes;
@@ -309,7 +334,7 @@ export function DayView({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,0.82fr)_minmax(0,1.38fr)] lg:items-start lg:gap-10">
       {/* Left: Calm day header, next moment card, quiet total and actions */}
-      <section className="space-y-4 lg:sticky lg:top-6">
+      <section className="space-y-3 lg:sticky lg:top-6">
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1
@@ -379,7 +404,14 @@ export function DayView({
 
         {/* Next leave / start readout (today only) */}
         {isToday && (
-          data.next ? (
+          data.next ? showOverview ? (
+            <div data-next-compact="" className="flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2">
+              <span className="sr-only">{data.next.until === "leave" ? m.dayView.nextLeave : m.dayView.nextItem}</span>
+              <span className="shrink-0 text-lg font-semibold text-accent tabular-nums">{formatTime(data.next.until === "leave" ? data.next.leaveTime! : data.next.startTime, locale)}</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{data.next.title}</span>
+              <span className="shrink-0 text-xs text-muted">{formatCountdown(data.next.at, nowMs, data.next.until, locale)}</span>
+            </div>
+          ) : (
             <div className="rounded-xl border border-line bg-surface p-4">
               <p className="text-xs font-medium text-muted sm:text-sm">
                 {data.next.until === "leave" ? m.dayView.nextLeave : m.dayView.nextItem}
@@ -404,6 +436,9 @@ export function DayView({
           )
         )}
 
+        {showOverview && <MatrixView tasks={matrixTasks} today={data.today} overview listTarget={matrixListTarget} beforeNavigate={async () => newEventSave.current ? newEventSave.current() : true} />}
+
+        {!hasSelectedQuadrant && <>
         {/* Quiet total line */}
         {totalMinutes > 0 && <p className="text-sm text-muted tabular-nums">
           {m.dayView.scheduled(formatDuration(totalMinutes, locale), data.totals.travelMinutes > 0 ? formatDuration(data.totals.travelMinutes, locale) : null)}
@@ -429,6 +464,8 @@ export function DayView({
           )}
         </div>
 
+        </>}
+
         {jumpOpen && (
           <DatePickerDialog
             title={m.dayView.goToDate}
@@ -453,6 +490,8 @@ export function DayView({
 
       {/* Right: Agenda ledger */}
       <div className="flex min-w-0 flex-col gap-5 sm:gap-6">
+        <div ref={setMatrixListTarget} className="empty:hidden" />
+        {!hasSelectedQuadrant && <>
         {addingEvent && (
           <section className="rounded-xl border border-line bg-surface">
             <div className="px-4 pt-3">
@@ -460,6 +499,7 @@ export function DayView({
             </div>
             <EventForm
               initialDate={data.date}
+              saveRef={newEventSave}
               today={data.today}
               onDone={() => setAddingEvent(false)}
               onCancel={() => setAddingEvent(false)}
@@ -593,6 +633,7 @@ export function DayView({
             today={data.today}
           />
         )}
+      </>}
       </div>
     </div>
   );

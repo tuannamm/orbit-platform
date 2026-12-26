@@ -20,11 +20,12 @@ export function createClearDataActions(deps: {
         ...common,
         fallbackError: "load",
         run: async ({ id }) => {
-          const [[taskCount], [eventCount]] = await Promise.all([
+          const [[taskCount], [eventCount], [projectCount]] = await Promise.all([
             db.select({ value: count() }).from(tasks).where(and(eq(tasks.userId, id), isNull(tasks.deletedAt))),
             db.select({ value: count() }).from(events).where(and(eq(events.userId, id), isNull(events.deletedAt))),
+            db.select({ value: count() }).from(projects).where(and(eq(projects.userId, id), isNull(projects.deletedAt))),
           ]);
-          return { tasks: taskCount.value, appointments: eventCount.value };
+          return { tasks: taskCount.value, appointments: eventCount.value, projects: projectCount.value };
         },
       });
     },

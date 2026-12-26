@@ -1,11 +1,12 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
-import { localDate } from "@/lib/tasks";
 import type { EventRow, Task } from "@/db/schema";
-import { buildTaskUpdateFields, taskSnapshotFromItem } from "@/lib/timeline";
+import { buildTaskProjectUpdateFields, buildTaskUpdateFields, taskSnapshotFromItem } from "@/lib/timeline";
 
 export type TaskDraftFields = {
+  projectId: string | null;
+  stageId: string | null;
   important: boolean | null;
   urgent: boolean | null;
   categoryId: string | null;
@@ -35,14 +36,15 @@ export type EventDraftFields = {
 export type StoredDraft =
   | {
       key: string;
+      titleErrorVersion?: number;
       kind: "task";
       item: Task;
       fields: TaskDraftFields;
-      previousPlannedDate: string | null;
       today: string;
     }
   | {
       key: string;
+      titleErrorVersion?: number;
       kind: "event";
       item: EventRow;
       fields: EventDraftFields;
@@ -56,10 +58,10 @@ type DraftContextValue = {
   drafts: Record<string, StoredDraft>;
   openTask: (task: Task, today: string) => void;
   openEvent: (event: EventRow, initialDate: string, today: string) => void;
-  setTaskToday: (id: string, today: string, enabled: boolean) => void;
   updateTaskDraft: (id: string, patch: Partial<TaskDraftFields>) => void;
   updateEventDraft: (id: string, patch: Partial<EventDraftFields>) => void;
   closeDraft: (key: string) => void;
+  markTitleError: (key: string) => void;
   clearAllDrafts: () => void;
   acquireFlight: (key: string) => boolean;
   releaseFlight: (key: string) => void;
@@ -80,6 +82,7 @@ export function taskDraftUpdate(task: Task, fields: TaskDraftFields) {
     dueDate: fields.dueDate ?? "",
     travelMinutes: fields.travelMinutes || "0",
   });
+  entries.push(...buildTaskProjectUpdateFields(task, fields));
   if (fields.categoryId !== task.categoryId) entries.push(["categoryId", fields.categoryId ?? ""]);
   if (fields.important !== task.important) entries.push(["important", fields.important === null ? "" : String(fields.important)]);
   if (fields.urgent !== task.urgent) entries.push(["urgent", fields.urgent === null ? "" : String(fields.urgent)]);
@@ -92,6 +95,8 @@ export function eventDraftKey(id: string) {
 
 export function initialTaskFields(task: Task): TaskDraftFields {
   return {
+    projectId: task.projectId,
+    stageId: task.stageId,
     important: task.important,
     urgent: task.urgent,
     categoryId: task.categoryId,
@@ -151,7 +156,6 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
           kind: "task",
           item: task,
           fields: initialTaskFields(task),
-          previousPlannedDate: task.plannedDate === today ? null : task.plannedDate,
           today,
         },
       };
@@ -183,21 +187,8 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
       if (!current || current.kind !== "task") return prev;
       return {
         ...prev,
-        [key]: { ...current, previousPlannedDate: patch.plannedDate === localDate() && current.fields.plannedDate !== localDate() ? current.fields.plannedDate : current.previousPlannedDate, fields: { ...current.fields, ...patch } },
+        [key]: { ...current, fields: { ...current.fields, ...patch } },
       };
-    });
-  }, []);
-
-  const setTaskToday = useCallback((id: string, today: string, enabled: boolean) => {
-    const key = taskDraftKey(id);
-    setDrafts((prev) => {
-      const current = prev[key];
-      if (!current || current.kind !== "task") return prev;
-      return { ...prev, [key]: {
-        ...current,
-        previousPlannedDate: enabled ? current.fields.plannedDate : current.previousPlannedDate,
-        fields: { ...current.fields, plannedDate: enabled ? today : current.previousPlannedDate },
-      } };
     });
   }, []);
 
@@ -220,6 +211,10 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
       delete next[key];
       return next;
     });
+  }, []);
+
+  const markTitleError = useCallback((key: string) => {
+    setDrafts(prev => prev[key] ? { ...prev, [key]: { ...prev[key], titleErrorVersion: (prev[key].titleErrorVersion ?? 0) + 1 } } : prev);
   }, []);
 
   const clearAllDrafts = useCallback(() => {
@@ -264,9 +259,9 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
       openTask,
       openEvent,
       updateTaskDraft,
-      setTaskToday,
       updateEventDraft,
       closeDraft,
+      markTitleError,
       clearAllDrafts,
       acquireFlight,
       releaseFlight,
@@ -280,9 +275,9 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
       openTask,
       openEvent,
       updateTaskDraft,
-      setTaskToday,
       updateEventDraft,
       closeDraft,
+      markTitleError,
       clearAllDrafts,
       acquireFlight,
       releaseFlight,

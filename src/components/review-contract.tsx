@@ -20,6 +20,7 @@ export type ReviewData = {
 export type PlanningData = {
   day: DayData;
   inbox: Task[];
+  projectTasks: Task[];
 };
 
 export type ReviewActions = {

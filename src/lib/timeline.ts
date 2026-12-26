@@ -182,3 +182,13 @@ export function mergeTimelineRows(timed: TimedItem[], gaps: Gap[]): TimelineEntr
   });
   return rows;
 }
+
+export function buildTaskProjectUpdateFields(
+  initial: { projectId: string | null; stageId: string | null },
+  next: { projectId: string | null; stageId: string | null },
+): Array<[string, string]> {
+  const entries: Array<[string, string]> = [];
+  if (next.projectId !== initial.projectId) entries.push(["projectId", next.projectId ?? ""]);
+  if (next.stageId !== initial.stageId || next.projectId !== initial.projectId) entries.push(["stageId", next.stageId ?? ""]);
+  return entries;
+}

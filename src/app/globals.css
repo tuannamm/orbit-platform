@@ -234,3 +234,5 @@ input[type="checkbox"]:not([role="switch"]):checked::after {
   .matrix-preview-wide { display: block; }
   .matrix-more-narrow { display: none; }
 }
+
+.matrix-overview .matrix-quadrant { height: 112px; }

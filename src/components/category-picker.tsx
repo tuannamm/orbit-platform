@@ -13,11 +13,12 @@ import type { Category } from "@/lib/categories";
 import { CATEGORY_LIMIT, COLOR_KEYS, type ColorKey } from "@/lib/category-colors";
 import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
 
-export function CategoryPicker({ categories: suppliedCategories, value, onChange, disabled = false }: {
+export function CategoryPicker({ categories: suppliedCategories, value, onChange, disabled = false, paired = false }: {
   categories?: Category[];
   value: string | null;
   onChange: (value: string | null) => void;
   disabled?: boolean;
+  paired?: boolean;
 }) {
   const m = useMessages();
   const colorNames = useCategoryColorNames();
@@ -87,11 +88,12 @@ export function CategoryPicker({ categories: suppliedCategories, value, onChange
   }
 
   return (
-    <div className="min-w-0 space-y-2">
+    <div className={paired ? "contents" : "min-w-0 space-y-2"}>
+      <div className={paired ? "order-1 min-w-0 space-y-1" : "min-w-0 space-y-2"}>
       <label htmlFor={id} className="block text-sm font-medium">{m.labels.category}</label>
-      <div className="flex min-w-0 items-center gap-2">
-        {selected && <span aria-hidden="true" className="size-3 shrink-0 rounded-sm" style={{ backgroundColor: `var(--cat-${selected.color})` }} />}
-        <select ref={picker} id={id} name="categoryId" className="field min-w-0" value={value ?? ""} disabled={disabled || pending} onChange={event => {
+      <div className="relative min-w-0">
+        {selected && <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 z-10 size-2.5 -translate-y-1/2 rounded-sm" style={{ backgroundColor: `var(--cat-${selected.color})` }} />}
+        <select ref={picker} id={id} name="categoryId" className={`field min-w-0 truncate ${selected ? "pl-8" : ""}`} value={value ?? ""} disabled={disabled || pending} onChange={event => {
           if (event.target.value === "add-category") {
             event.target.value = value ?? "";
             open();
@@ -103,8 +105,9 @@ export function CategoryPicker({ categories: suppliedCategories, value, onChange
           <option value="add-category">{m.categoryPicker.add}</option>
         </select>
       </div>
+      </div>
       {adding && (
-        <div ref={fields} data-unsaved={name.trim() ? "" : undefined} className="space-y-3 border-y border-line py-3" onKeyDown={event => {
+        <div ref={fields} data-unsaved={name.trim() ? "" : undefined} className={`space-y-3 border-y border-line py-3 ${paired ? "order-3 col-span-2" : ""}`} onKeyDown={event => {
           if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
             event.preventDefault();
             event.stopPropagation();

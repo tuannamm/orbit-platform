@@ -13,6 +13,9 @@ export function TaskList({
   countLabel,
   rowActions,
   description,
+  showProject = true,
+  hideHeading = false,
+  hideCount = false,
 }: {
   title: string;
   tasks: Task[];
@@ -21,13 +24,16 @@ export function TaskList({
   countLabel?: string;
   rowActions?: (task: Task) => React.ReactNode;
   description?: string;
+  showProject?: boolean;
+  hideHeading?: boolean;
+  hideCount?: boolean;
 }) {
   const m = useMessages();
   return (
     <section>
-      <div className="bloc-heading-row">
-        <h2 className="bloc-heading">{title}</h2>
-        <span className="bloc-count">{countLabel ?? m.common.tasks(tasks.length)}</span>
+      <div className={hideHeading && hideCount ? "sr-only" : "bloc-heading-row"}>
+        <h2 className={hideHeading ? "sr-only" : "bloc-heading"}>{title}</h2>
+        {!hideCount && <span className="bloc-count">{countLabel ?? m.common.tasks(tasks.length)}</span>}
       </div>
       {description && <p className="mb-2 text-sm text-muted">{description}</p>}
       {tasks.length === 0 ? (
@@ -37,7 +43,7 @@ export function TaskList({
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {tasks.map((task) => (
-            <TaskItem key={task.id} task={task} today={today} actions={rowActions?.(task)} />
+            <TaskItem key={task.id} task={task} today={today} showProject={showProject} actions={rowActions?.(task)} />
           ))}
         </ul>
       )}

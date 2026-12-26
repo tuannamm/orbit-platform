@@ -2,8 +2,9 @@
 
 import { useMessages } from "@/lib/i18n/provider";
 
+import { ItemTitle } from "./item-title";
 import { CategoryPicker } from "@/components/category-picker";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, useTransition, type Ref } from "react";
 import { addEvent, updateEvent } from "@/app/actions";
 import {
   ActionAlert,
@@ -34,6 +35,7 @@ export function EventForm({
   onDone,
   onCancel,
   inlineTitle = false,
+  saveRef,
 }: {
   event?: EventRow;
   initialDate: string;
@@ -42,6 +44,7 @@ export function EventForm({
   onDone?: () => void;
   onCancel?: () => void;
   inlineTitle?: boolean;
+  saveRef?: Ref<() => Promise<boolean>>;
 }) {
   const m = useMessages();
   const { notify } = useUndo();
@@ -52,6 +55,7 @@ export function EventForm({
     closeDraft,
     acquireFlight,
     releaseFlight,
+    markTitleError,
   } = useDraftStore();
 
   const isEditing = Boolean(event);
@@ -100,9 +104,11 @@ export function EventForm({
   const travelNum = Math.max(0, Number.parseInt(fields.travelMinutes || "0", 10) || 0);
   const leave = computeLeaveTime(fields.startTime, travelNum);
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!acquireFlight(key)) return;
+  useImperativeHandle(saveRef, () => () => handleSubmit());
+
+  function handleSubmit(e?: React.FormEvent<HTMLFormElement>): Promise<boolean> {
+    e?.preventDefault();
+    if (!acquireFlight(key)) return Promise.resolve(false);
 
     const form = new FormData();
     const nextDate = fields.date ?? "";
@@ -130,7 +136,7 @@ export function EventForm({
         releaseFlight(key);
         closeDraft(key);
         onDone?.();
-        return;
+        return Promise.resolve(true);
       }
       for (const [fieldKey, value] of changedEntries) {
         form.set(fieldKey, value);
@@ -151,13 +157,15 @@ export function EventForm({
     }
 
     setError(null);
-    startTransition(async () => {
+    return new Promise(resolve => startTransition(async () => {
+      let saved = false;
       try {
         const result = await callTaskAction(
           () => (event ? updateEvent(event.id, form) : addEvent(form)),
           ACTION_ERROR.save,
         );
         if (!result.ok) {
+          if (event && ["eventTitleRequired", "eventTitleLength", "eventTitleInvalid"].includes(result.error)) markTitleError(key);
           setError({
             message: result.error,
             unauthenticated: result.code === "unauthenticated",
@@ -175,11 +183,13 @@ export function EventForm({
             m.actionAlert.reminderWarning,
           ),
         );
+        saved = true;
         onDone?.();
       } finally {
         releaseFlight(key);
+        resolve(saved);
       }
-    });
+    }));
   }
 
 
@@ -187,7 +197,7 @@ export function EventForm({
     <form
       ref={formRef}
       data-editor-open="true"
-      className="flex flex-col gap-4 border-t border-line bg-bg px-3 py-4 sm:px-4"
+      className="flex flex-col gap-2.5 border-t border-line bg-bg px-3 py-3 sm:px-4"
       noValidate
       onSubmit={handleSubmit}
     >
@@ -198,9 +208,7 @@ export function EventForm({
         </p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="flex flex-col gap-4">
-          {!inlineTitle && <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
+          {!inlineTitle && event ? <ItemTitle open value={fields.title} savedValue={baselineEvent?.title ?? event.title} label={m.eventForm.title} onChange={title => patchFields({ title })} titleErrorVersion={stored?.titleErrorVersion} /> : !inlineTitle && <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
 
             {m.eventForm.title}
             <input
@@ -213,8 +221,9 @@ export function EventForm({
               aria-required="true"
             />
           </label>}
-
-          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+      <div className="grid grid-cols-2 items-start gap-3">
+        <CategoryPicker paired value={fields.categoryId} onChange={categoryId => patchFields({ categoryId })} disabled={pending} />
+        <div className="order-2 min-w-0">
             <DatePickerField
               name="date"
               label={m.eventForm.date}
@@ -225,6 +234,9 @@ export function EventForm({
               loadCounts={loadMonthCountsClient}
               onChange={(next) => patchFields({ date: next })}
             />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 items-start gap-3">
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
 
               {m.eventForm.startTime}
@@ -237,9 +249,6 @@ export function EventForm({
                 required
               />
             </label>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
 
               {m.eventForm.duration}
@@ -255,6 +264,21 @@ export function EventForm({
                 onChange={(e) => patchFields({ durationMinutes: e.target.value })}
               />
             </label>
+      </div>
+      <div className="grid grid-cols-2 items-start gap-3">
+        <div className="min-w-0">
+            <TravelSelect value={fields.travelMinutes} stored={String(baselineEvent?.travelMinutes ?? 0)} onChange={(travelMinutes) => patchFields({ travelMinutes })} />
+            {/* Fixed height, so the form does not move when the travel time changes. */}
+            <div className="flex h-5 min-w-0 items-center">
+              {leave && (
+                <p className="text-xs leading-tight text-muted min-[360px]:text-sm">
+                  {m.eventForm.leaveTime}{" "}
+                  <strong className="font-semibold text-accent tabular-nums">{leave.time}</strong>
+                  {leave.previousDay && <> {m.eventForm.previousDay}</>}
+                </p>
+              )}
+            </div>
+        </div>
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
 
               {m.eventForm.remindBefore}
@@ -271,10 +295,7 @@ export function EventForm({
                 onChange={(e) => patchFields({ remindMinutes: e.target.value })}
               />
             </label>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-4">
+      </div>
           <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
 
             {m.eventForm.location}
@@ -287,21 +308,6 @@ export function EventForm({
               placeholder={m.eventForm.locationPlaceholder}
             />
           </label>
-
-          <div className="grid grid-cols-2 items-end gap-3">
-            <TravelSelect value={fields.travelMinutes} stored={String(baselineEvent?.travelMinutes ?? 0)} onChange={(travelMinutes) => patchFields({ travelMinutes })} />
-            {/* Fixed height, so the form does not move when the travel time changes. */}
-            <div className="flex h-11 min-w-0 items-center">
-              {leave && (
-                <p className="text-xs leading-tight text-muted min-[360px]:text-sm">
-                  {m.eventForm.leaveTime}{" "}
-                  <strong className="font-semibold text-accent tabular-nums">{leave.time}</strong>
-                  {leave.previousDay && <> {m.eventForm.previousDay}</>}
-                </p>
-              )}
-            </div>
-          </div>
-
           <div className="flex flex-col gap-3">
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
               <input
@@ -325,10 +331,6 @@ export function EventForm({
               />
             )}
           </div>
-        </div>
-      </div>
-
-      <CategoryPicker value={fields.categoryId} onChange={categoryId => patchFields({ categoryId })} disabled={pending} />
       {error && <ActionAlert error={error} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">

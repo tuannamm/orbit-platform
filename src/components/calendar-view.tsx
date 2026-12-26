@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { cancelOccurrence, restoreOccurrence } from "@/app/actions";
 import { EventForm } from "@/components/event-form";
 import { SwipeRow } from "@/components/swipe-row";
+import { ProjectLabel } from "./project-label";
 import { TaskEditorForm } from "@/components/task-item";
 import { useUndo } from "@/components/undo-toast";
 import { eventDraftKey, taskDraftKey, useDraftStore } from "@/components/draft-store";
@@ -72,7 +73,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
     const category = color(item);
     return { "--item-color": category ? `var(--cat-${category.color})` : "var(--accent)", "--item-soft": category ? `var(--cat-${category.color}-soft)` : "var(--surface-2)" } as React.CSSProperties;
   };
-  const itemLabel = (item: Item) => m.common.calendarItem(item.title, item.startTime, item.endTime, item.endsNextDay, item.leaveTime, item.leavesPreviousDay, item.done, color(item)?.name ?? null);
+  const itemLabel = (item: Item) => [m.common.calendarItem(item.title, item.startTime, item.endTime, item.endsNextDay, item.leaveTime, item.leavesPreviousDay, item.done, color(item)?.name ?? null), item.kind === "task" ? item.task.projectName : null].filter(Boolean).join(", ");
   function navigate(nextDate: string, nextView = view) { router.push(`/calendar?view=${nextView}&date=${nextDate}`); }
   function selectDay(nextDate: string) {
     window.history.replaceState(null, "", `/calendar?view=month&date=${nextDate}`);
@@ -297,6 +298,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                     <span className={`calendar-agenda-bar ${item.done ? "is-done" : ""}`} aria-hidden="true" />
                     <span className="calendar-agenda-body">
                       <span className={`calendar-agenda-item-title ${item.done ? "is-done" : ""}`}>{item.title}</span>
+                      {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
                       {meta && <span className="calendar-agenda-item-meta">{meta}</span>}
                     </span>
                   </button>

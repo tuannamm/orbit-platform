@@ -70,7 +70,7 @@ export function DatePickerField({
             !value ? "font-normal text-quiet" : isSunday ? "font-semibold text-sunday" : "font-semibold text-ink"
           }`}
         >
-          {value ? formatCompactDate(value, locale, localDate() || today) : m.datePicker.notSelected}
+          {value ? name === "plannedDate" && value === (localDate() || today) ? m.datePicker.today : name === "plannedDate" && value === addDaysIso(localDate() || today, 1) ? m.datePicker.tomorrow : formatCompactDate(value, locale, localDate() || today) : m.datePicker.notSelected}
         </span>
         <svg
           className="date-field-icon size-[16px] shrink-0 text-muted"

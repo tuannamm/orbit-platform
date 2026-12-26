@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { TimedItem } from "./schedule.ts";
 import {
+  buildTaskProjectUpdateFields,
   buildEventUpdateFields,
   buildTaskUpdateFields,
   eventSnapshotFromItem,
@@ -179,5 +180,21 @@ describe("timeline & task update helpers", () => {
         ["repeatUntil", ""],
       ],
     );
+  });
+});
+
+describe("task project partial updates", () => {
+  it("omits unchanged membership when editing other fields", () => {
+    assert.deepEqual(buildTaskProjectUpdateFields({ projectId: "p", stageId: "s" }, { projectId: "p", stageId: "s" }), []);
+  });
+  it("sends only the changed stage within the same project", () => {
+    assert.deepEqual(buildTaskProjectUpdateFields({ projectId: "p", stageId: "s" }, { projectId: "p", stageId: null }), [["stageId", ""]]);
+  });
+  it("clears stage explicitly when moving to another project", () => {
+    assert.deepEqual(buildTaskProjectUpdateFields({ projectId: "p", stageId: "s" }, { projectId: "q", stageId: null }), [["projectId", "q"], ["stageId", ""]]);
+  });
+  it("detaches both IDs and preserves an explicit destination stage", () => {
+    assert.deepEqual(buildTaskProjectUpdateFields({ projectId: "p", stageId: "s" }, { projectId: null, stageId: null }), [["projectId", ""], ["stageId", ""]]);
+    assert.deepEqual(buildTaskProjectUpdateFields({ projectId: null, stageId: null }, { projectId: "p", stageId: "s" }), [["projectId", "p"], ["stageId", "s"]]);
   });
 });

@@ -1,3 +1,7 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { db } from "@/db";
+import { projects, projectStages } from "@/db/schema";
+import { ProjectProvider } from "@/components/project-store";
 import { getMessages } from "@/lib/i18n/server";
 import { CategoryProvider } from "@/components/category-store";
 import { getCategories } from "@/lib/categories";
@@ -18,9 +22,17 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   const m = await getMessages();
   const today = localDate();
-  const categories = await getCategories(user.id);
+  const [categories, projectRows, stageRows] = await Promise.all([
+    getCategories(user.id),
+    db.select({ id: projects.id, name: projects.name, status: projects.status }).from(projects)
+      .where(and(eq(projects.userId, user.id), isNull(projects.deletedAt))).orderBy(projects.position, projects.id),
+    db.select({ id: projectStages.id, name: projectStages.name, projectId: projectStages.projectId }).from(projectStages)
+      .innerJoin(projects, eq(projectStages.projectId, projects.id))
+      .where(and(eq(projects.userId, user.id), isNull(projects.deletedAt))).orderBy(projectStages.position, projectStages.id),
+  ]);
+  const projectChoices = projectRows.map(project => ({ ...project, stages: stageRows.filter(stage => stage.projectId === project.id).map(({ id, name }) => ({ id, name })) }));
   return (
-    <CategoryProvider value={categories}><DraftProvider key={user.id}>
+    <CategoryProvider value={categories}><ProjectProvider value={projectChoices}><DraftProvider key={user.id}>
       <UndoProvider key={user.id}>
         <AppRefresh serverToday={today} />
         <a
@@ -41,6 +53,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <BottomNav />
         </div>
       </UndoProvider>
-    </DraftProvider></CategoryProvider>
+    </DraftProvider></ProjectProvider></CategoryProvider>
   );
 }

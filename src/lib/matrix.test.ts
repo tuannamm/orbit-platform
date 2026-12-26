@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareMatrixTasks, isTodayTask, taskPriority, urgencyOverride } from "./matrix.ts";
+import { compareMatrixTasks, isTodayTask, matrixTodayOnly, taskPriority, urgencyOverride } from "./matrix.ts";
 import { localDate, mergeTaskUpdate, parseUpdateTaskForm } from "./tasks.ts";
 
 const today = "2026-12-26";
@@ -65,4 +65,10 @@ test("priority fields accept only null and boolean strings; unrelated edits omit
   assert.equal(Object.hasOwn(mergeTaskUpdate(existing, { notes: "changed" }, today), "urgent"), false);
   assert.equal(mergeTaskUpdate(existing, { urgent: true }, today).urgent, null);
   assert.equal(mergeTaskUpdate(existing, { urgent: null }, today).urgent, null);
+});
+
+test("matrix defaults to Today and preserves explicit legacy scopes", () => {
+  assert.equal(matrixTodayOnly(null), true);
+  assert.equal(matrixTodayOnly("today"), true);
+  assert.equal(matrixTodayOnly("all"), false);
 });

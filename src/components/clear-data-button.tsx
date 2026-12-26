@@ -16,7 +16,7 @@ export function ClearDataButton({ userId }: { userId: string }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const request = useRef(0);
   const inFlight = useRef(false);
-  const [counts, setCounts] = useState<{ tasks: number; appointments: number } | null>(null);
+  const [counts, setCounts] = useState<{ tasks: number; appointments: number; projects: number } | null>(null);
   const [error, setError] = useState<InlineError | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -72,7 +72,7 @@ export function ClearDataButton({ userId }: { userId: string }) {
     <dialog ref={dialog} aria-labelledby="clear-data-title" aria-describedby="clear-data-description" onCancel={event => { event.preventDefault(); close(); }} className="m-auto max-h-[90dvh] w-[min(95vw,720px)] overflow-y-auto rounded-xl border border-line bg-surface p-4 text-ink backdrop:bg-black/50">
       <h2 id="clear-data-title" className="text-lg font-semibold">{m.clearData.title}</h2>
       <div id="clear-data-description" className="mt-3 space-y-2 text-sm">
-        <p aria-live="polite">{counts ? m.clearData.counts(counts.tasks, counts.appointments) : error ? m.clearData.countsUnavailable : m.clearData.loading}</p>
+        <p aria-live="polite">{counts ? m.projectLinks.clearCounts(counts.tasks, counts.appointments, counts.projects) : error ? m.clearData.countsUnavailable : m.clearData.loading}</p>
         <p>{m.clearData.categoriesReset}</p>
         <p className="font-semibold">{m.clearData.irreversible}</p>
         <p>{m.clearData.backupHint}</p>
