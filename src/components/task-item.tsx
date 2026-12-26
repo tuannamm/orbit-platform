@@ -6,6 +6,7 @@ import { useProjectChoices } from "./project-store";
 import { ItemTitle } from "./item-title";
 import { RepeatMark } from "./repeat-mark";
 import { ChecklistEditor, ChecklistMark } from "./checklist";
+import { TaskFilesEditor, TaskFilesMark } from "./task-files";
 import { taskPriority } from "@/lib/matrix";
 
 import { TravelSelect } from "@/components/travel-select";
@@ -356,6 +357,7 @@ export function TaskEditorForm({
             </label>
           </div>
           <ChecklistEditor taskId={task.id} initialItems={task.checklist} />
+          <TaskFilesEditor taskId={task.id} initialCount={task.fileCount} />
           <div className="grid grid-cols-2 items-start gap-3">
             <DatePickerField
               name="dueDate"
@@ -475,6 +477,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
               {task.repeatsWeekly && <RepeatMark />}
               <ChecklistMark items={task.checklist} />
+              <TaskFilesMark count={task.fileCount} />
               {task.plannedDate && task.plannedDate !== today && (
                 <span>
                   <span className="sr-only">{m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale))}</span>

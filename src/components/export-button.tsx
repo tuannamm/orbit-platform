@@ -97,6 +97,7 @@ export function ExportButton() {
           {busy ? m.exportButton.downloading : m.exportButton.download}
         </button>
         {prepared && <button type="button" className="button" disabled={busy} onClick={async () => { setBusy(true); try { await share(prepared); } finally { setBusy(false); } }}>{m.exportButton.saveFile}</button>}
+        <p className="w-full text-xs text-muted">{m.files.exportNote}</p>
       </div>
       {busy && <p role="status" className="border-b border-line px-4 py-3 text-sm text-muted">{m.exportButton.preparing}</p>}
       {prepared && <p role="status" className="border-b border-line px-4 py-3 text-sm text-muted">{m.exportButton.ready}</p>}

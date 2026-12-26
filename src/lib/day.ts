@@ -3,7 +3,9 @@ import { changedTemplateFields, enableSeries, stopSeries, type SeriesApply, type
 import { urgencyOverride } from "./matrix.ts";
 import { checkCategory } from "./categories.ts";
 import { runReminderAction } from "./reminders.ts";
-import { and, asc, between, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { PURGING_TASK_SENTINEL, purgeExpiredFilesAndTasks } from "./files.ts";
+import type { StorageClient } from "./storage.ts";
+import { and, asc, between, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
 import { type EventRow, type Task, eventCancellations, events, taskSeries, tasks } from "../db/schema.ts";
 import {
@@ -245,7 +247,8 @@ type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function purgeOldDeleted(tx: DbTx, userId: string, at: Date) {
   const cutoff = new Date(at.getTime() - PURGE_AFTER_MS);
-  await tx.delete(tasks).where(and(eq(tasks.userId, userId), isNotNull(tasks.deletedAt), lt(tasks.deletedAt, cutoff)));
+  // Keep tasks that still have file rows until storage objects are deleted first.
+  await tx.delete(tasks).where(and(eq(tasks.userId, userId), isNotNull(tasks.deletedAt), lt(tasks.deletedAt, cutoff), sql`not exists (select 1 from task_files f where f.task_id = ${tasks.id})`));
   await tx.delete(events).where(and(eq(events.userId, userId), isNotNull(events.deletedAt), lt(events.deletedAt, cutoff)));
 }
 
@@ -259,6 +262,7 @@ export function createActions(deps: {
   getUser: () => Promise<{ id: string } | null | undefined>;
   revalidate: () => void;
   now?: () => Date;
+  storage?: StorageClient;
 }) {
   const now = deps.now ?? (() => new Date());
 
@@ -406,9 +410,9 @@ export function createActions(deps: {
         now,
         parse: () => parseTaskId(id),
         getUser: deps.getUser,
-        mutate: async (user, taskId) =>
-          accountWrite(user.id, async (tx) => {
-            const at = now();
+        mutate: async (user, taskId) => {
+          const at = now();
+          const result = await accountWrite(user.id, async (tx) => {
             const deleted = await tx
               .update(tasks)
               .set({ deletedAt: at })
@@ -416,11 +420,16 @@ export function createActions(deps: {
               .returning({ id: tasks.id });
             if (deleted.length === 0) {
               const [existing] = await tx.select({ id: tasks.id }).from(tasks).where(ownDeletedTask(taskId, user.id));
-              return Boolean(existing);
+              return { affected: Boolean(existing), purged: false };
             }
             await purgeOldDeleted(tx, user.id, at);
-            return true;
-          }),
+            return { affected: true, purged: true };
+          });
+          if (result.purged) {
+            await purgeExpiredFilesAndTasks({ userId: user.id, now: at, storage: deps.storage }).catch(logError("purgeFiles"));
+          }
+          return result.affected;
+        },
         onSuccess: deps.revalidate,
         onError: logError("deleteTask"),
         fallbackError: ACTION_ERROR.delete,
@@ -437,7 +446,7 @@ export function createActions(deps: {
           const restored = await tx
             .update(tasks)
             .set({ deletedAt: null })
-            .where(ownDeletedTask(taskId, user.id))
+            .where(and(ownDeletedTask(taskId, user.id), gt(tasks.deletedAt, PURGING_TASK_SENTINEL)))
             .returning({ id: tasks.id });
           return restored.length > 0 && { kind: "task", id: taskId };
         }),
@@ -563,9 +572,9 @@ export function createActions(deps: {
         now,
         parse: () => parseEventId(id),
         getUser: deps.getUser,
-        mutate: async (user, eventId) =>
-          accountWrite(user.id, async (tx) => {
-            const at = now();
+        mutate: async (user, eventId) => {
+          const at = now();
+          const result = await accountWrite(user.id, async (tx) => {
             const deleted = await tx
               .update(events)
               .set({ deletedAt: at })
@@ -573,11 +582,16 @@ export function createActions(deps: {
               .returning({ id: events.id });
             if (deleted.length === 0) {
               const [existing] = await tx.select({ id: events.id }).from(events).where(ownDeletedEvent(eventId, user.id));
-              return Boolean(existing);
+              return { affected: Boolean(existing), purged: false };
             }
             await purgeOldDeleted(tx, user.id, at);
-            return true;
-          }),
+            return { affected: true, purged: true };
+          });
+          if (result.purged) {
+            await purgeExpiredFilesAndTasks({ userId: user.id, now: at, storage: deps.storage }).catch(logError("purgeFiles"));
+          }
+          return result.affected;
+        },
         onSuccess: deps.revalidate,
         onError: logError("deleteEvent"),
         fallbackError: ACTION_ERROR.delete,

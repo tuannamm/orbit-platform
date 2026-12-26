@@ -185,6 +185,7 @@ export const tasks = pgTable("tasks", {
   foreignKey({ columns: [t.userId, t.projectId], foreignColumns: [projects.userId, projects.id] }),
   foreignKey({ columns: [t.stageProjectId, t.stageId], foreignColumns: [projectStages.projectId, projectStages.id] }),
   foreignKey({ columns: [t.userId, t.seriesId], foreignColumns: [taskSeries.userId, taskSeries.id] }),
+  uniqueIndex("tasks_owner_idx").on(t.userId, t.id),
   uniqueIndex("tasks_series_date_idx").on(t.seriesId, t.seriesDate),
   index("tasks_project_idx").on(t.projectId, t.stageId, t.projectPosition),
   check("tasks_project_position", sql`"project_position" >= 0`),
@@ -198,7 +199,7 @@ export const tasks = pgTable("tasks", {
   check("tasks_checklist_array", sql`jsonb_typeof("checklist") = 'array' and jsonb_array_length("checklist") <= 50`),
 ]);
 
-export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId"> & { projectName?: string | null; repeatsWeekly?: boolean };
+export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId"> & { projectName?: string | null; repeatsWeekly?: boolean; fileCount?: number };
 
 export const events = pgTable("events", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -274,3 +275,31 @@ export const sentReminders = pgTable("sent_reminders", {
   endpoint: text("endpoint").notNull(),
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [primaryKey({ columns: [t.userId, t.key, t.endpoint] })]);
+
+export const taskFiles = pgTable("task_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: userId(),
+  taskId: uuid("task_id").notNull(),
+  name: text("name").notNull(),
+  type: text("type").notNull(),
+  size: integer("size").notNull(),
+  width: integer("width"),
+  height: integer("height"),
+  status: text("status").$type<"pending" | "ready" | "deleting">().notNull().default("pending"),
+  position: integer("position").notNull(),
+  createdAt,
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+}, t => [
+  // Composite FK ensures PostgreSQL refuses attaching a file to another user's task.
+  foreignKey({ columns: [t.userId, t.taskId], foreignColumns: [tasks.userId, tasks.id] }).onDelete("cascade"),
+  index("task_files_task_idx").on(t.userId, t.taskId, t.position),
+  index("task_files_cleanup_idx").on(t.status, t.createdAt, t.deletedAt),
+  check("task_files_name_length", sql`char_length(btrim("name")) >= 1 and char_length("name") <= 200`),
+  check("task_files_type", sql`"type" in ('image/jpeg','image/png','image/webp','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')`),
+  check("task_files_size_range", sql`"size" >= 1 and "size" <= 20971520`),
+  check("task_files_dimensions", sql`("width" is null and "height" is null) or ("width" >= 1 and "width" <= 2000 and "height" >= 1 and "height" <= 2000)`),
+  check("task_files_status", sql`"status" in ('pending','ready','deleting')`),
+  check("task_files_position", sql`"position" >= 0`),
+]);
+
+export type TaskFile = typeof taskFiles.$inferSelect;

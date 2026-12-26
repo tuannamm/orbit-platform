@@ -156,9 +156,10 @@ export async function planOnOpen(userId: string, now: Date, publish: Publish = p
   return failed ? {reminderWarning:true} : {};
 }
 
-export async function daily(now: Date, publish: Publish = publishReminder) {
+export async function daily(now: Date, publish: Publish = publishReminder, storage?: import("./storage.ts").StorageClient) {
   const stop = Date.now() + 50000;
   const { extendSeriesForUser, usersNeedingSeriesExtension } = await import("./series.ts");
+  const { purgeAllExpiredAndOrphans } = await import("./files.ts");
   const [pushUsers, seriesUsers] = await Promise.all([
     db.selectDistinct({ id: pushSubscriptions.userId }).from(pushSubscriptions),
     usersNeedingSeriesExtension(now),
@@ -184,6 +185,7 @@ export async function daily(now: Date, publish: Publish = publishReminder) {
     });
     if (result.reminderWarning) failed = true;
   }
+  if (!(await purgeAllExpiredAndOrphans(now, { storage, stopAtMs: stop }))) failed = true;
   return failed ? 500 : 200;
 }
 

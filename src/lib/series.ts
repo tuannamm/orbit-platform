@@ -1,7 +1,8 @@
-import { and, eq, gt, isNotNull, isNull, lt, max, ne, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, max, ne, sql } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
 import { projects, projectStages as stages, taskSeries, tasks, type Task, type TaskSeries } from "../db/schema.ts";
 import { checkCategory } from "./categories.ts";
+import { PURGING_TASK_SENTINEL } from "./files.ts";
 import { runReminderAction } from "./reminders.ts";
 import { addDays, normalizeTime } from "./schedule.ts";
 import {
@@ -525,7 +526,7 @@ export function createSeriesActions(deps: {
                     eq(tasks.userId, user.id),
                     eq(tasks.id, deletedId),
                     eq(tasks.seriesId, row.id),
-                    isNotNull(tasks.deletedAt),
+                    gt(tasks.deletedAt, PURGING_TASK_SENTINEL),
                     eq(version, row.version),
                   ),
                 )

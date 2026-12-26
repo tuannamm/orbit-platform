@@ -1,5 +1,5 @@
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
-import { quietProjects, type Project } from "./projects.ts";
+import { quietProjects, taskColumns, type Project } from "./projects.ts";
 import { db } from "../db/index.ts";
 import { tasks, type Task } from "../db/schema.ts";
 import { getRange, type CalendarItem } from "./calendar.ts";
@@ -36,7 +36,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
   const [day, items, old, quiet] = await Promise.all([
     getDay(userId, today, now),
     getRange(userId, from, addDays(today, 6)),
-    db.select({ task: tasks, total: sql<number>`count(*) over ()::int` }).from(tasks)
+    db.select({ task: taskColumns, total: sql<number>`count(*) over ()::int` }).from(tasks)
       .where(and(active, isNull(tasks.completedAt), isNull(tasks.plannedDate), isNull(tasks.projectId),
         lt(tasks.createdAt, new Date(now.getTime() - 7 * 86400000))))
       .orderBy(tasks.createdAt, tasks.id).limit(5),

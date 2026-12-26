@@ -11,6 +11,7 @@ import { SwipeRow } from "@/components/swipe-row";
 import { ProjectLabel } from "./project-label";
 import { RepeatMark } from "./repeat-mark";
 import { ChecklistMark } from "./checklist";
+import { TaskFilesMark } from "./task-files";
 import { TaskEditorForm } from "@/components/task-item";
 import { useUndo } from "@/components/undo-toast";
 import { eventDraftKey, taskDraftKey, useDraftStore } from "@/components/draft-store";
@@ -312,10 +313,11 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                     <span className="calendar-agenda-body">
                       <span className={`calendar-agenda-item-title ${item.done ? "is-done" : ""}`}>{item.title}</span>
                       {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
-                      {(meta || (item.kind === "task" && (item.task.repeatsWeekly || (item.task.checklist?.length ?? 0) > 0))) && (
+                      {(meta || (item.kind === "task" && (item.task.repeatsWeekly || (item.task.checklist?.length ?? 0) > 0 || (item.task.fileCount ?? 0) > 0))) && (
                         <span className="calendar-agenda-item-meta flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}
                           {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
+                          {item.kind === "task" && <TaskFilesMark count={item.task.fileCount} />}
                           {meta && <span>{meta}</span>}
                         </span>
                       )}

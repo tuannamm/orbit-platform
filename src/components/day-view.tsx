@@ -8,6 +8,7 @@ import { ItemTitle } from "./item-title";
 import { ProjectLabel } from "./project-label";
 import { RepeatMark } from "./repeat-mark";
 import { ChecklistMark } from "./checklist";
+import { TaskFilesMark } from "./task-files";
 import { CategoryLabel } from "@/components/category-label";
 import { useRouter, useSearchParams } from "next/navigation";
 import { OverlapWarning } from "./overlap-warning";
@@ -77,17 +78,19 @@ function TimedItemRow({
   const repeats = item.kind === "event" && item.event.repeatsWeekly;
   const taskRepeats = item.kind === "task" && Boolean(item.task.repeatsWeekly);
   const hasChecklist = item.kind === "task" && (item.task.checklist?.length ?? 0) > 0;
+  const hasFiles = item.kind === "task" && (item.task.fileCount ?? 0) > 0;
   const hasProject = item.kind === "task" && Boolean(item.task.projectName);
   const metadata = (
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted min-[960px]:gap-y-0">
               {taskRepeats && <RepeatMark />}
               {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
+              {item.kind === "task" && <TaskFilesMark count={item.task.fileCount} />}
               {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
               <CategoryLabel categoryId={categoryId} />
               {repeats && <span>{categoryId ? "· " : ""}{m.dayView.repeatsWeekly}</span>}
               {item.durationMinutes ? (
                 <span>
-                  {categoryId || repeats || taskRepeats || hasChecklist || hasProject ? "· " : ""}
+                  {categoryId || repeats || taskRepeats || hasChecklist || hasFiles || hasProject ? "· " : ""}
                   {item.kind === "event" ? formatDuration(item.durationMinutes, locale) : locale === "en" ? (
                     <>
                       <span className="sr-only">{formatHours(item.durationMinutes, locale, "long")}</span>
@@ -99,7 +102,7 @@ function TimedItemRow({
                 </span>
               ) : item.kind === "task" ? (
                 <span className="text-quiet">
-                  {categoryId || repeats || taskRepeats || hasChecklist || hasProject ? "· " : ""}
+                  {categoryId || repeats || taskRepeats || hasChecklist || hasFiles || hasProject ? "· " : ""}
                   {m.estimate.missing}
                 </span>
               ) : null}

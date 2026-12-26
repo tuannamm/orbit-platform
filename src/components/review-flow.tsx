@@ -9,6 +9,7 @@ import Link from "next/link";
 import { ProjectLabel } from "./project-label";
 import { RepeatMark } from "./repeat-mark";
 import { ChecklistMark } from "./checklist";
+import { TaskFilesMark } from "./task-files";
 import { CategoryLabel } from "@/components/category-label";
 import { EstimateInput, isEstimateErrorKey } from "@/components/estimate-input";
 import { useRouter } from "next/navigation";
@@ -430,6 +431,7 @@ export function ReviewFlow({
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
                 {current.repeatsWeekly && <RepeatMark />}
                 <ChecklistMark items={current.checklist} />
+                <TaskFilesMark count={current.fileCount} />
                 {current.startTime ? <span>{current.startTime.slice(0, 5)}</span> : <span>{m.reviewFlow.noScheduledTime}</span>}
                 {current.durationMinutes ? (
                   <span>
@@ -816,10 +818,11 @@ function ReviewPlanning({
                     </div>
                     <div className="min-w-0">
                       <p className="wrap-anywhere text-base font-semibold text-ink">{item.title}</p>
-                      {item.kind === "task" && (item.task.repeatsWeekly || (item.task.checklist?.length ?? 0) > 0 || !item.task.durationMinutes) && (
+                      {item.kind === "task" && (item.task.repeatsWeekly || (item.task.checklist?.length ?? 0) > 0 || (item.task.fileCount ?? 0) > 0 || !item.task.durationMinutes) && (
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted tabular-nums">
                           {item.task.repeatsWeekly && <RepeatMark className="size-3.5" />}
                           <ChecklistMark items={item.task.checklist} />
+                          <TaskFilesMark count={item.task.fileCount} />
                           {!item.task.durationMinutes && <span className="text-quiet">{m.estimate.missing}</span>}
                         </div>
                       )}
@@ -869,6 +872,7 @@ function ReviewPlanning({
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                       {task.repeatsWeekly && <RepeatMark />}
                       <ChecklistMark items={task.checklist} />
+                <TaskFilesMark count={task.fileCount} />
                       {task.durationMinutes ? (
                         <span>
                           {locale === "en" ? (
@@ -908,6 +912,7 @@ function ReviewPlanning({
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                   {task.repeatsWeekly && <RepeatMark />}
                   <ChecklistMark items={task.checklist} />
+                <TaskFilesMark count={task.fileCount} />
                   {task.durationMinutes ? (
                     <span>
                       {locale === "en" ? (
@@ -951,6 +956,7 @@ function ReviewPlanning({
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                 {task.repeatsWeekly && <RepeatMark />}
                 <ChecklistMark items={task.checklist} />
+                <TaskFilesMark count={task.fileCount} />
                 {task.durationMinutes ? (
                   <span>
                     {locale === "en" ? (

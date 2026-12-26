@@ -1,6 +1,7 @@
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { ProjectLabel } from "./project-label";
 import { ChecklistMark } from "./checklist";
+import { TaskFilesMark } from "./task-files";
 import Link from "next/link";
 import type { Category } from "@/lib/categories";
 import { topCategories, type Overview } from "@/lib/overview";
@@ -80,9 +81,10 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                   <ul>{group.tasks.slice(0, 3).map((task) => <li key={task.id}>
                     <Link href={group.href} className="flex min-h-11 flex-col items-start justify-center rounded py-1 text-sm hover:bg-surface-2 active:bg-surface-2">
                       <span className="line-clamp-2 wrap-anywhere">{task.title}</span>
-                      {(task.projectName || (task.checklist?.length ?? 0) > 0) && (
+                      {(task.projectName || (task.checklist?.length ?? 0) > 0 || (task.fileCount ?? 0) > 0) && (
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
                           <ChecklistMark items={task.checklist} />
+                          <TaskFilesMark count={task.fileCount} />
                           <ProjectLabel name={task.projectName} />
                         </span>
                       )}

@@ -2,6 +2,7 @@ import { and, eq, getTableColumns, gt, isNull, max, or, sql } from "drizzle-orm"
 import { accountWrite, db, type Tx } from "../db/index.ts";
 import { projects, projectStages as stages, taskSeries, tasks, type Task } from "../db/schema.ts";
 import { checkCategory } from "./categories.ts";
+import { PURGING_TASK_SENTINEL } from "./files.ts";
 import { scheduleUser } from "./reminders.ts";
 import { addDays } from "./schedule.ts";
 import { collapseSeriesTasks, countsInProjectProgress } from "./series.ts";
@@ -19,6 +20,7 @@ export const taskColumns = {
   ...getTableColumns(tasks),
   projectName: sql<string | null>`(select p.name from projects p where p.id = tasks.project_id and p.deleted_at is null)`,
   repeatsWeekly: sql<boolean>`exists (select 1 from task_series s where s.id = tasks.series_id and s.stopped_at is null)`,
+  fileCount: sql<number>`(select count(*)::int from task_files f where f.task_id = tasks.id and f.status = 'ready' and f.deleted_at is null)`,
 };
 export type Project = Pick<typeof projects.$inferSelect, keyof typeof projectColumns>;
 export type Stage = typeof stages.$inferSelect;
@@ -276,7 +278,8 @@ export function createProjectActions(deps: {
         for (const task of saved.tasks) {
           const [restored] = await tx.update(tasks).set({ projectId: row.id, stageId: task.stageId,
             projectPosition: task.projectPosition, deletedAt: null }).where(and(eq(tasks.userId, userId),
-            eq(tasks.id, task.id), eq(version, row.version))).returning({ id: tasks.id });
+            eq(tasks.id, task.id), eq(version, row.version),
+            or(isNull(tasks.deletedAt), gt(tasks.deletedAt, PURGING_TASK_SENTINEL)))).returning({ id: tasks.id });
           if (restored) ids.push(task.id);
         }
         return { skipped: saved.tasks.length - ids.length };

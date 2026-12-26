@@ -1,5 +1,5 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { eventCancellations, events, taskSeries, tasks, projects, projectStages } from "../db/schema.ts";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { eventCancellations, events, taskFiles, taskSeries, tasks, projects, projectStages } from "../db/schema.ts";
 import { formatLogError } from "./tasks.ts";
 
 function vietnamMoment(date: Date) {
@@ -66,13 +66,28 @@ export async function exportData(userId: string, now = new Date()) {
       dates.push(row.date);
       byEvent.set(row.eventId, dates);
     }
+    const fileRows = await tx.select({
+      taskId: taskFiles.taskId, name: taskFiles.name, type: taskFiles.type, size: taskFiles.size,
+    }).from(taskFiles)
+      .innerJoin(tasks, and(eq(tasks.id, taskFiles.taskId), eq(tasks.userId, taskFiles.userId)))
+      .where(and(eq(taskFiles.userId, userId), eq(taskFiles.status, "ready"), isNull(taskFiles.deletedAt), isNull(tasks.deletedAt)))
+      .orderBy(asc(taskFiles.position), asc(taskFiles.createdAt), asc(taskFiles.id));
+    const filesByTask = new Map<string, { name: string; type: string; size: number }[]>();
+    for (const file of fileRows) {
+      const list = filesByTask.get(file.taskId) ?? [];
+      list.push({ name: file.name, type: file.type, size: file.size });
+      filesByTask.set(file.taskId, list);
+    }
     return {
       projects: projectRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt),
         statusChangedAt: vietnamMoment(row.statusChangedAt), completedAt: row.completedAt && vietnamMoment(row.completedAt) })),
       stages: stages.map(row => row.stage),
-      formatVersion: 4, categories: await getCategories(userId, tx), exportedAt: vietnamMoment(now),
+      formatVersion: 4,
+      filesIncluded: false,
+      filesNote: "Attached file contents are not included in this export; each task lists only its file metadata (name, type, size).",
+      categories: await getCategories(userId, tx), exportedAt: vietnamMoment(now),
       taskSeries: seriesRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), stoppedAt: row.stoppedAt ? vietnamMoment(row.stoppedAt) : null })),
-      tasks: taskRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), completedAt: row.completedAt ? vietnamMoment(row.completedAt) : null })),
+      tasks: taskRows.map(row => ({ ...row, files: filesByTask.get(row.id) ?? [], createdAt: vietnamMoment(row.createdAt), completedAt: row.completedAt ? vietnamMoment(row.completedAt) : null })),
       events: eventRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), cancelledDates: (byEvent.get(row.id) ?? []).sort() })),
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
