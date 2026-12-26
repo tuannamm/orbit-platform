@@ -356,8 +356,10 @@ export function TaskEditorForm({
               />
             </label>
           </div>
-          <ChecklistEditor taskId={task.id} initialItems={task.checklist} />
-          <TaskFilesEditor taskId={task.id} initialCount={task.fileCount} />
+          <div className="flex flex-col gap-1.5 has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:grid has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:grid-cols-2 has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:items-center has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:gap-3">
+            <ChecklistEditor taskId={task.id} initialItems={task.checklist} />
+            <TaskFilesEditor taskId={task.id} initialCount={task.fileCount} />
+          </div>
           <div className="grid grid-cols-2 items-start gap-3">
             <DatePickerField
               name="dueDate"

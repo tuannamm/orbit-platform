@@ -848,15 +848,28 @@ export function TaskFilesEditor({
     }
   }
 
+  const hasContent =
+    files.length > 0 ||
+    uploads.length > 0 ||
+    (loading && initialCount > 0) ||
+    dragOver ||
+    Boolean(loadError) ||
+    Boolean(sectionError) ||
+    configured === false;
+
   return (
     <div
       ref={sectionRef}
-      data-task-files=""
-      className={`flex flex-col gap-1.5 rounded-xl border p-2 transition-colors ${
-        dragOver ? "border-dashed border-accent bg-accent/5" : "border-line/70 bg-bg"
+      data-task-files={hasContent ? "filled" : "empty"}
+      className={`flex flex-col gap-1.5 transition-colors ${
+        dragOver
+          ? "rounded-xl border border-dashed border-accent bg-accent/5 p-2"
+          : hasContent
+            ? "rounded-xl border border-line/70 bg-bg p-2"
+            : ""
       }`}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-h-11 items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-ink">{m.files.title}</span>
           {(files.length > 0 || activeUploads.length > 0) && (
@@ -912,21 +925,39 @@ export function TaskFilesEditor({
       {imageFiles.length > 0 && (
         <div className="grid grid-cols-4 gap-2 sm:flex sm:flex-wrap">
           {imageFiles.map((file, idx) => (
-            <button
-              key={file.id}
-              type="button"
-              className="aspect-square w-full cursor-pointer overflow-hidden rounded-lg border border-line bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent sm:size-[72px]"
-              aria-label={m.files.openImage(file.name)}
-              onClick={() => setViewerIndex(idx)}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`/api/files/${file.id}`}
-                alt={file.name}
-                loading="lazy"
-                className="h-full w-full object-cover"
-              />
-            </button>
+            <div key={file.id} className="relative aspect-square w-full sm:size-[72px]">
+              <button
+                type="button"
+                className="h-full w-full cursor-pointer overflow-hidden rounded-lg border border-line bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+                aria-label={m.files.openImage(file.name)}
+                onClick={() => setViewerIndex(idx)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`/api/files/${file.id}`}
+                  alt={file.name}
+                  loading="lazy"
+                  className="h-full w-full object-cover"
+                />
+              </button>
+              <button
+                type="button"
+                data-file-delete=""
+                className="group absolute right-0 top-0 z-10 flex size-8 cursor-pointer items-start justify-end p-0.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                aria-label={m.files.deleteFile(file.name)}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void handleDeleteFile(file);
+                }}
+              >
+                <span className="flex size-6 items-center justify-center rounded-full bg-black/65 text-white ring-1 ring-white/50 shadow-sm transition-colors group-hover:bg-danger">
+                  <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden="true">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </span>
+              </button>
+            </div>
           ))}
         </div>
       )}
@@ -958,7 +989,11 @@ export function TaskFilesEditor({
                   type="button"
                   className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-danger"
                   aria-label={m.files.deleteFile(file.name)}
-                  onClick={() => void handleDeleteFile(file)}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleDeleteFile(file);
+                  }}
                 >
                   <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
                     <path d="M18 6 6 18M6 6l12 12" />

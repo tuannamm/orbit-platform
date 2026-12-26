@@ -361,10 +361,19 @@ export function ChecklistEditor({
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<InlineError | null>(null);
   const [adding, setAdding] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const addRef = useRef<HTMLTextAreaElement>(null);
   const pendingDraftIds = useRef<Map<string, string>>(new Map());
   const restoreFocus = useRef(false);
+  const submittingRef = useRef(false);
+  const pointerDownRef = useRef(false);
+  const deferredBlurRef = useRef(false);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftRef = useRef(draft);
+  const addingRef = useRef(adding);
+  useEffect(() => { draftRef.current = draft; }, [draft]);
+  useEffect(() => { addingRef.current = adding; }, [adding]);
 
   // Sync from server props when the task refreshes and no write is currently in flight.
   const [prevInitial, setPrevInitial] = useState(initialItems);
@@ -376,6 +385,12 @@ export function ChecklistEditor({
   }
 
   useEffect(() => {
+    if (addOpen) {
+      addRef.current?.focus({ preventScroll: true });
+    }
+  }, [addOpen]);
+
+  useEffect(() => {
     if (!adding && restoreFocus.current) {
       restoreFocus.current = false;
       addRef.current?.focus({ preventScroll: true });
@@ -384,9 +399,64 @@ export function ChecklistEditor({
 
   const doneCount = items.reduce((acc, item) => acc + (item.done ? 1 : 0), 0);
   const hasItems = items.length > 0;
+  const isEmpty = !hasItems && !addOpen && !error;
 
-  async function submitLines(lines: string[], restoreTextOnError: string, keepFocus: boolean) {
-    if (lines.length === 0) return;
+  const flushBlurRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    flushBlurRef.current = () => {
+      if (!deferredBlurRef.current) return;
+      deferredBlurRef.current = false;
+      if (submittingRef.current || addingRef.current) return;
+      if (document.activeElement === addRef.current) return;
+      const lines = splitLines(draftRef.current);
+      if (lines.length === 0) {
+        setAddOpen(false);
+        return;
+      }
+      void submitLines(lines, draftRef.current, false, true);
+    };
+  });
+
+  useEffect(() => {
+    if (!addOpen) return;
+    function scheduleFlush() {
+      if (!deferredBlurRef.current) return;
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = setTimeout(() => {
+        blurTimerRef.current = null;
+        flushBlurRef.current();
+      }, 0);
+    }
+    function onPointerDown() {
+      pointerDownRef.current = true;
+    }
+    function onPointerEnd() {
+      pointerDownRef.current = false;
+      scheduleFlush();
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("pointerup", onPointerEnd, true);
+    document.addEventListener("pointercancel", onPointerEnd, true);
+    return () => {
+      pointerDownRef.current = false;
+      deferredBlurRef.current = false;
+      if (blurTimerRef.current) {
+        clearTimeout(blurTimerRef.current);
+        blurTimerRef.current = null;
+      }
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("pointerup", onPointerEnd, true);
+      document.removeEventListener("pointercancel", onPointerEnd, true);
+    };
+  }, [addOpen]);
+
+  async function submitLines(
+    lines: string[],
+    restoreTextOnError: string,
+    keepFocus: boolean,
+    closeOnSuccess = false,
+  ) {
+    if (lines.length === 0 || submittingRef.current) return;
     if (items.length + lines.length > CHECKLIST_LIMIT) {
       setError({ message: "checklistLimit", unauthenticated: false });
       return;
@@ -401,6 +471,7 @@ export function ChecklistEditor({
     pendingDraftIds.current = nextPending;
 
     setError(null);
+    submittingRef.current = true;
     setAdding(true);
     restoreFocus.current = keepFocus;
     try {
@@ -413,8 +484,10 @@ export function ChecklistEditor({
       pendingDraftIds.current.clear();
       setItems(result.data.items);
       setDraft("");
+      if (closeOnSuccess) setAddOpen(false);
       offerSeriesApply(notify, m, m.checklist.added, result.data.seriesApply);
     } finally {
+      submittingRef.current = false;
       setAdding(false);
     }
   }
@@ -514,15 +587,33 @@ export function ChecklistEditor({
   }
 
   return (
-    <div className="flex flex-col gap-1" data-checklist="">
-      {hasItems && (
-        <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-col gap-1" data-checklist={isEmpty ? "empty" : "filled"}>
+      <div className="flex min-h-11 items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-ink">{m.checklist.title}</span>
-          <span className="text-xs font-medium text-muted tabular-nums">
-            {doneCount}/{items.length}
-          </span>
+          {hasItems && (
+            <span className="text-xs font-medium text-muted tabular-nums">
+              {doneCount}/{items.length}
+            </span>
+          )}
         </div>
-      )}
+        <button
+          type="button"
+          data-checklist-toggle-add=""
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"
+          aria-label={m.checklist.addItem}
+          aria-expanded={addOpen}
+          disabled={items.length >= CHECKLIST_LIMIT}
+          onClick={() => {
+            setAddOpen(true);
+            requestAnimationFrame(() => addRef.current?.focus({ preventScroll: true }));
+          }}
+        >
+          <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+      </div>
 
       {hasItems && (
         <div className="rounded-xl border border-line bg-surface">
@@ -544,55 +635,83 @@ export function ChecklistEditor({
         </div>
       )}
 
-      <div className="flex items-center gap-1.5">
-        <textarea
-          ref={addRef}
-          rows={1}
-          data-checklist-add=""
-          data-unsaved={draft.trim().length > 0 ? "" : undefined}
-          aria-label={m.checklist.addItem}
-          placeholder={m.checklist.addItem}
-          value={draft}
-          disabled={adding}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            if (error) setError(null);
-          }}
-          onPaste={(event) => {
-            const text = event.clipboardData.getData("text");
-            if (!/\r|\n/.test(text)) return;
-            const lines = splitLines(text);
-            if (lines.length <= 1) return;
-            event.preventDefault();
-            const prefixLines = splitLines(draft);
-            const allLines = [...prefixLines, ...lines];
-            void submitLines(allLines, allLines.join("\n"), true);
-          }}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const lines = splitLines(draft);
-            if (lines.length === 0) return;
-            void submitLines(lines, draft, true);
-          }}
-          className="field min-h-11 min-w-0 flex-1 resize-none py-2.5 text-sm leading-snug font-normal [field-sizing:content]"
-        />
-        {draft.trim().length > 0 && (
-          <button
-            type="button"
-            className="button button-primary min-h-11 shrink-0 px-3 text-sm"
+      {addOpen && (
+        <div className="flex items-center gap-1.5">
+          <textarea
+            ref={addRef}
+            rows={1}
+            data-checklist-add=""
+            data-unsaved={draft.trim().length > 0 ? "" : undefined}
+            aria-label={m.checklist.addItem}
+            placeholder={m.checklist.addItem}
+            value={draft}
             disabled={adding}
-            onClick={() => {
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (error) setError(null);
+            }}
+            onFocus={() => {
+              deferredBlurRef.current = false;
+              if (blurTimerRef.current) {
+                clearTimeout(blurTimerRef.current);
+                blurTimerRef.current = null;
+              }
+            }}
+            onBlur={() => {
+              if (submittingRef.current || adding) return;
+              // Defer collapsing or committing until after any active click finishes so layout never shifts mid-click.
+              deferredBlurRef.current = true;
+              if (pointerDownRef.current) return;
+              if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+              blurTimerRef.current = setTimeout(() => {
+                blurTimerRef.current = null;
+                flushBlurRef.current();
+              }, 0);
+            }}
+            onPaste={(event) => {
+              const text = event.clipboardData.getData("text");
+              if (!/\r|\n/.test(text)) return;
+              const lines = splitLines(text);
+              if (lines.length <= 1) return;
+              event.preventDefault();
+              const prefixLines = splitLines(draft);
+              const allLines = [...prefixLines, ...lines];
+              void submitLines(allLines, allLines.join("\n"), true);
+            }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setAddOpen(false);
+                return;
+              }
+              if (event.key !== "Enter" || event.shiftKey) return;
+              event.preventDefault();
+              event.stopPropagation();
               const lines = splitLines(draft);
               if (lines.length === 0) return;
               void submitLines(lines, draft, true);
             }}
-          >
-            {m.checklist.add}
-          </button>
-        )}
-      </div>
+            className="field min-h-11 min-w-0 flex-1 resize-none py-2.5 text-sm leading-snug font-normal [field-sizing:content]"
+          />
+          {draft.trim().length > 0 && (
+            <button
+              type="button"
+              className="button button-primary min-h-11 shrink-0 px-3 text-sm"
+              disabled={adding}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                const lines = splitLines(draft);
+                if (lines.length === 0) return;
+                void submitLines(lines, draft, true);
+              }}
+            >
+              {m.checklist.add}
+            </button>
+          )}
+        </div>
+      )}
 
       {error && <ActionAlert error={error} />}
     </div>
