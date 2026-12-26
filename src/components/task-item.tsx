@@ -9,7 +9,7 @@ import { ChecklistEditor, ChecklistMark } from "./checklist";
 import { taskPriority } from "@/lib/matrix";
 
 import { TravelSelect } from "@/components/travel-select";
-import { EstimateSelect, isEstimateErrorKey } from "@/components/estimate-select";
+import { EstimateInput, isEstimateErrorKey } from "@/components/estimate-input";
 import { SwipeRow } from "@/components/swipe-row";
 import { CategoryPicker } from "@/components/category-picker";
 import { CategoryLabel } from "@/components/category-label";
@@ -146,7 +146,7 @@ export function TaskEditorForm({
   const formError = shownError && !isEstimateErrorKey(shownError.message) ? shownError : null;
   const [pending, startTransition] = useTransition();
   const formRef = useCloseOnOutside();
-  const estimateRef = useRef<HTMLSelectElement>(null);
+  const estimateRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!stored) openTask(task, today);
@@ -160,17 +160,18 @@ export function TaskEditorForm({
 
   function submitUpdate() {
     if (!acquireFlight(key)) return;
+    const changedEntries = taskDraftUpdate(baselineTask, fields);
+    const unchanged = changedEntries.length === 0 || (baselineTask.durationMinutes === null && changedEntries.length === 1 && changedEntries[0][0] === "durationMinutes" && changedEntries[0][1] === "");
+    if (unchanged) {
+      releaseFlight(key);
+      closeDraft(key);
+      onSaved?.();
+      return;
+    }
     if (!fields.durationMinutes) {
       releaseFlight(key);
       setError({ message: "estimateRequired", unauthenticated: false, fields });
       estimateRef.current?.focus({ preventScroll: true });
-      return;
-    }
-    const changedEntries = taskDraftUpdate(baselineTask, fields);
-    if (changedEntries.length === 0) {
-      releaseFlight(key);
-      closeDraft(key);
-      onSaved?.();
       return;
     }
 
@@ -324,10 +325,9 @@ export function TaskEditorForm({
                 }}
               />
             </label>
-            <EstimateSelect
-              selectRef={estimateRef}
+            <EstimateInput
+              inputRef={estimateRef}
               value={fields.durationMinutes}
-              stored={baseline.durationMinutes}
               disabled={pending}
               error={estimateError}
               onChange={(durationMinutes) =>
@@ -460,6 +460,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
         </label>
         <div className="flex min-w-0 flex-1 items-start gap-2">
           <ItemTitle
+            closeOnTap
             open={editing}
             value={drafts[key]?.kind === "task" ? drafts[key].fields.title : task.title}
             savedValue={drafts[key]?.kind === "task" ? drafts[key].item.title : task.title}
@@ -470,7 +471,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
             titleErrorVersion={drafts[key]?.titleErrorVersion}
             titleClassName={`font-medium ${done ? "text-muted line-through" : "text-ink"}`}
             badge={badge}
-            metadata={editing ? undefined : (
+            metadata={(
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
               {task.repeatsWeekly && <RepeatMark />}
               <ChecklistMark items={task.checklist} />
@@ -515,7 +516,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
       </div>
 
       {error?.source === "row" && <ActionAlert error={error} className="mx-3 mb-3" />}
-      {actions}
+      {!editing && actions}
 
       {editing && (
         <TaskEditorForm

@@ -26,6 +26,7 @@ export default async function TodayPage({
   ]);
   return (
     <DayView
+      contained
       data={data}
       matrixTasks={matrixTasks}
       initialNowMs={now.getTime()}

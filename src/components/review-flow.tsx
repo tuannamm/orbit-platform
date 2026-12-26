@@ -1,5 +1,8 @@
 "use client";
 
+import { OverlapWarning } from "./overlap-warning";
+import { DayStats } from "./day-stats";
+
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 
 import Link from "next/link";
@@ -7,7 +10,7 @@ import { ProjectLabel } from "./project-label";
 import { RepeatMark } from "./repeat-mark";
 import { ChecklistMark } from "./checklist";
 import { CategoryLabel } from "@/components/category-label";
-import { EstimateSelect, isEstimateErrorKey } from "@/components/estimate-select";
+import { EstimateInput, isEstimateErrorKey } from "@/components/estimate-input";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Task } from "@/db/schema";
@@ -34,7 +37,7 @@ import { useUndo } from "@/components/undo-toast";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
 import { decidedStorageKey, readDecidedIds } from "@/components/review-storage";
 import { reviewAgeLabel } from "@/lib/review-age";
-import { diffDays, type TimedItem } from "@/lib/schedule";
+import { diffDays } from "@/lib/schedule";
 import { ACTION_ERROR, callTaskAction, isValidTaskEstimate, localDate, validateTaskEstimate, ValidationError } from "@/lib/tasks";
 import { mergeTimelineRows } from "@/lib/timeline";
 import { formatDuration, formatHours, formatShortTaskDate } from "@/lib/i18n/format";
@@ -131,21 +134,6 @@ function decisionUndoText(decision: Decision, title: string, nextDay: string, to
   if (decision.to === "inbox") return m.reviewFlow.movedToInbox(title);
   if (decision.to === "drop") return m.reviewFlow.dropped(title);
   return m.reviewFlow.markedDone(title);
-}
-
-function uniqueOverlaps(timed: TimedItem[]) {
-  const seen = new Set<string>();
-  const pairs: { a: string; b: string; start: string; end: string; minutes: number }[] = [];
-  for (const item of timed) {
-    for (const ov of item.overlaps) {
-      const ids = [`${item.kind}:${item.id}`, `${ov.kind}:${ov.id}`].sort().join("|");
-      const key = `${ids}:${ov.start}:${ov.end}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      pairs.push({ a: item.title, b: ov.title, start: ov.start, end: ov.end, minutes: ov.minutes });
-    }
-  }
-  return pairs;
 }
 
 export function ReviewFlow({
@@ -672,8 +660,6 @@ function ReviewPlanning({
   const inFlightRef = useRef(false);
 
   const { day, inbox, projectTasks } = planning;
-  const totalMinutes = day.totals.durationMinutes + day.totals.travelMinutes;
-  const overlaps = uniqueOverlaps(day.timed);
   const timelineRows = mergeTimelineRows(day.timed, day.gaps);
 
   function addFromInbox(task: Task) {
@@ -730,7 +716,7 @@ function ReviewPlanning({
   }
 
   return (
-    <>
+    <div data-review-planning="" className="space-y-4">
       <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3">
         <div>
           <h1
@@ -749,30 +735,9 @@ function ReviewPlanning({
 
       {error && <ActionAlert error={error} />}
 
-      <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-line bg-surface-2 px-4 py-3 text-sm">
-        <strong className="text-ink tabular-nums">
-          {m.reviewFlow.scheduled(formatHours(totalMinutes, locale))}
-        </strong>
-        <span className="text-muted tabular-nums">
-          {m.reviewFlow.timeBreakdown(formatHours(day.totals.durationMinutes, locale), formatDuration(day.totals.travelMinutes, locale))}
-        </span>
-      </div>
+      <DayStats data={day} />
 
-      {overlaps.length > 0 && (
-        <div role="alert" className="rounded-xl border border-warn-line bg-warn-bg px-4 py-3 text-warn-ink">
-          <div className="flex items-start gap-2">
-            <WarningIcon />
-            <p className="text-sm font-bold">{m.reviewFlow.overlapWarning}</p>
-          </div>
-          <ul className="mt-1 space-y-1 text-sm">
-            {overlaps.map((ov, i) => (
-              <li key={i} className="wrap-anywhere tabular-nums">
-                {m.common.overlap(ov.start, ov.end, ov.minutes, ov.a, ov.b)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <OverlapWarning timed={day.timed} />
 
       <section>
         <div className="bloc-heading-row">
@@ -797,11 +762,11 @@ function ReviewPlanning({
                     <span className="text-sm font-medium">
                       {locale === "en" ? (
                         <>
-                          <span className="sr-only">{m.reviewFlow.free(formatHours(row.gap.minutes, locale, "long"))}</span>
-                          <span aria-hidden="true">{m.reviewFlow.free(formatHours(row.gap.minutes, locale))}</span>
+                          <span className="sr-only">{m.reviewFlow.free(formatDuration(row.gap.minutes, locale))}</span>
+                          <span aria-hidden="true">{m.reviewFlow.free(formatDuration(row.gap.minutes, locale))}</span>
                         </>
                       ) : (
-                        m.reviewFlow.free(formatHours(row.gap.minutes, locale))
+                        m.reviewFlow.free(formatDuration(row.gap.minutes, locale))
                       )}
                     </span>
                   </li>
@@ -822,7 +787,7 @@ function ReviewPlanning({
                     <div className="text-base font-semibold leading-tight tabular-nums">
                       {item.leaveTime}
                       <span className="block text-xs font-normal text-muted">
-                        {item.leavesPreviousDay ? m.reviewFlow.previousDay : m.reviewFlow.minutes(item.travelMinutes)}
+                        {item.leavesPreviousDay ? m.reviewFlow.previousDay : formatDuration(item.travelMinutes, locale)}
                       </span>
                     </div>
                     <p className="wrap-anywhere text-sm font-semibold">
@@ -836,8 +801,10 @@ function ReviewPlanning({
               return (
                 <li
                   key={row.key}
+                  data-timed-item={`${item.kind}:${item.id}`}
+                  tabIndex={-1}
                   className={`border-b border-line last:border-b-0 ${
-                    hasOverlap && !item.leaveTime ? "bg-warn-bg" : ""
+                    hasOverlap ? "bg-warn-bg" : ""
                   }`}
                 >
                   <div className="grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-3 px-2 py-3 sm:grid-cols-[84px_minmax(0,1fr)]">
@@ -1013,7 +980,7 @@ function ReviewPlanning({
           {m.reviewFlow.backToFirstStep}
         </button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -1083,16 +1050,14 @@ function CompactTimeEditor({
       setError({ message: "estimateRequired", unauthenticated: false });
       return;
     }
-    if (nextDuration !== prevDuration) {
-      try {
-        validateTaskEstimate(Number(nextDuration));
-      } catch (err) {
-        setError({
-          message: err instanceof ValidationError ? err.key : "estimateInvalid",
-          unauthenticated: false,
-        });
-        return;
-      }
+    try {
+      validateTaskEstimate(Number(nextDuration));
+    } catch (err) {
+      setError({
+        message: err instanceof ValidationError ? err.key : "estimateInvalid",
+        unauthenticated: false,
+      });
+      return;
     }
 
     // Do nothing if unchanged compared to the opened item baseline (F14).
@@ -1202,9 +1167,8 @@ function CompactTimeEditor({
               />
             </label>
             <div className="min-w-0">
-              <EstimateSelect
+              <EstimateInput
                 value={duration}
-                stored={baselineTask.durationMinutes ? String(baselineTask.durationMinutes) : ""}
                 disabled={pending}
                 error={estimateError}
                 labelClassName="text-xs font-semibold text-ink"

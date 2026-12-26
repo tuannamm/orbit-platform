@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { revealInColumn } from "@/lib/scroll-column";
 
 // Clicks in these never close an open editor: dialogs and their backdrops, links, navigation, toasts.
 const KEEP = "dialog, a[href], nav, [data-keep-editors]";
@@ -57,7 +58,8 @@ export function useCloseOnOutside(enabled = true) {
         // This editor collapsing moves the page: bring the row that was tapped back into view.
         if (done.tapped?.isConnected && done.tapped.querySelector("[data-editor-open]")) {
           const { top } = done.tapped.getBoundingClientRect();
-          if (top < 72 || top > window.innerHeight - 200) window.scrollBy(0, top - 72);
+          if (done.tapped.closest("[data-day-scroll]") && window.matchMedia("(min-width: 960px)").matches) revealInColumn(done.tapped as HTMLElement);
+          else if (top < 72 || top > window.innerHeight - 200) window.scrollBy(0, top - 72);
         }
       });
     };

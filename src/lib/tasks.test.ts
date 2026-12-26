@@ -209,10 +209,9 @@ test("parseAddTaskForm and parseUpdateTaskForm handle optional fields, absent vs
     (error) => error instanceof ValidationError && error.key === "estimateRequired",
   );
 
-  // Odd integers remain parseable on update so unchanged legacy values can stay on edit; mergeTaskUpdate enforces rules on changes.
-  const legacyOddUpdate = new FormData();
-  legacyOddUpdate.set("durationMinutes", "25");
-  assert.deepEqual(parseUpdateTaskForm(legacyOddUpdate), { durationMinutes: 25 });
+  const oddUpdate = new FormData();
+  oddUpdate.set("durationMinutes", "25");
+  assert.throws(() => parseUpdateTaskForm(oddUpdate), (error) => error instanceof ValidationError && error.key === "estimateStep");
 
   for (const bad of [null, undefined, { title: "Việc" }, "title=Việc"]) {
     assert.throws(() => parseAddTaskForm(bad), ValidationError);
@@ -363,21 +362,11 @@ test("mergeTaskUpdate auto-clears startTime when plannedDate is cleared without 
   );
   assert.equal(mergeTaskUpdate(inbox, { notes: "Edited", durationMinutes: 45 }).durationMinutes, 45);
 
-  // Legacy odd task keeps its stored value on unrelated edits or unchanged resend, rejects changing to another odd value.
-  for (const odd of [25, 900]) {
-    const legacyOdd = { ...timedExisting, startTime: null, durationMinutes: odd };
-    assert.equal(mergeTaskUpdate(legacyOdd, { notes: "Note" }).durationMinutes, odd);
-    assert.equal(mergeTaskUpdate(legacyOdd, { startTime: "10:00", durationMinutes: odd }).durationMinutes, odd);
-    assert.throws(
-      () => mergeTaskUpdate(legacyOdd, { durationMinutes: 20 }),
-      (e) => e instanceof ValidationError && e.key === "estimateStep",
-    );
-    assert.throws(
-      () => mergeTaskUpdate(legacyOdd, { durationMinutes: 800 }),
-      (e) => e instanceof ValidationError && e.key === "estimateRange",
-    );
-    assert.equal(mergeTaskUpdate(legacyOdd, { durationMinutes: 30 }).durationMinutes, 30);
-  }
+  assert.throws(
+    () => mergeTaskUpdate({ ...timedExisting, durationMinutes: 25 }, { durationMinutes: 25 }),
+    (e) => e instanceof ValidationError && e.key === "estimateStep",
+  );
+
 });
 
 test("event form parsing and mergeEventUpdate handle defaults, absent vs empty, and contradictions", () => {

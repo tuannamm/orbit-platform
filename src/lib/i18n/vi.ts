@@ -1,9 +1,27 @@
 import type { Messages } from "./en.ts";
 
 export const vi: Messages = {
+  overlapWarning: {
+    title: "Trùng giờ",
+    travelIncluded: "Đã tính cả di chuyển.",
+    more: (count: number) => `Còn ${count} lần trùng giờ.`,
+  },
+  dayTabs: {
+    overview: "Tổng quan",
+    schedule: "Lịch",
+    tasks: "Việc",
+    done: "Xong",
+    today: "Hôm nay",
+    scheduled: "Đã xếp",
+    travel: "Di chuyển",
+    completed: "Việc đã xong",
+    emptyDone: "Chưa có việc đã xong.",
+    moved: (name: string) => `Đã chuyển sang ${name}.`,
+  },
   estimate: {
+    unit: "giờ",
     label: "Ước tính",
-    choose: "Chọn",
+    nearest: (values: string) => `Nhập ${values} giờ.`,
     missing: "Chưa ước tính",
     short: (value: string) => `${value} giờ`,
     compact: (value: string) => `${value}h`,
@@ -23,8 +41,6 @@ export const vi: Messages = {
   todayMatrix: {
     title: "Tổng quan hôm nay",
     wholeDay: "Xem cả ngày",
-    expand: "Mở tổng quan hôm nay",
-    collapse: "Thu gọn tổng quan hôm nay",
   },
   editor: {
     importance: "Mức quan trọng",
@@ -34,6 +50,7 @@ export const vi: Messages = {
     automaticUrgent: "Tự động (gấp)",
   },
   itemTitle: {
+    closeAndRename: (name: string) => `Đóng ${name}. Chạm hai lần, Enter hoặc F2 để đổi tên; Space để đóng.`,
     rename: (name: string) => `Đổi tên ${name}. Chạm hai lần hoặc nhấn Enter hay F2.`,
   },
   projectLinks: {
@@ -662,7 +679,7 @@ export const vi: Messages = {
     durationRequired: "Thời lượng không được để trống.",
     repeatInvalid: "Tùy chọn lặp lại không hợp lệ.",
     plannedDateRequired: "Cần chọn ngày làm khi đặt giờ cho việc.",
-    estimateRequired: "Hãy chọn thời gian ước tính.",
+    estimateRequired: "Hãy nhập thời gian ước tính.",
     estimateInvalid: "Thời gian ước tính không hợp lệ.",
     estimateRange: "Thời gian ước tính phải từ 0,25 đến 12 giờ.",
     estimateStep: "Thời gian ước tính phải chia hết cho 0,25 giờ.",

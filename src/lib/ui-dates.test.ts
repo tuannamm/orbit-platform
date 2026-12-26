@@ -4,7 +4,6 @@ import {
   addDaysIso,
   buildMonthGrid,
   computeLeaveTime,
-  estimateOptions,
   travelOptions,
   formatCompactDate,
   formatCountdownVi,
@@ -98,16 +97,4 @@ describe("ui-dates", () => {
   assert.deepEqual(travelOptions("23").slice(4, 7), [20, 23, 25]);
   assert.equal(travelOptions("240").at(-1), 240);
   assert.equal(base.length, 18);
-});
-
-it("estimate options cover 0.25 to 12 hours and keep odd legacy values sorted", () => {
-  const base = estimateOptions("");
-  assert.equal(base.length, 48);
-  assert.equal(base[0], 15);
-  assert.equal(base.at(-1), 720);
-  assert.deepEqual(estimateOptions("30"), base);
-  assert.deepEqual(estimateOptions("0", "-15", "abc", "1.5"), base);
-  assert.deepEqual(estimateOptions("10", "25", "900").slice(0, 4), [10, 15, 25, 30]);
-  assert.equal(estimateOptions("900").at(-1), 900);
-  assert.equal(estimateOptions("25", "25").filter((v) => v === 25).length, 1);
 });

@@ -40,12 +40,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded focus:bg-accent focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-on-accent"
         >
           {m.AppLayout.skipToContent}</a>
-        <div data-user-id={user.id} className="flex min-h-dvh flex-col pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8">
+        <div data-user-id={user.id} className="app-shell flex min-h-dvh flex-col pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8">
           <TopNav />
           <ReminderRefresh />
-          <div className="mx-auto w-full max-w-[1180px] flex-1 px-4 pt-4 lg:px-5 lg:pt-6">
+          <div className="app-content mx-auto w-full max-w-[1180px] flex-1 px-4 pt-4 lg:px-5 lg:pt-6">
             <QuickAdd today={today} />
-            <main id="main-content" className="mt-2 lg:mt-4" tabIndex={-1}>
+            <main id="main-content" className="app-main mt-2 lg:mt-4" tabIndex={-1}>
               <OrphanedDrafts />
               {children}
             </main>

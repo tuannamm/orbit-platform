@@ -242,20 +242,6 @@ export function parseTaskEstimate(value: unknown): number {
   return validateTaskEstimate(Number(value));
 }
 
-function parseTaskUpdateEstimate(value: unknown): number {
-  if (value === "" || value === null || value === undefined) {
-    throw new ValidationError("estimateRequired");
-  }
-  if (typeof value !== "string" || !INTEGER_RE.test(value)) {
-    throw new ValidationError("estimateInvalid");
-  }
-  const num = Number(value);
-  if (!Number.isSafeInteger(num) || num < DURATION_MIN || num > DURATION_MAX) {
-    throw new ValidationError("estimateRange");
-  }
-  return num;
-}
-
 export function parseTravel(value: unknown): number {
   if (value === "") return 0;
   return parseBoundedInt(value, TRAVEL_MIN, TRAVEL_MAX, "travel");
@@ -373,7 +359,7 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
   if (data.has("plannedDate")) patch.plannedDate = parseDate(data.get("plannedDate"));
   if (data.has("dueDate")) patch.dueDate = parseDate(data.get("dueDate"));
   if (data.has("startTime")) patch.startTime = parseTime(data.get("startTime"));
-  if (data.has("durationMinutes")) patch.durationMinutes = parseTaskUpdateEstimate(data.get("durationMinutes"));
+  if (data.has("durationMinutes")) patch.durationMinutes = parseTaskEstimate(data.get("durationMinutes"));
   if (data.has("travelMinutes")) patch.travelMinutes = parseTravel(data.get("travelMinutes"));
   if (data.has("remindMinutes")) patch.remindMinutes = parseRemind(data.get("remindMinutes"));
 
@@ -396,9 +382,7 @@ export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = 
     Object.keys(patch).every((key) => key === "important" || patch[key as keyof TaskPatch] === undefined);
   if (patch.durationMinutes !== undefined) {
     if (patch.durationMinutes === null) throw new ValidationError("estimateRequired");
-    if (patch.durationMinutes !== existing.durationMinutes) {
-      validateTaskEstimate(patch.durationMinutes);
-    }
+    validateTaskEstimate(patch.durationMinutes);
   }
   const next: TaskValues = {
     ...(patch.important !== undefined && { important: patch.important }),

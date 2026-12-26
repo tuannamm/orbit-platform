@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { dayTabContents, dayTabs, resolveDayTab } from "./day-tabs.ts";
+import type { DayData, TimedItem } from "./schedule.ts";
+import type { Task } from "../db/schema.ts";
+
+const task = (id: string) => ({ id }) as Task;
+const timed = (id: string, done = false, kind = "task") => ({ id, done, kind, task: task(id) }) as TimedItem;
+const data = (): DayData => ({ date: "2026-12-26", today: "2026-12-26", timed: [timed("timed"), timed("done-timed", true), timed("event", false, "event")], untimed: [task("untimed")], overdue: [task("overdue")], completed: [task("done")], totals: { durationMinutes: 60, travelMinutes: 0 }, gaps: [], next: null });
+
+test("tab defaults preserve valid selections and date links open Schedule", () => {
+  assert.deepEqual(dayTabs(true), ["overview", "schedule", "tasks", "done"]);
+  assert.deepEqual(dayTabs(false), ["schedule", "tasks", "done"]);
+  assert.equal(resolveDayTab(null, true), "overview");
+  assert.equal(resolveDayTab(null, true, true), "schedule");
+  assert.equal(resolveDayTab("overview", false), "schedule");
+  assert.equal(resolveDayTab("done", false), "done");
+  assert.equal(resolveDayTab("tasks", true), "tasks");
+  assert.equal(resolveDayTab("bad", true), "overview");
+});
+
+test("tab contents count appointments, move completed timed tasks, deduplicate and exclude overdue on other days", () => {
+  const day = data();
+  let contents = dayTabContents(day);
+  assert.deepEqual(contents.counts, { schedule: 2, tasks: 2, done: 2 });
+  assert.equal(contents.all, 4);
+  assert.deepEqual(contents.done.map(t => t.id), ["done", "done-timed"]);
+  day.timed[0].done = true;
+  contents = dayTabContents(day);
+  assert.deepEqual(contents.counts, { schedule: 1, tasks: 2, done: 3 });
+  day.timed[0].done = false;
+  assert.equal(dayTabContents(day).counts.schedule, 2);
+  day.untimed = [];
+  day.timed.push(timed("untimed"));
+  assert.deepEqual(dayTabContents(day).counts, { schedule: 3, tasks: 1, done: 2 });
+  day.date = "2026-12-27";
+  assert.equal(dayTabContents(day).counts.tasks, 0);
+  day.completed.push(task("done-timed"));
+  assert.equal(dayTabContents(day).counts.done, 2);
+});

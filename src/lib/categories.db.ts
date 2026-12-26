@@ -170,7 +170,7 @@ test("weekly time per category counts done and total once, by Vietnam week", asy
   // Week of Monday 2027-01-04; now is Wednesday 10:00 in Vietnam.
   const now = vietnamInstant("2027-01-06", 600);
   const task = (categoryId: string | null, durationMinutes: number, rest: Partial<typeof tasks.$inferInsert>) =>
-    ({ userId: a, title: "x", categoryId, durationMinutes, ...rest });
+    ({ userId: a, title: "x", categoryId, durationMinutes: durationMinutes * 15, ...rest });
   await db.insert(tasks).values([
     task(work.id, 1, { plannedDate: "2027-01-07" }),
     task(work.id, 2, { plannedDate: "2027-01-10", startTime: "09:00", travelMinutes: 600 }),
@@ -180,7 +180,7 @@ test("weekly time per category counts done and total once, by Vietnam week", asy
     task(work.id, 32, { plannedDate: "2027-01-11" }),
     task(work.id, 64, { plannedDate: "2027-01-07", deletedAt: now }),
     task(null, 5, { plannedDate: "2027-01-10", completedAt: vietnamInstant("2027-01-05", 0) }),
-    { ...task(work.id, 128, { plannedDate: "2027-01-07" }), userId: b, categoryId: null },
+    { ...task(work.id, 32, { plannedDate: "2027-01-07" }), userId: b, categoryId: null },
   ]);
   const event = { userId: a, title: "x", travelMinutes: 30 };
   const [weekly] = await db.insert(events).values([
@@ -193,7 +193,7 @@ test("weekly time per category counts done and total once, by Vietnam week", asy
   ]).returning({ id: events.id });
   const byId = async () => Object.fromEntries((await getOverview(a, now)).week.minutesByCategory
     .map(row => [row.categoryId ?? "none", [row.doneMinutes, row.totalMinutes]]));
-  const expected = { [work.id]: [12, 15], [side.id]: [100, 100], [learn.id]: [0, 60], [home.id]: [50, 109], none: [5, 5] };
+  const expected = { [work.id]: [180, 225], [side.id]: [100, 100], [learn.id]: [0, 60], [home.id]: [50, 109], none: [75, 75] };
   assert.deepEqual(await byId(), expected);
   assert.equal((await getOverview(a, now)).week.doneTasks, 3);
   await db.insert(eventCancellations).values({ eventId: weekly.id, date: "2027-01-04" });

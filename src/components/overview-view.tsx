@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Category } from "@/lib/categories";
 import { topCategories, type Overview } from "@/lib/overview";
 import { parseIsoDate } from "@/lib/ui-dates";
-import { formatCompactDate, formatDuration, formatHours, formatDateCompact, formatTime } from "@/lib/i18n/format";
+import { formatCompactDate, formatDuration, formatScheduledDuration, formatDateCompact, formatTime } from "@/lib/i18n/format";
 import { OverviewAddEvent } from "./overview-add-event";
 
 const dayHref = (date: string) => `/?date=${date}`;
@@ -64,7 +64,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
               ) : <p className="mt-2 text-base">{m.overviewView.noUpcoming}</p>}
               {(data.openToday > 0 || data.doneToday > 0 || data.overlapsToday > 0) && <div className="mt-2 flex flex-wrap gap-x-4">
                 {data.openToday > 0 && <Link className={linkClass} href={dayHref(data.today)}>{m.common.tasksLeft(data.openToday)}</Link>}
-                {data.doneToday > 0 && <Link className={linkClass} href={dayHref(data.today)}>{m.overviewView.doneToday(data.doneToday)}</Link>}
+                {data.doneToday > 0 && <Link className={linkClass} href={`${dayHref(data.today)}&tab=done`}>{m.overviewView.doneToday(data.doneToday)}</Link>}
                 {data.overlapsToday > 0 && <Link className={`${linkClass} text-warn-ink`} href={dayHref(data.today)}>{m.common.overlaps(data.overlapsToday)}</Link>}
               </div>}
             </section>
@@ -116,11 +116,11 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                 <p id="overview-load-note" className="mb-3 text-xs leading-relaxed text-muted">{m.overviewView.scheduledTimeHint}</p>
                 <ul className="grid grid-cols-7 gap-1" aria-describedby="overview-load-note">
                   {data.load.map((day) => <li key={day.date} className="min-w-0">
-                    <Link href={dayHref(day.date)} aria-current={day.date === data.today ? "date" : undefined} aria-label={m.common.dayLoad(dayLabel(day.date), day.date === data.today, formatHours(day.minutes, locale, "long"), day.items, day.minutes >= 480)} className={`flex h-full min-w-0 flex-col items-center rounded-lg px-0.5 py-2 text-center hover:bg-surface-2 active:bg-surface-2 ${day.date === data.today ? "bg-surface-2" : ""}`}>
+                    <Link href={dayHref(day.date)} aria-current={day.date === data.today ? "date" : undefined} aria-label={m.common.dayLoad(dayLabel(day.date), day.date === data.today, formatScheduledDuration(day.minutes, locale, "long"), day.items, day.minutes >= 480)} className={`flex h-full min-w-0 flex-col items-center rounded-lg px-0.5 py-2 text-center hover:bg-surface-2 active:bg-surface-2 ${day.date === data.today ? "bg-surface-2" : ""}`}>
                       <span className={`text-xs ${day.date === data.today ? "font-bold text-accent" : "text-muted"}`}>{m.dates.weekdaysShort[parseIsoDate(day.date).dayOfWeek]}</span>
                       <span className="mt-1 min-h-14 text-xs tabular-nums text-muted wrap-anywhere">{day.date === data.today ? m.overviewView.today : formatDateCompact(day.date, data.today, locale)}</span>
                       <span aria-hidden="true" className="mt-3 flex h-20 w-full max-w-6 items-end border-b border-line"><span className={`w-full rounded-t-sm ${day.minutes >= 480 ? "bg-warn-ink" : "bg-accent"}`} style={{ height: `${day.minutes / loadMax * 100}%` }} /></span>
-                      <span className={`mt-2 text-xs font-medium tabular-nums wrap-anywhere ${day.minutes ? "" : "text-muted"}`}>{formatHours(day.minutes, locale, "compact")}</span>
+                      <span className={`mt-2 text-xs font-medium tabular-nums wrap-anywhere ${day.minutes ? "" : "text-muted"}`}>{formatScheduledDuration(day.minutes, locale, "compact")}</span>
                       <span className={`mt-1 text-xs leading-tight wrap-anywhere ${day.minutes >= 480 ? "text-warn-ink" : "text-muted"}`}>{day.minutes >= 480 ? m.overviewView.veryBusy : "\u00a0"}</span>
                     </Link>
                   </li>)}
@@ -135,8 +135,8 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                 <p className="mt-1 text-xs leading-relaxed text-muted">{m.overviewView.estimatedTimeHint}</p>
                 <ul className="mt-3 space-y-1">
                   {categoryRows.map((row) => <li key={row.categoryId ?? "uncategorized"}>
-                    <Link href={weekHref} aria-label={m.overviewView.categoryTime(row.name, formatHours(row.doneMinutes, locale, "long"), formatHours(row.totalMinutes, locale, "long"))} className="block rounded py-2 hover:bg-surface-2 active:bg-surface-2">
-                      <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 line-clamp-2 wrap-anywhere">{row.name}</span><span className="shrink-0 whitespace-nowrap tabular-nums">{formatHours(row.doneMinutes, locale)} <span className="text-muted">/ {formatHours(row.totalMinutes, locale)}</span></span></span>
+                    <Link href={weekHref} aria-label={m.overviewView.categoryTime(row.name, formatScheduledDuration(row.doneMinutes, locale, "long"), formatScheduledDuration(row.totalMinutes, locale, "long"))} className="block rounded py-2 hover:bg-surface-2 active:bg-surface-2">
+                      <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 line-clamp-2 wrap-anywhere">{row.name}</span><span className="shrink-0 whitespace-nowrap tabular-nums">{formatScheduledDuration(row.doneMinutes, locale)} <span className="text-muted">/ {formatScheduledDuration(row.totalMinutes, locale)}</span></span></span>
                       <span aria-hidden="true" className="mt-2 block h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full overflow-hidden rounded-full" style={{ backgroundColor: `color-mix(in srgb, var(--cat-${row.color}) 40%, transparent)`, width: `${row.totalMinutes / categoryMax * 100}%` }}><span className="block h-full" style={{ backgroundColor: `var(--cat-${row.color})`, width: `${row.doneMinutes / row.totalMinutes * 100}%` }} /></span></span>
                     </Link>
                   </li>)}

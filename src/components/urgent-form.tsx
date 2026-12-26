@@ -4,7 +4,7 @@ import { formatTime } from "@/lib/i18n/format";
 import { useMessages, useLocale } from "@/lib/i18n/provider";
 
 import { CategoryPicker } from "@/components/category-picker";
-import { EstimateSelect, isEstimateErrorKey } from "@/components/estimate-select";
+import { EstimateInput, isEstimateErrorKey } from "@/components/estimate-input";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -386,7 +386,7 @@ export function UrgentForm({
           />
         </label>
 
-        <EstimateSelect
+        <EstimateInput
           value={duration}
           disabled={pending || uncertain}
           error={estimateError}

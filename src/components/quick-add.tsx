@@ -3,7 +3,7 @@
 import { useMessages, useLocale } from "@/lib/i18n/provider";
 
 import { CategoryPicker } from "@/components/category-picker";
-import { EstimateSelect } from "@/components/estimate-select";
+import { EstimateInput } from "@/components/estimate-input";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { addTask } from "@/app/actions";
 import {
@@ -155,7 +155,7 @@ export function QuickAdd({ today }: { today: string }) {
             </svg>
           </button>
         </div>
-        <EstimateSelect
+        <EstimateInput
           compact
           value={durationMinutes}
           onChange={(value) => {

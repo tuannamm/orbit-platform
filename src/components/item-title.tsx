@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useMessages } from "@/lib/i18n/provider";
-import { isTitleDoubleTap, type TitleTap } from "@/lib/item-title";
+import { isTitleDoubleTap, isTitleTap, TITLE_DOUBLE_TAP_MS, type TitleTap } from "@/lib/item-title";
 import { TITLE_MAX } from "@/lib/tasks";
 
 export function ItemTitle({
-  open, value, savedValue, onChange, onOpen, label, metadata, badge,
+  open, value, savedValue, onChange, onOpen, label, metadata, badge, closeOnTap = false,
   titleClassName = "font-medium", buttonRef, titleErrorVersion = 0,
 }: {
   open: boolean;
@@ -14,6 +14,7 @@ export function ItemTitle({
   savedValue: string;
   onChange: (value: string) => void;
   onOpen?: () => void;
+  closeOnTap?: boolean;
   label: string;
   metadata?: ReactNode;
   badge?: ReactNode;
@@ -26,8 +27,31 @@ export function ItemTitle({
   const button = buttonRef ?? localButton;
   const input = useRef<HTMLTextAreaElement>(null);
   const previousTap = useRef<TitleTap | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const down = useRef<TitleTap | null>(null);
+  const validTap = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function cancelClose() {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  }
+
+  function requestClose() {
+    cancelClose();
+    const row = root.current?.closest("li, [data-editor-boundary]");
+    if (!row || row.closest("dialog") || row.querySelector("[data-unsaved]")) return;
+    row.querySelector<HTMLFormElement>("form[data-editor-open]")?.requestSubmit();
+  }
+
+  useEffect(() => {
+    if (!open) cancelClose();
+    return cancelClose;
+  }, [open]);
   const beforeRename = useRef(savedValue);
   const openedByTap = useRef(false);
+  const renameTapUntil = useRef(0);
+  const inputDown = useRef<{ x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState(() => open && (value !== savedValue || !value.trim()));
   const [dismissedError, setDismissedError] = useState(0);
   const showInput = open && (renaming || titleErrorVersion > dismissedError);
@@ -46,8 +70,10 @@ export function ItemTitle({
   }, [open, showInput, button]);
 
   function startRename(byTap = false) {
+    cancelClose();
     beforeRename.current = value;
     openedByTap.current = byTap;
+    renameTapUntil.current = byTap ? performance.now() + TITLE_DOUBLE_TAP_MS : 0;
     setRenaming(true);
     if (!open) onOpen?.();
   }
@@ -58,7 +84,62 @@ export function ItemTitle({
     setDismissedError(titleErrorVersion);
   }
 
-  return <div className="min-w-0 flex-1">
+  return <div ref={root} className="min-w-0 flex-1"
+    onPointerDown={event => {
+      cancelClose();
+      validTap.current = false;
+      down.current = event.isPrimary && event.button === 0 && !(event.target instanceof HTMLTextAreaElement)
+        ? { at: event.timeStamp, x: event.clientX, y: event.clientY } : null;
+    }}
+    onPointerMove={event => {
+      if (down.current && Math.hypot(event.clientX - down.current.x, event.clientY - down.current.y) > 10) {
+        down.current = null;
+        previousTap.current = null;
+        cancelClose();
+      }
+    }}
+    onPointerUp={event => {
+      validTap.current = isTitleTap(down.current, { at: event.timeStamp, x: event.clientX, y: event.clientY });
+      down.current = null;
+    }}
+    onPointerCancel={() => { down.current = null; validTap.current = false; previousTap.current = null; cancelClose(); }}
+    onContextMenu={() => { down.current = null; validTap.current = false; cancelClose(); }}
+    onClick={event => {
+      if (event.target instanceof HTMLTextAreaElement) return;
+      if (event.detail > 0 && !validTap.current) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && root.current?.contains(selection.anchorNode)) {
+        if (event.shiftKey || !validTap.current) return;
+        selection.removeAllRanges();
+      }
+      if (open && event.detail === 0) { startRename(); return; }
+      const tap = { at: event.timeStamp, x: event.clientX, y: event.clientY };
+      const doubleTap = event.detail > 0 && isTitleDoubleTap(previousTap.current, tap);
+      previousTap.current = event.detail > 0 ? tap : null;
+      cancelClose();
+      if (doubleTap) {
+        previousTap.current = null;
+        startRename(true);
+      } else if (!open) {
+        setRenaming(value !== savedValue || !value.trim());
+        onOpen?.();
+      } else if (closeOnTap && !root.current?.closest("dialog")) {
+        closeTimer.current = setTimeout(requestClose, TITLE_DOUBLE_TAP_MS);
+      }
+    }}
+    onKeyDown={event => {
+      if (event.target !== button.current) return;
+      if ((open && event.key === "Enter") || event.key === "F2") {
+        event.preventDefault();
+        previousTap.current = null;
+        startRename();
+      } else if (open && closeOnTap && event.key === " ") {
+        event.preventDefault();
+        previousTap.current = null;
+        requestClose();
+      }
+    }}
+  >
     {showInput ? <textarea
       ref={input}
       data-item-title-input=""
@@ -71,11 +152,24 @@ export function ItemTitle({
         openedByTap.current = false;
         onChange(event.target.value);
       }}
-      onPointerDown={() => { openedByTap.current = false; }}
+      onPointerDown={event => { inputDown.current = { x: event.clientX, y: event.clientY }; }}
+      onPointerMove={event => {
+        if (inputDown.current && Math.hypot(event.clientX - inputDown.current.x, event.clientY - inputDown.current.y) > 10) renameTapUntil.current = 0;
+      }}
+      onClick={event => {
+        if (!openedByTap.current && performance.now() > renameTapUntil.current) return;
+        const el = event.currentTarget;
+        if (el.selectionStart !== el.selectionEnd) el.setSelectionRange(el.selectionEnd, el.selectionEnd);
+        openedByTap.current = false;
+      }}
       onBlur={() => { openedByTap.current = false; }}
       onSelect={event => {
         // Guard against the browser's delayed double-tap select-all right after opening from a tap.
         const el = event.currentTarget;
+        if (performance.now() <= renameTapUntil.current && el.selectionStart !== el.selectionEnd) {
+          el.setSelectionRange(el.selectionEnd, el.selectionEnd);
+          return;
+        }
         if (!openedByTap.current || el.value.length === 0) return;
         if (el.selectionStart === 0 && el.selectionEnd === el.value.length) {
           openedByTap.current = false;
@@ -95,30 +189,11 @@ export function ItemTitle({
       type="button"
       data-item-title=""
       aria-expanded={open}
-      aria-label={open ? m.itemTitle.rename(value) : undefined}
+      aria-label={open ? closeOnTap ? m.itemTitle.closeAndRename(value) : m.itemTitle.rename(value) : undefined}
       className="min-h-11 w-full min-w-0 touch-manipulation cursor-pointer select-none py-1.5 text-left"
       onMouseDown={event => { if (event.detail >= 2) event.preventDefault(); }}
       onDoubleClick={event => event.preventDefault()}
-      onClick={event => {
-        if (open && event.detail === 0) { startRename(); return; }
-        const onName = (event.target as Element).closest("[data-item-title-name]") !== null;
-        const tap = { at: event.timeStamp, x: event.clientX, y: event.clientY };
-        const doubleTap = onName && ((event.detail >= 2 && (event.nativeEvent as PointerEvent).pointerType !== "touch") || (event.detail > 0 && isTitleDoubleTap(previousTap.current, tap)));
-        previousTap.current = onName && event.detail > 0 ? tap : null;
-        if (doubleTap) {
-          previousTap.current = null;
-          startRename(true);
-        } else if (!open) {
-          setRenaming(value !== savedValue || !value.trim());
-          onOpen?.();
-        }
-      }}
-      onKeyDown={event => {
-        if ((open && event.key === "Enter") || event.key === "F2") {
-          event.preventDefault();
-          startRename();
-        }
-      }}
+
     >
       <span data-item-title-name="" className={`block select-none wrap-anywhere text-base ${titleClassName}`}><span>{value}</span>{badge}</span>
       {!open && metadata}

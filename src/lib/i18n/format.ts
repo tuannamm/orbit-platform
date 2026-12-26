@@ -58,6 +58,9 @@ export function formatDuration(minutes: number, locale: Locale = "en"): string {
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
   return hours === 0 ? m.minutes(rest) : rest === 0 ? m.hours(hours) : m.duration(hours, rest);
 }
+export function formatScheduledDuration(minutes: number, locale: Locale = "en", style: "short" | "compact" | "long" = "short"): string {
+  return minutes % 15 === 0 ? formatHours(minutes, locale, style) : formatDuration(minutes, locale);
+}
 export function formatCountdown(target: string, now: number, until: "leave" | "start", locale: Locale = "en"): string {
   const diff = Date.parse(target) - now;
   if (!Number.isFinite(diff)) return "";

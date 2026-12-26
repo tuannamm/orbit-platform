@@ -195,49 +195,22 @@ test("legacy tasks without an estimate support non-editor actions while requirin
   assert.equal(updated.durationMinutes, 45);
 });
 
-test("legacy tasks with odd estimates preserve stored values until explicitly changed", async (t) => {
+test("database rejects non-quarter-hour task and series estimates while allowing null", async (t) => {
   const x = await setup(t);
-  const [odd25, odd900] = await db.insert(tasks).values([
-    { userId: x.a, title: "Odd 25", plannedDate: today, durationMinutes: 25 },
-    { userId: x.a, title: "Odd 900", plannedDate: today, durationMinutes: 900 },
-  ]).returning();
-
-  // Editing unrelated fields or resending unchanged stored value preserves it.
-  assert.equal((await x.updateTask(odd25.id, form({ notes: "keep 25" }))).ok, true);
-  assert.equal((await x.readTask(odd25.id)).durationMinutes, 25);
-  assert.equal(
-    (await x.updateTask(odd25.id, form({ plannedDate: today, startTime: "14:00", durationMinutes: "25" }))).ok,
-    true,
-  );
-  assert.equal((await x.readTask(odd25.id)).durationMinutes, 25);
-
-  assert.equal((await x.updateTask(odd900.id, form({ notes: "keep 900" }))).ok, true);
-  assert.equal((await x.readTask(odd900.id)).durationMinutes, 900);
-
-  // Changing to another odd value or clearing fails and preserves the stored value.
-  assert.deepEqual(await x.updateTask(odd25.id, form({ durationMinutes: "20" })), {
-    ok: false,
-    code: "invalid",
-    error: "estimateStep",
-  });
-  assert.deepEqual(await x.updateTask(odd25.id, form({ durationMinutes: "800" })), {
-    ok: false,
-    code: "invalid",
-    error: "estimateRange",
-  });
-  assert.deepEqual(await x.updateTask(odd25.id, form({ durationMinutes: "" })), {
-    ok: false,
-    code: "invalid",
-    error: "estimateRequired",
-  });
-  assert.equal((await x.readTask(odd25.id)).durationMinutes, 25);
-
-  // Changing to a valid multiple of 15 succeeds.
-  assert.equal((await x.updateTask(odd25.id, form({ durationMinutes: "30" }))).ok, true);
-  assert.equal((await x.readTask(odd25.id)).durationMinutes, 30);
-
-  // Totals with odd appointment minutes remain exact in minutes for 2-decimal display formatting.
-  await x.addEvent(form({ title: "Odd appt", date: today, startTime: "16:00", durationMinutes: "40" }));
+  const violatesCheck = (error: unknown): boolean => {
+    const failure = error as { cause?: { code?: string }; code?: string };
+    return (failure.cause?.code ?? failure.code) === "23514";
+  };
+  for (const durationMinutes of [10, 17, 20, 25, 40]) {
+    await assert.rejects(db.insert(tasks).values({ userId: x.a, title: "Invalid step", durationMinutes }), violatesCheck);
+    await assert.rejects(db.insert(taskSeries).values({ userId: x.a, title: "Invalid series step", startDate: today, createdUntil: today, durationMinutes }), violatesCheck);
+  }
+  for (const durationMinutes of [null, 15, 30, 45, 720]) {
+    await db.insert(tasks).values({ userId: x.a, title: "Valid estimate", durationMinutes });
+    await db.insert(taskSeries).values({ userId: x.a, title: "Valid series estimate", startDate: today, createdUntil: today, durationMinutes });
+  }
+  await x.addTask(form({ title: "Task", plannedDate: today, startTime: "14:00", durationMinutes: "30" }));
+  await x.addEvent(form({ title: "Odd appointment", date: today, startTime: "16:00", durationMinutes: "40" }));
   assert.deepEqual((await getDay(x.a, today, now)).totals, { durationMinutes: 70, travelMinutes: 0 });
 });
 
@@ -294,20 +267,13 @@ test("series enforce estimate edits, preserve legacy null on extend/stop/restore
   assert.equal((await x.readTask(untouched.id)).durationMinutes, 45);
   assert.equal((await db.select().from(taskSeries).where(eq(taskSeries.id, activeSeries.id)))[0].durationMinutes, 45);
 
-  // Direct odd applyToLaterSessions fails.
-  await db.update(tasks).set({ durationMinutes: 25 }).where(eq(tasks.id, pivotId));
-  assert.deepEqual(
-    await x.applyToLaterSessions({ taskId: pivotId, seriesId: activeSeries.id, fields: ["durationMinutes"] }),
-    { ok: false, code: "invalid", error: "estimateStep" },
-  );
-
   // Stop and restore series with undo.
   const stopped = await x.updateTask(pivotId, form({ repeatsWeekly: "false", durationMinutes: "45" }));
   assert(stopped.ok && stopped.seriesStopUndo);
   assert.equal((await x.restoreSeries(stopped.seriesStopUndo)).ok, true);
 
-  // Clear data removes null, odd, and valid estimate tasks and series cleanly.
-  await db.insert(tasks).values({ userId: x.a, title: "Odd", durationMinutes: 17 });
+  // Clear data removes null and valid estimate tasks and series cleanly.
+  await db.insert(tasks).values({ userId: x.a, title: "Estimated", durationMinutes: 15 });
   assert.equal((await x.clear()).ok, true);
   assert.deepEqual(await db.select().from(tasks).where(eq(tasks.userId, x.a)), []);
   assert.deepEqual(await db.select().from(taskSeries).where(eq(taskSeries.userId, x.a)), []);

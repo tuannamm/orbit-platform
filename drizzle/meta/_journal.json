@@ -71,6 +71,13 @@
       "when": 1798277089901,
       "tag": "0009_checklist",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798290000000,
+      "tag": "0010_task_estimate_steps",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,25 @@
 export const en = {
+  overlapWarning: {
+    title: "Overlap",
+    travelIncluded: "Travel is included.",
+    more: (count: number) => `${count} more overlaps.`,
+  },
+  dayTabs: {
+    overview: "Overview",
+    schedule: "Schedule",
+    tasks: "Tasks",
+    done: "Done",
+    today: "Today",
+    scheduled: "Scheduled",
+    travel: "Travel",
+    completed: "Tasks done",
+    emptyDone: "No completed tasks.",
+    moved: (name: string) => `Moved to ${name}.`,
+  },
   estimate: {
+    unit: "h",
     label: "Estimate",
-    choose: "Choose",
+    nearest: (values: string) => `Enter ${values} h.`,
     missing: "No estimate",
     short: (value: string) => `${value} h`,
     compact: (value: string) => `${value}h`,
@@ -21,8 +39,6 @@ export const en = {
   todayMatrix: {
     title: "Today at a glance",
     wholeDay: "Show the whole day",
-    expand: "Expand daily overview",
-    collapse: "Collapse daily overview",
   },
   editor: {
     importance: "Importance",
@@ -32,6 +48,7 @@ export const en = {
     automaticUrgent: "Automatic (urgent)",
   },
   itemTitle: {
+    closeAndRename: (name: string) => `Close ${name}. Double-tap, Enter, or F2 to rename; Space to close.`,
     rename: (name: string) => `Rename ${name}. Double-tap, or press Enter or F2.`,
   },
   projectLinks: {
@@ -660,7 +677,7 @@ export const en = {
     durationRequired: "Duration cannot be empty.",
     repeatInvalid: "Invalid repeat option.",
     plannedDateRequired: "Choose a planned day when setting a task time.",
-    estimateRequired: "Choose an estimate.",
+    estimateRequired: "Enter an estimate.",
     estimateInvalid: "Invalid estimate.",
     estimateRange: "Estimate must be between 0.25 and 12 hours.",
     estimateStep: "Estimate must be in 0.25-hour steps.",

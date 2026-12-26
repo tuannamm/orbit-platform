@@ -5,7 +5,7 @@ import { vi } from "./vi.ts";
 import { isLocale, resolveLocale } from "./locale.ts";
 import { messagesFor } from "./messages.ts";
 import { errorMessage, isErrorKey } from "./errors.ts";
-import { calendarHeading, formatDateCompact, formatHours, formatCompactDate, formatCountdown, formatDayMonth, formatDuration, formatFullDateAria, formatShortTaskDate, formatTime, vietnamDate } from "./format.ts";
+import { calendarHeading, formatScheduledDuration, formatDateCompact, formatHours, formatCompactDate, formatCountdown, formatDayMonth, formatDuration, formatFullDateAria, formatShortTaskDate, formatTime, vietnamDate } from "./format.ts";
 import { ValidationError, parseDuration, parseRemind, parseTravel, runTaskAction } from "../tasks.ts";
 
 test("clear-data confirmation distinguishes singular and plural counts", () => {
@@ -150,4 +150,14 @@ test("day headings preserve Vietnamese text and show other years in both languag
     assert.equal(formatDayHeading("2026-02-30", "2026-12-26", locale), "");
     assert.equal(formatDayHeading("invalid", "2026-12-26", locale), "");
   }
+});
+
+test("clock intervals use hours and minutes and scheduled totals use decimal only at quarter hours", () => {
+  assert.equal(formatDuration(80, "vi"), "1 giờ 20 phút");
+  assert.equal(formatDuration(340, "vi"), "5 giờ 40 phút");
+  assert.equal(formatDuration(80, "en"), "1 h 20 min");
+  assert.equal(formatScheduledDuration(630, "vi"), "10,5 giờ");
+  assert.equal(formatScheduledDuration(80, "vi"), "1 giờ 20 phút");
+  assert.equal(formatScheduledDuration(70, "en"), "1 h 10 min");
+  assert.equal(formatScheduledDuration(0, "en"), "0 h");
 });

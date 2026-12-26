@@ -94,6 +94,11 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  useEffect(() => {
+    document.documentElement.style.setProperty("--toast-space", `${spacerHeight}px`);
+    return () => { document.documentElement.style.removeProperty("--toast-space"); };
+  }, [spacerHeight]);
+
   // Measure rendered toast stack height so fixed toasts never cover bottom actions (F8).
   useEffect(() => {
     const el = stackRef.current;
@@ -162,6 +167,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
       {spacerHeight > 0 && (
         <div
           aria-hidden="true"
+          data-toast-spacer=""
           style={{ height: `${spacerHeight}px` }}
           className="shrink-0"
         />

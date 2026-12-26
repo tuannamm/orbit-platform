@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addTask } from "@/app/actions";
 import { ActionAlert, type InlineError, withReminderWarning } from "./action-alert";
-import { EstimateSelect } from "./estimate-select";
+import { EstimateInput } from "./estimate-input";
 import { useUndo } from "./undo-toast";
 import { useMessages } from "@/lib/i18n/provider";
 import { ACTION_ERROR, callTaskAction, TASK_ESTIMATE_DEFAULT, TITLE_MAX } from "@/lib/tasks";
@@ -128,7 +128,7 @@ export function InlineAddTask({
             autoComplete="off"
             disabled={pending}
           />
-          <EstimateSelect
+          <EstimateInput
             compact
             value={durationMinutes}
             onChange={(value) => {

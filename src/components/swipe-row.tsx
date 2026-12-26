@@ -8,8 +8,9 @@ import { useDraftStore } from "@/components/draft-store";
 import { useUndo } from "@/components/undo-toast";
 import { ACTION_ERROR, callTaskAction, type ActionResult } from "@/lib/tasks";
 
-export function SwipeRow({ children, id, title, kind, editing = false, weekly = false, onCancelOccurrence, onDelete, className = "" }: {
+export function SwipeRow({ children, id, title, kind, editing = false, weekly = false, onCancelOccurrence, onDelete, overlap = false, className = "" }: {
   children: React.ReactNode; id: string; title: string; kind: "task" | "event" | "category"; onDelete?: () => Promise<ActionResult>;
+  overlap?: boolean;
   editing?: boolean; weekly?: boolean; onCancelOccurrence?: () => void; className?: string;
 }) {
   const m = useMessages();
@@ -77,7 +78,7 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
     setPending(false);
   }
 
-  return <li ref={row} tabIndex={0} className={`group relative overflow-hidden ${className}`}
+  return <li ref={row} data-overlap={overlap ? "" : undefined} tabIndex={0} className={`group relative overflow-hidden ${className}`}
     onPointerEnter={event => {
       if (editing || event.pointerType === "touch") return;
       setPointerArmed(false);
@@ -105,7 +106,7 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
       <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
       {offset <= -threshold ? m.swipeRow.releaseToDelete : m.swipeRow.delete}
     </div>
-    <div className={`relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${editing ? "" : "[@media(hover:hover)]:pr-12"}`} style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined }}
+    <div className={`relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${editing ? "" : "[@media(hover:hover)]:pr-12"}`} style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined, backgroundColor: overlap ? "var(--warn-bg)" : undefined }}
       onClickCapture={event => { if (blockClick.current) { event.preventDefault(); event.stopPropagation(); blockClick.current = false; } }}
       onPointerDown={event => {
         if (!event.isPrimary) { gesture.current = null; blockClick.current = false; setDragging(false); setOffset(0); return; }
@@ -143,7 +144,7 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
       {children}
       {hint && editing && <p className="px-3 pb-3 text-sm text-muted">{m.swipeRow.swipeHint}</p>}
       {/* Touch can synthesize hover before clicking on hybrid devices. */}
-      {!editing && <button type="button" aria-label={m.common.deleteItem(kind, title)} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType === "touch" || event.detail > 1) return; void remove(); }} className={`absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:sr-only ${pointerArmed ? "[@media(hover:hover)]:pointer-events-auto [@media(hover:hover)]:opacity-100" : ""}`}>
+      {!editing && <button type="button" aria-label={m.common.deleteItem(kind, title)} style={{ backgroundColor: overlap ? "var(--warn-bg)" : undefined }} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType === "touch" || event.detail > 1) return; void remove(); }} className={`absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:sr-only ${pointerArmed ? "[@media(hover:hover)]:pointer-events-auto [@media(hover:hover)]:opacity-100" : ""}`}>
         <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
       </button>}
     </div>

@@ -236,3 +236,27 @@ input[type="checkbox"]:not([role="switch"]):checked::after {
 }
 
 .matrix-overview .matrix-quadrant { height: 112px; }
+
+@media (min-width: 960px) {
+  body:has(.day-workspace) { overflow: hidden; }
+  .app-shell:has(.day-workspace) { height: 100dvh; min-height: 0; padding-bottom: 0; overflow: hidden; }
+  .app-shell:has(.day-workspace) > .app-content { display: flex; flex-direction: column; min-height: 0; padding-bottom: 12px; }
+  .app-main:has(> .day-workspace) { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+  .day-workspace { flex: 1; min-height: 0; overflow: hidden; grid-template-rows: minmax(0, 1fr); }
+  .day-workspace > .day-column { height: 100%; position: static; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); scroll-padding-block: 64px calc(24px + var(--toast-space, 0px)); padding-bottom: max(24px, var(--toast-space, 0px)); }
+  .day-workspace > .day-column::-webkit-scrollbar { width: 7px; }
+  .day-workspace > .day-column::-webkit-scrollbar-track { background: var(--surface); }
+  .day-workspace > .day-column::-webkit-scrollbar-thumb { background: var(--muted); border: 2px solid var(--surface); border-radius: 8px; }
+  .day-workspace .day-schedule-heading, .day-workspace .day-agenda .bloc-heading-row { position: sticky; top: 0; z-index: 10; background: var(--bg); padding-block: 8px; }
+  .app-shell:has(.day-workspace) [data-bottom-nav], body:has(.day-workspace) [data-toast-spacer] { display: none; }
+  .app-shell:has(.day-workspace) > header nav { display: flex; }
+}
+
+@media (min-width: 960px) {
+  body:has(.day-workspace) [role="status"][data-keep-editors] { right: 24px; left: auto; bottom: 24px; width: 400px; max-width: calc(100vw - 48px); }
+  @supports selector(::-webkit-scrollbar) {
+    .day-workspace > .day-column { scrollbar-width: auto; scrollbar-color: auto; }
+  }
+}
+
+[data-overlap] form[data-editor-open] { background-color: transparent; }

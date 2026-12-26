@@ -102,17 +102,6 @@ export function buildMonthGrid(monthKey: string, today: string): CalendarCell[] 
 export function formatDurationVi(minutes: number) { return format.formatDuration(minutes, "vi"); }
 export function formatCountdownVi(target: string, now: number, until: "leave" | "start") { return format.formatCountdown(target, now, until, "vi"); }
 
-const ESTIMATE_OPTIONS = Array.from({ length: 48 }, (_, i) => (i + 1) * 15);
-
-// Values outside the 0.25-12 h steps (e.g. legacy stored minutes) stay selectable in sorted place.
-export function estimateOptions(...values: string[]): number[] {
-  const extra = values
-    .filter((value) => /^\d+$/.test(value))
-    .map(Number)
-    .filter((minutes) => Number.isSafeInteger(minutes) && minutes > 0);
-  return [...new Set([...ESTIMATE_OPTIONS, ...extra])].sort((a, b) => a - b);
-}
-
 const TRAVEL_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 120, 150, 180];
 
 // Values outside the list (the stored one, and the one selected now) stay selectable in sorted place.
