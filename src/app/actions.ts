@@ -6,6 +6,8 @@ export type { CategoryUndo } from "@/lib/categories";
 import { createProjectActions, type OpenTaskChoice, type ProjectUndo } from "@/lib/projects";
 import { createSeriesActions, type SeriesApply, type SeriesStopUndo } from "@/lib/series";
 export type { SeriesApply, SeriesStopUndo } from "@/lib/series";
+import { createChecklistActions, type ChecklistDirection, type ChecklistUndo } from "@/lib/checklist";
+export type { ChecklistDirection, ChecklistUndo } from "@/lib/checklist";
 import { createActions } from "@/lib/day";
 import { getUser } from "@/lib/session";
 import type { ActionResult } from "@/lib/tasks";
@@ -147,4 +149,30 @@ export async function deleteStage(id: string, stageId: string) {
 
 export async function moveProjectTask(id: string, taskId: string, stageId: string | null, position: number) {
   return projectActions.moveProjectTask(id, taskId, stageId, position);
+}
+
+const checklistActions = createChecklistActions(deps);
+
+export async function addChecklistItems(taskId: string, items: { id: string; text: string }[]) {
+  return checklistActions.addChecklistItems(taskId, items);
+}
+
+export async function toggleChecklistItem(taskId: string, itemId: string, done: boolean) {
+  return checklistActions.toggleChecklistItem(taskId, itemId, done);
+}
+
+export async function renameChecklistItem(taskId: string, itemId: string, text: string) {
+  return checklistActions.renameChecklistItem(taskId, itemId, text);
+}
+
+export async function moveChecklistItem(taskId: string, itemId: string, direction: ChecklistDirection, overId: string) {
+  return checklistActions.moveChecklistItem(taskId, itemId, direction, overId);
+}
+
+export async function deleteChecklistItem(taskId: string, itemId: string) {
+  return checklistActions.deleteChecklistItem(taskId, itemId);
+}
+
+export async function restoreChecklistItem(undo: ChecklistUndo) {
+  return checklistActions.restoreChecklistItem(undo);
 }

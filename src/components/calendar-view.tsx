@@ -10,6 +10,7 @@ import { EventForm } from "@/components/event-form";
 import { SwipeRow } from "@/components/swipe-row";
 import { ProjectLabel } from "./project-label";
 import { RepeatMark } from "./repeat-mark";
+import { ChecklistMark } from "./checklist";
 import { TaskEditorForm } from "@/components/task-item";
 import { useUndo } from "@/components/undo-toast";
 import { eventDraftKey, taskDraftKey, useDraftStore } from "@/components/draft-store";
@@ -26,6 +27,7 @@ import {
   formatCalendarDayHeading,
   formatDuration,
   formatFullDateAria,
+  formatHours,
   formatTime,
 } from "@/lib/i18n/format";
 
@@ -74,7 +76,16 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
     const category = color(item);
     return { "--item-color": category ? `var(--cat-${category.color})` : "var(--accent)", "--item-soft": category ? `var(--cat-${category.color}-soft)` : "var(--surface-2)" } as React.CSSProperties;
   };
-  const itemLabel = (item: Item) => [m.common.calendarItem(item.title, item.startTime, item.endTime, item.endsNextDay, item.leaveTime, item.leavesPreviousDay, item.done, color(item)?.name ?? null), item.kind === "task" && item.task.repeatsWeekly ? m.series.repeatsWeekly : null, item.kind === "task" ? item.task.projectName : null].filter(Boolean).join(", ");
+  const itemLabel = (item: Item) => {
+    const items = item.kind === "task" && Array.isArray(item.task.checklist) ? item.task.checklist : [];
+    const done = items.reduce((count, entry) => count + (entry.done ? 1 : 0), 0);
+    return [
+      m.common.calendarItem(item.title, item.startTime, item.endTime, item.endsNextDay, item.leaveTime, item.leavesPreviousDay, item.done, color(item)?.name ?? null),
+      item.kind === "task" && item.task.repeatsWeekly ? m.series.repeatsWeekly : null,
+      items.length > 0 ? m.checklist.progressLabel(done, items.length) : null,
+      item.kind === "task" ? item.task.projectName : null,
+    ].filter(Boolean).join(", ");
+  };
   function navigate(nextDate: string, nextView = view) { router.push(`/calendar?view=${nextView}&date=${nextDate}`); }
   function selectDay(nextDate: string) {
     window.history.replaceState(null, "", `/calendar?view=month&date=${nextDate}`);
@@ -102,7 +113,8 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
     const travel = item.kind === "task" ? item.task.travelMinutes : item.event.travelMinutes;
     const category = color(item);
     if (item.endsNextDay && item.endTime) parts.push(m.common.endsAt(item.endTime, true));
-    if (item.durationMinutes) parts.push(formatDuration(item.durationMinutes, locale));
+    if (item.durationMinutes) parts.push(formatHours(item.durationMinutes, locale));
+    else if (item.kind === "task") parts.push(m.estimate.missing);
     if (travel > 0) parts.push(m.calendarView.travelDuration(formatDuration(travel, locale)));
     if (item.location) parts.push(item.location);
     if (item.repeatsWeekly) parts.push(m.dayView.repeatsWeekly);
@@ -299,9 +311,14 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                     <span className={`calendar-agenda-bar ${item.done ? "is-done" : ""}`} aria-hidden="true" />
                     <span className="calendar-agenda-body">
                       <span className={`calendar-agenda-item-title ${item.done ? "is-done" : ""}`}>{item.title}</span>
-                      {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}
                       {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
-                      {meta && <span className="calendar-agenda-item-meta">{meta}</span>}
+                      {(meta || (item.kind === "task" && (item.task.repeatsWeekly || (item.task.checklist?.length ?? 0) > 0))) && (
+                        <span className="calendar-agenda-item-meta flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}
+                          {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
+                          {meta && <span>{meta}</span>}
+                        </span>
+                      )}
                     </span>
                   </button>
                 </SwipeRow>

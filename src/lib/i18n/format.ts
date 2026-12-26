@@ -97,10 +97,16 @@ export function formatCalendarDayHeading(iso: string, today: string, locale: Loc
   return `${weekday}, ${datePart}`;
 }
 
-export function formatDurationCompact(minutes: number, locale: Locale = "en"): string {
-  const total = Math.max(0, minutes), hours = Math.floor(total / 60), rest = total % 60;
-  if (locale === "vi") return total < 60 ? `${total}p` : `${hours}h${rest || ""}`;
-  return total < 60 ? `${total}m` : `${hours}h${rest ? ` ${rest}m` : ""}`;
+export function formatHours(minutes: number, locale: Locale = "en", style: "short" | "compact" | "long" = "short"): string {
+  const m = messagesFor(locale).estimate;
+  const hundredths = Math.round((Math.max(0, minutes) * 100) / 60);
+  const whole = Math.floor(hundredths / 100);
+  const frac = hundredths % 100;
+  const sep = locale === "vi" ? "," : ".";
+  const value = frac === 0 ? String(whole) : `${whole}${sep}${String(frac).padStart(2, "0").replace(/0$/, "")}`;
+  if (style === "compact") return m.compact(value);
+  if (style === "long") return m.long(value, hundredths === 100);
+  return m.short(value);
 }
 
 export function formatDateCompact(iso: string, today: string = vietnamDate(), locale: Locale = "en"): string {

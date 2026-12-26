@@ -4,9 +4,10 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addTask } from "@/app/actions";
 import { ActionAlert, type InlineError, withReminderWarning } from "./action-alert";
+import { EstimateSelect } from "./estimate-select";
 import { useUndo } from "./undo-toast";
 import { useMessages } from "@/lib/i18n/provider";
-import { ACTION_ERROR, callTaskAction, TITLE_MAX } from "@/lib/tasks";
+import { ACTION_ERROR, callTaskAction, TASK_ESTIMATE_DEFAULT, TITLE_MAX } from "@/lib/tasks";
 
 export function InlineAddTask({
   projectId,
@@ -22,6 +23,7 @@ export function InlineAddTask({
   const { notify } = useUndo();
   const [open, setOpen] = useState(defaultOpen);
   const [title, setTitle] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState(String(TASK_ESTIMATE_DEFAULT));
   const [error, setError] = useState<InlineError | null>(null);
   const [pending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,6 +56,7 @@ export function InlineAddTask({
     const form = new FormData();
     form.set("id", draftIdRef.current);
     form.set("title", trimmed);
+    form.set("durationMinutes", durationMinutes);
     form.set("projectId", projectId);
     if (stageId) form.set("stageId", stageId);
 
@@ -102,38 +105,56 @@ export function InlineAddTask({
         if (event.key === "Escape" && !pending) {
           event.preventDefault();
           setOpen(false);
+          setDurationMinutes(String(TASK_ESTIMATE_DEFAULT));
           setError(null);
         }
       }}
       className="space-y-2 border-t border-line bg-bg/50 px-3 py-2"
     >
-      <div className="flex gap-2">
-        <input
-          ref={inputRef}
-          className="field min-w-0 flex-1"
-          name="title"
-          aria-label={m.projects.addTaskPlaceholder}
-          placeholder={m.projects.addTaskPlaceholder}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          maxLength={TITLE_MAX}
-          autoComplete="off"
-          disabled={pending}
-        />
-        <button type="submit" className="button button-primary px-3" disabled={pending}>
-          {m.projects.addTaskSave}
-        </button>
-        <button
-          type="button"
-          className="button button-quiet px-3"
-          disabled={pending}
-          onClick={() => {
-            setOpen(false);
-            setError(null);
-          }}
-        >
-          {m.projects.addTaskClose}
-        </button>
+      <div className="flex flex-wrap gap-2">
+        <div className="flex min-w-0 flex-1 basis-52 gap-1.5 sm:gap-2">
+          <input
+            ref={inputRef}
+            className="field min-w-0 flex-1"
+            name="title"
+            aria-label={m.projects.addTaskPlaceholder}
+            placeholder={m.projects.addTaskPlaceholder}
+            value={title}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              setError((cur) => (cur?.unauthenticated ? cur : null));
+            }}
+            maxLength={TITLE_MAX}
+            autoComplete="off"
+            disabled={pending}
+          />
+          <EstimateSelect
+            compact
+            value={durationMinutes}
+            onChange={(value) => {
+              setDurationMinutes(value);
+              setError((cur) => (cur?.unauthenticated ? cur : null));
+            }}
+            disabled={pending}
+          />
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <button type="submit" className="button button-primary px-3" disabled={pending}>
+            {m.projects.addTaskSave}
+          </button>
+          <button
+            type="button"
+            className="button button-quiet px-3"
+            disabled={pending}
+            onClick={() => {
+              setOpen(false);
+              setDurationMinutes(String(TASK_ESTIMATE_DEFAULT));
+              setError(null);
+            }}
+          >
+            {m.projects.addTaskClose}
+          </button>
+        </div>
       </div>
       {error && <ActionAlert error={error} />}
     </form>

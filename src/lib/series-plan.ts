@@ -16,6 +16,7 @@ export const TEMPLATE_FIELDS = [
   "remindMinutes",
   "important",
   "urgent",
+  "checklist",
 ] as const;
 
 export type SeriesTemplateField = typeof TEMPLATE_FIELDS[number];
@@ -34,6 +35,7 @@ export type TemplateShape = {
   remindMinutes: number | null;
   important: boolean | null;
   urgent: boolean | null;
+  checklist?: { id: string; text: string; done: boolean }[];
 };
 
 export function seriesHorizon(today: string): string {
@@ -65,6 +67,7 @@ export function normSeriesField<K extends SeriesTemplateField>(field: K, value: 
 export function changedTemplateFields(before: TemplateShape, after: TemplateShape): SeriesTemplateField[] {
   const changed: SeriesTemplateField[] = [];
   for (const field of TEMPLATE_FIELDS) {
+    if (field === "checklist") continue;
     if (normSeriesField(field, before[field]) !== normSeriesField(field, after[field])) {
       changed.push(field);
     }

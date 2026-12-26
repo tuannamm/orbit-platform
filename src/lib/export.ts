@@ -24,6 +24,7 @@ export async function exportData(userId: string, now = new Date()) {
       dueDate: tasks.dueDate, startTime: tasks.startTime, durationMinutes: tasks.durationMinutes,
       important: tasks.important, urgent: tasks.urgent,
       travelMinutes: tasks.travelMinutes, remindMinutes: tasks.remindMinutes,
+      checklist: tasks.checklist,
       completedAt: tasks.completedAt, createdAt: tasks.createdAt,
     }).from(tasks).where(and(eq(tasks.userId, userId), isNull(tasks.deletedAt)));
     const owned = and(eq(projects.userId, userId), isNull(projects.deletedAt));
@@ -40,6 +41,7 @@ export async function exportData(userId: string, now = new Date()) {
       categoryId: taskSeries.categoryId, projectId: taskSeries.projectId, stageId: taskSeries.stageId,
       startTime: taskSeries.startTime, durationMinutes: taskSeries.durationMinutes, travelMinutes: taskSeries.travelMinutes,
       remindMinutes: taskSeries.remindMinutes, important: taskSeries.important, urgent: taskSeries.urgent,
+      checklist: taskSeries.checklist,
       createdUntil: taskSeries.createdUntil, stoppedAt: taskSeries.stoppedAt, createdAt: taskSeries.createdAt,
     }).from(taskSeries).where(eq(taskSeries.userId, userId));
     for (const series of seriesRows) {

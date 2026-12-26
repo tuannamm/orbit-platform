@@ -3,6 +3,7 @@
 import { useMessages, useLocale } from "@/lib/i18n/provider";
 
 import { CategoryPicker } from "@/components/category-picker";
+import { EstimateSelect } from "@/components/estimate-select";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { addTask } from "@/app/actions";
 import {
@@ -15,14 +16,13 @@ import { useUndo } from "@/components/undo-toast";
 import { usePathname } from "next/navigation";
 import { useDraftStore } from "@/components/draft-store";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
-import { ACTION_ERROR, callTaskAction, localDate, TITLE_MAX } from "@/lib/tasks";
-import { formatCompactDate, formatDuration, formatTime } from "@/lib/i18n/format";
+import { ACTION_ERROR, callTaskAction, localDate, TASK_ESTIMATE_DEFAULT, TITLE_MAX } from "@/lib/tasks";
+import { formatCompactDate, formatTime } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 
 function formatQuickSummary(
   plannedDate: string | null,
   startTime: string,
-  durationMinutes: string,
   today: string,
   locale: Locale,
 ): string {
@@ -31,10 +31,6 @@ function formatQuickSummary(
     parts.push(formatCompactDate(plannedDate, locale, today));
   }
   if (startTime) parts.push(formatTime(startTime, locale));
-  if (durationMinutes) {
-    const num = Number(durationMinutes);
-    if (Number.isFinite(num) && num > 0) parts.push(formatDuration(num, locale));
-  }
   return parts.join(", ");
 }
 
@@ -49,7 +45,7 @@ export function QuickAdd({ today }: { today: string }) {
   const [title, setTitle] = useState("");
   const [plannedDate, setPlannedDate] = useState<string | null>(null);
   const [startTime, setStartTime] = useState("");
-  const [durationMinutes, setDurationMinutes] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState(String(TASK_ESTIMATE_DEFAULT));
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState<InlineError | null>(null);
   const [pending, startTransition] = useTransition();
@@ -60,15 +56,14 @@ export function QuickAdd({ today }: { today: string }) {
     latestRef.current = { title, plannedDate, startTime, durationMinutes };
   }, [title, plannedDate, startTime, durationMinutes]);
 
-  const hasSchedule = Boolean(plannedDate || startTime || durationMinutes);
+  const hasSchedule = Boolean(plannedDate || startTime);
   const summaryText = hasSchedule
-    ? formatQuickSummary(plannedDate, startTime, durationMinutes, today, locale)
+    ? formatQuickSummary(plannedDate, startTime, today, locale)
     : "";
 
   function clearSchedule() {
     setPlannedDate(null);
     setStartTime("");
-    setDurationMinutes("");
   }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -100,13 +95,12 @@ export function QuickAdd({ today }: { today: string }) {
         const cur = latestRef.current;
         const detailsUnchanged =
           cur.plannedDate === submitted.plannedDate &&
-          cur.startTime === submitted.startTime &&
-          cur.durationMinutes === submitted.durationMinutes;
+          cur.startTime === submitted.startTime;
 
         if (cur.title === submitted.title) setTitle("");
         if (cur.plannedDate === submitted.plannedDate) setPlannedDate(null);
         if (cur.startTime === submitted.startTime) setStartTime("");
-        if (cur.durationMinutes === submitted.durationMinutes) setDurationMinutes("");
+        if (cur.durationMinutes === submitted.durationMinutes) setDurationMinutes(String(TASK_ESTIMATE_DEFAULT));
         if (detailsUnchanged) setExpanded(false);
         notify(withReminderWarning(submitted.plannedDate ? m.quickAdd.taskAdded : m.quickAdd.savedToInbox, result.reminderWarning, m.actionAlert.reminderWarning));
       } finally {
@@ -119,15 +113,18 @@ export function QuickAdd({ today }: { today: string }) {
 
   return (
     <form noValidate data-quick-add="true" onSubmit={handleSubmit} className={pathname === "/calendar" ? "hidden space-y-2 min-[960px]:block" : "space-y-2"}>
-      <div className="flex gap-2">
+      <div className="flex gap-1.5 sm:gap-2">
         <div className="relative min-w-0 flex-1">
           <input
-            className="field pr-12"
+            className="field pl-2.5 pr-11 sm:pl-3 sm:pr-12"
             name="title"
             aria-label={m.quickAdd.titleLabel}
             placeholder={m.quickAdd.titlePlaceholder}
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              setError((cur) => (cur?.unauthenticated ? cur : null));
+            }}
             maxLength={TITLE_MAX}
             autoComplete="off"
             aria-required="true"
@@ -158,7 +155,16 @@ export function QuickAdd({ today }: { today: string }) {
             </svg>
           </button>
         </div>
-        <button type="submit" className="button button-primary" disabled={pending}>
+        <EstimateSelect
+          compact
+          value={durationMinutes}
+          onChange={(value) => {
+            setDurationMinutes(value);
+            setError((cur) => (cur?.unauthenticated ? cur : null));
+          }}
+          disabled={pending}
+        />
+        <button type="submit" className="button button-primary min-w-11 px-3 sm:px-4" disabled={pending}>
           {m.quickAdd.save}
         </button>
       </div>
@@ -177,7 +183,7 @@ export function QuickAdd({ today }: { today: string }) {
       )}
 
       {expanded && (
-        <div className="grid gap-3 rounded-xl border border-line bg-surface p-3 sm:grid-cols-3">
+        <div className="grid gap-3 rounded-xl border border-line bg-surface p-3 sm:grid-cols-2">
           <DatePickerField
             name="plannedDate"
             label={m.quickAdd.plannedDay}
@@ -201,26 +207,8 @@ export function QuickAdd({ today }: { today: string }) {
                 const val = event.target.value;
                 setStartTime(val);
                 if (val && !plannedDate) setPlannedDate(localDate());
-                if (val && !durationMinutes) setDurationMinutes("30");
               }}
             />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-            {m.quickAdd.estimatedDuration}
-            <select
-              className="field font-normal"
-              name="durationMinutes"
-              value={durationMinutes}
-              onChange={(event) => setDurationMinutes(event.target.value)}
-            >
-              <option value="">{m.quickAdd.notSet}</option>
-              <option value="15">{m.quickAdd.quarterHour}</option>
-              <option value="30">{m.quickAdd.halfHour}</option>
-              <option value="45">{m.quickAdd.threeQuarterHour}</option>
-              <option value="60">{m.quickAdd.oneHour}</option>
-              <option value="90">{m.quickAdd.hourAndHalf}</option>
-              <option value="120">{m.quickAdd.twoHours}</option>
-            </select>
           </label>
         </div>
       )}

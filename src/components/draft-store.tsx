@@ -90,6 +90,9 @@ export function taskDraftUpdate(task: Task, fields: TaskDraftFields) {
   if (fields.repeatsWeekly !== Boolean(task.repeatsWeekly) || (fields.repeatsWeekly && !fields.plannedDate)) {
     entries.push(["repeatsWeekly", fields.repeatsWeekly ? "true" : "false"]);
   }
+  if (!fields.durationMinutes && !entries.some(([entryKey]) => entryKey === "durationMinutes")) {
+    entries.push(["durationMinutes", ""]);
+  }
   return entries;
 }
 

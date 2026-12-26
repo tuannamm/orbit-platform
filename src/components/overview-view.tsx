@@ -1,10 +1,11 @@
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { ProjectLabel } from "./project-label";
+import { ChecklistMark } from "./checklist";
 import Link from "next/link";
 import type { Category } from "@/lib/categories";
 import { topCategories, type Overview } from "@/lib/overview";
 import { parseIsoDate } from "@/lib/ui-dates";
-import { formatCompactDate, formatDuration, formatDurationCompact, formatDateCompact, formatTime } from "@/lib/i18n/format";
+import { formatCompactDate, formatDuration, formatHours, formatDateCompact, formatTime } from "@/lib/i18n/format";
 import { OverviewAddEvent } from "./overview-add-event";
 
 const dayHref = (date: string) => `/?date=${date}`;
@@ -77,7 +78,15 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                 ]).filter((group) => group.count > 0).map((group) => <div key={group.href} className="px-4 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-x-2"><h3 className="text-sm font-semibold">{group.title}</h3><Link href={group.href} aria-label={group.all(group.count)} className={linkClass}>{m.common.showAll(group.count)}</Link></div>
                   <ul>{group.tasks.slice(0, 3).map((task) => <li key={task.id}>
-                    <Link href={group.href} className="flex min-h-11 flex-col items-start justify-center rounded py-1 text-sm hover:bg-surface-2 active:bg-surface-2"><span className="line-clamp-2 wrap-anywhere">{task.title}</span><ProjectLabel name={task.projectName} /></Link>
+                    <Link href={group.href} className="flex min-h-11 flex-col items-start justify-center rounded py-1 text-sm hover:bg-surface-2 active:bg-surface-2">
+                      <span className="line-clamp-2 wrap-anywhere">{task.title}</span>
+                      {(task.projectName || (task.checklist?.length ?? 0) > 0) && (
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                          <ChecklistMark items={task.checklist} />
+                          <ProjectLabel name={task.projectName} />
+                        </span>
+                      )}
+                    </Link>
                   </li>)}</ul>
                 </div>)}
                 {attention.quietProjects.length > 0 && <div className="px-4 py-2">
@@ -107,11 +116,11 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                 <p id="overview-load-note" className="mb-3 text-xs leading-relaxed text-muted">{m.overviewView.scheduledTimeHint}</p>
                 <ul className="grid grid-cols-7 gap-1" aria-describedby="overview-load-note">
                   {data.load.map((day) => <li key={day.date} className="min-w-0">
-                    <Link href={dayHref(day.date)} aria-current={day.date === data.today ? "date" : undefined} aria-label={m.common.dayLoad(dayLabel(day.date), day.date === data.today, formatDuration(day.minutes, locale), day.items, day.minutes >= 480)} className={`flex h-full min-w-0 flex-col items-center rounded-lg px-0.5 py-2 text-center hover:bg-surface-2 active:bg-surface-2 ${day.date === data.today ? "bg-surface-2" : ""}`}>
+                    <Link href={dayHref(day.date)} aria-current={day.date === data.today ? "date" : undefined} aria-label={m.common.dayLoad(dayLabel(day.date), day.date === data.today, formatHours(day.minutes, locale, "long"), day.items, day.minutes >= 480)} className={`flex h-full min-w-0 flex-col items-center rounded-lg px-0.5 py-2 text-center hover:bg-surface-2 active:bg-surface-2 ${day.date === data.today ? "bg-surface-2" : ""}`}>
                       <span className={`text-xs ${day.date === data.today ? "font-bold text-accent" : "text-muted"}`}>{m.dates.weekdaysShort[parseIsoDate(day.date).dayOfWeek]}</span>
                       <span className="mt-1 min-h-14 text-xs tabular-nums text-muted wrap-anywhere">{day.date === data.today ? m.overviewView.today : formatDateCompact(day.date, data.today, locale)}</span>
                       <span aria-hidden="true" className="mt-3 flex h-20 w-full max-w-6 items-end border-b border-line"><span className={`w-full rounded-t-sm ${day.minutes >= 480 ? "bg-warn-ink" : "bg-accent"}`} style={{ height: `${day.minutes / loadMax * 100}%` }} /></span>
-                      <span className={`mt-2 text-xs font-medium tabular-nums wrap-anywhere ${day.minutes ? "" : "text-muted"}`}>{formatDurationCompact(day.minutes, locale)}</span>
+                      <span className={`mt-2 text-xs font-medium tabular-nums wrap-anywhere ${day.minutes ? "" : "text-muted"}`}>{formatHours(day.minutes, locale, "compact")}</span>
                       <span className={`mt-1 text-xs leading-tight wrap-anywhere ${day.minutes >= 480 ? "text-warn-ink" : "text-muted"}`}>{day.minutes >= 480 ? m.overviewView.veryBusy : "\u00a0"}</span>
                     </Link>
                   </li>)}
@@ -126,8 +135,8 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                 <p className="mt-1 text-xs leading-relaxed text-muted">{m.overviewView.estimatedTimeHint}</p>
                 <ul className="mt-3 space-y-1">
                   {categoryRows.map((row) => <li key={row.categoryId ?? "uncategorized"}>
-                    <Link href={weekHref} aria-label={m.overviewView.categoryTime(row.name, m.overviewView.spokenDuration(Math.floor(row.doneMinutes / 60), row.doneMinutes % 60), m.overviewView.spokenDuration(Math.floor(row.totalMinutes / 60), row.totalMinutes % 60))} className="block rounded py-2 hover:bg-surface-2 active:bg-surface-2">
-                      <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 line-clamp-2 wrap-anywhere">{row.name}</span><span className="shrink-0 whitespace-nowrap tabular-nums">{formatDuration(row.doneMinutes, locale)} <span className="text-muted">/ {formatDuration(row.totalMinutes, locale)}</span></span></span>
+                    <Link href={weekHref} aria-label={m.overviewView.categoryTime(row.name, formatHours(row.doneMinutes, locale, "long"), formatHours(row.totalMinutes, locale, "long"))} className="block rounded py-2 hover:bg-surface-2 active:bg-surface-2">
+                      <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 line-clamp-2 wrap-anywhere">{row.name}</span><span className="shrink-0 whitespace-nowrap tabular-nums">{formatHours(row.doneMinutes, locale)} <span className="text-muted">/ {formatHours(row.totalMinutes, locale)}</span></span></span>
                       <span aria-hidden="true" className="mt-2 block h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full overflow-hidden rounded-full" style={{ backgroundColor: `color-mix(in srgb, var(--cat-${row.color}) 40%, transparent)`, width: `${row.totalMinutes / categoryMax * 100}%` }}><span className="block h-full" style={{ backgroundColor: `var(--cat-${row.color})`, width: `${row.doneMinutes / row.totalMinutes * 100}%` }} /></span></span>
                     </Link>
                   </li>)}

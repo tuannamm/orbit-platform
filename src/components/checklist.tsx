@@ -1,0 +1,600 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  addChecklistItems,
+  applySeriesChanges,
+  deleteChecklistItem,
+  moveChecklistItem,
+  renameChecklistItem,
+  restoreChecklistItem,
+  toggleChecklistItem,
+  type SeriesApply,
+} from "@/app/actions";
+import type { ChecklistItem } from "@/lib/checklist";
+import { prepareChecklistSubmission } from "@/lib/checklist-draft";
+import { ActionAlert, type InlineError } from "./action-alert";
+import { useUndo } from "./undo-toast";
+import { useMessages } from "@/lib/i18n/provider";
+import { isTitleDoubleTap, type TitleTap } from "@/lib/item-title";
+import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
+
+const CHECKLIST_LIMIT = 50;
+const CHECKLIST_TEXT_MAX = 200;
+
+function splitLines(raw: string): string[] {
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+function ListIcon({ className = "size-3.5 shrink-0" }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      <path d="M4 6h.01M4 12h.01M4 18h.01" />
+    </svg>
+  );
+}
+
+export function ChecklistMark({ items }: { items: readonly ChecklistItem[] | null | undefined }) {
+  const m = useMessages();
+  if (!Array.isArray(items) || items.length === 0) return null;
+  let done = 0;
+  for (const item of items) {
+    if (item.done) done += 1;
+  }
+  return (
+    <span className="inline-flex items-center gap-1 tabular-nums">
+      <ListIcon />
+      <span className="sr-only">{m.checklist.progressLabel(done, items.length)}</span>
+      <span aria-hidden="true">{done}/{items.length}</span>
+    </span>
+  );
+}
+
+function offerSeriesApply(
+  notify: ReturnType<typeof useUndo>["notify"],
+  m: ReturnType<typeof useMessages>,
+  message: string,
+  seriesApply?: SeriesApply,
+) {
+  if (!seriesApply) return;
+  notify(
+    message,
+    async () => {
+      const applied = await callTaskAction(() => applySeriesChanges(seriesApply), ACTION_ERROR.update);
+      if (!applied.ok) {
+        notify(applied.error, undefined, { unauthenticated: applied.code === "unauthenticated" });
+        return;
+      }
+      notify(m.series.appliedToLater);
+    },
+    { actionLabel: m.series.applyToLater },
+  );
+}
+
+function ChecklistRow({
+  item,
+  index,
+  total,
+  menuOpen,
+  onToggleMenu,
+  onCloseMenu,
+  onToggle,
+  onRename,
+  onMove,
+  onDelete,
+}: {
+  item: ChecklistItem;
+  index: number;
+  total: number;
+  menuOpen: boolean;
+  onToggleMenu: () => void;
+  onCloseMenu: () => void;
+  onToggle: (done: boolean) => void;
+  onRename: (text: string) => Promise<boolean>;
+  onMove: (direction: "up" | "down") => void;
+  onDelete: () => void;
+}) {
+  const m = useMessages();
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(item.text);
+  const [saving, setSaving] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const previousTap = useRef<TitleTap | null>(null);
+  const openedByTap = useRef(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const dirty = renaming && draft.trim() !== item.text;
+
+  useEffect(() => {
+    if (!renaming) return;
+    window.getSelection()?.removeAllRanges();
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [renaming]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        onCloseMenu();
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseMenu();
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [menuOpen, onCloseMenu]);
+
+  function startRename(byTap = false) {
+    onCloseMenu();
+    setDraft(item.text);
+    openedByTap.current = byTap;
+    setRenaming(true);
+  }
+
+  async function commitRename() {
+    if (saving) return;
+    const trimmed = draft.trim();
+    if (!trimmed) {
+      setDraft(item.text);
+      setRenaming(false);
+      return;
+    }
+    if (trimmed === item.text) {
+      setRenaming(false);
+      return;
+    }
+    setSaving(true);
+    const ok = await onRename(trimmed);
+    setSaving(false);
+    if (ok) {
+      setRenaming(false);
+    } else {
+      inputRef.current?.focus({ preventScroll: true });
+    }
+  }
+
+  return (
+    <div className="relative flex min-h-11 items-center border-b border-line/70 last:border-b-0">
+      <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+        <input
+          type="checkbox"
+          className="size-[18px] accent-accent"
+          aria-label={m.checklist.doneLabel(item.text)}
+          checked={item.done}
+          onChange={() => onToggle(!item.done)}
+        />
+      </label>
+
+      <div className="min-w-0 flex-1">
+        {renaming ? (
+          <textarea
+            ref={inputRef}
+            data-checklist-rename=""
+            data-unsaved={dirty ? "" : undefined}
+            aria-label={m.checklist.itemText}
+            rows={1}
+            maxLength={CHECKLIST_TEXT_MAX}
+            value={draft}
+            disabled={saving}
+            onChange={(event) => {
+              openedByTap.current = false;
+              setDraft(event.target.value);
+            }}
+            onPointerDown={() => { openedByTap.current = false; }}
+            onSelect={(event) => {
+              const el = event.currentTarget;
+              if (!openedByTap.current || el.value.length === 0) return;
+              if (el.selectionStart === 0 && el.selectionEnd === el.value.length) {
+                openedByTap.current = false;
+                el.setSelectionRange(el.value.length, el.value.length);
+              }
+            }}
+            onBlur={() => {
+              openedByTap.current = false;
+              void commitRename();
+            }}
+            onKeyDown={(event) => {
+              openedByTap.current = false;
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setDraft(item.text);
+                setRenaming(false);
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+                event.stopPropagation();
+                void commitRename();
+              }
+            }}
+            className="min-h-11 w-full min-w-0 touch-manipulation resize-none rounded border border-line bg-surface px-2 py-2.5 text-sm leading-snug text-ink [field-sizing:content]"
+          />
+        ) : (
+          <button
+            type="button"
+            className="flex min-h-11 w-full min-w-0 cursor-pointer touch-manipulation select-none items-center py-2 text-left text-sm leading-snug"
+            aria-label={m.checklist.renameLabel(item.text)}
+            onMouseDown={(event) => { if (event.detail >= 2) event.preventDefault(); }}
+            onDoubleClick={(event) => event.preventDefault()}
+            onClick={(event) => {
+              if (event.detail === 0) {
+                startRename(false);
+                return;
+              }
+              const tap = { at: event.timeStamp, x: event.clientX, y: event.clientY };
+              const doubleTap =
+                (event.detail >= 2 && (event.nativeEvent as PointerEvent).pointerType !== "touch") ||
+                (event.detail > 0 && isTitleDoubleTap(previousTap.current, tap));
+              previousTap.current = event.detail > 0 ? tap : null;
+              if (doubleTap) {
+                previousTap.current = null;
+                startRename(true);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === "F2") {
+                event.preventDefault();
+                event.stopPropagation();
+                startRename(false);
+              }
+            }}
+          >
+            <span className={`block min-w-0 wrap-anywhere ${item.done ? "text-muted line-through" : "text-ink"}`}>
+              {item.text}
+            </span>
+          </button>
+        )}
+      </div>
+
+      <div ref={menuRef} className="relative flex shrink-0 items-center">
+        <button
+          type="button"
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink"
+          aria-label={m.checklist.itemMenu(item.text)}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleMenu();
+          }}
+        >
+          <svg className="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="12" cy="5" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="12" cy="19" r="1.8" />
+          </svg>
+        </button>
+
+        {menuOpen && (
+          <div
+            role="menu"
+            className="absolute right-11 top-1 z-20 flex w-max flex-col rounded-xl border border-line bg-surface p-1 shadow-lg"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              disabled={index === 0}
+              className="flex min-h-11 w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3 text-left text-sm text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={(event) => {
+                event.stopPropagation();
+                onCloseMenu();
+                onMove("up");
+              }}
+            >
+              <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path d="m18 15-6-6-6 6" />
+              </svg>
+              {m.checklist.moveUp}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={index === total - 1}
+              className="flex min-h-11 w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3 text-left text-sm text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={(event) => {
+                event.stopPropagation();
+                onCloseMenu();
+                onMove("down");
+              }}
+            >
+              <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+              {m.checklist.moveDown}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex min-h-11 w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3 text-left text-sm text-danger hover:bg-surface-2"
+              onClick={(event) => {
+                event.stopPropagation();
+                onCloseMenu();
+                onDelete();
+              }}
+            >
+              <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+              {m.checklist.delete}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ChecklistEditor({
+  taskId,
+  initialItems,
+}: {
+  taskId: string;
+  initialItems: readonly ChecklistItem[] | null | undefined;
+}) {
+  const m = useMessages();
+  const { notify } = useUndo();
+  const [items, setItems] = useState<ChecklistItem[]>(() => (Array.isArray(initialItems) ? initialItems : []));
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<InlineError | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const addRef = useRef<HTMLTextAreaElement>(null);
+  const pendingDraftIds = useRef<Map<string, string>>(new Map());
+  const restoreFocus = useRef(false);
+
+  // Sync from server props when the task refreshes and no write is currently in flight.
+  const [prevInitial, setPrevInitial] = useState(initialItems);
+  if (prevInitial !== initialItems) {
+    setPrevInitial(initialItems);
+    if (!adding && Array.isArray(initialItems)) {
+      setItems(initialItems);
+    }
+  }
+
+  useEffect(() => {
+    if (!adding && restoreFocus.current) {
+      restoreFocus.current = false;
+      addRef.current?.focus({ preventScroll: true });
+    }
+  }, [adding]);
+
+  const doneCount = items.reduce((acc, item) => acc + (item.done ? 1 : 0), 0);
+  const hasItems = items.length > 0;
+
+  async function submitLines(lines: string[], restoreTextOnError: string, keepFocus: boolean) {
+    if (lines.length === 0) return;
+    if (items.length + lines.length > CHECKLIST_LIMIT) {
+      setError({ message: "checklistLimit", unauthenticated: false });
+      return;
+    }
+    const oversized = lines.some((line) => [...line].length > CHECKLIST_TEXT_MAX);
+    if (oversized) {
+      setError({ message: "checklistTextLength", unauthenticated: false });
+      return;
+    }
+
+    const { payload, nextPending } = prepareChecklistSubmission(pendingDraftIds.current, lines);
+    pendingDraftIds.current = nextPending;
+
+    setError(null);
+    setAdding(true);
+    restoreFocus.current = keepFocus;
+    try {
+      const result = await callTaskAction(() => addChecklistItems(taskId, payload), ACTION_ERROR.save);
+      if (!result.ok) {
+        setDraft(restoreTextOnError);
+        setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
+        return;
+      }
+      pendingDraftIds.current.clear();
+      setItems(result.data.items);
+      setDraft("");
+      offerSeriesApply(notify, m, m.checklist.added, result.data.seriesApply);
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleToggle(item: ChecklistItem, nextDone: boolean) {
+    const previous = items;
+    setError(null);
+    setItems((current) => current.map((entry) => (entry.id === item.id ? { ...entry, done: nextDone } : entry)));
+    const result = await callTaskAction(() => toggleChecklistItem(taskId, item.id, nextDone), ACTION_ERROR.update);
+    if (!result.ok) {
+      setItems(previous);
+      setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
+      return;
+    }
+    setItems(result.data.items);
+  }
+
+  async function handleRename(item: ChecklistItem, text: string): Promise<boolean> {
+    if ([...text].length > CHECKLIST_TEXT_MAX) {
+      setError({ message: "checklistTextLength", unauthenticated: false });
+      return false;
+    }
+    setError(null);
+    const result = await callTaskAction(() => renameChecklistItem(taskId, item.id, text), ACTION_ERROR.update);
+    if (!result.ok) {
+      setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
+      return false;
+    }
+    setItems(result.data.items);
+    offerSeriesApply(notify, m, m.checklist.updated, result.data.seriesApply);
+    return true;
+  }
+
+  async function handleMove(item: ChecklistItem, direction: "up" | "down") {
+    const previous = items;
+    const index = items.findIndex((entry) => entry.id === item.id);
+    const swapWith = direction === "up" ? index - 1 : index + 1;
+    if (index === -1 || swapWith < 0 || swapWith >= items.length) return;
+    const overId = items[swapWith].id;
+    const optimistic = [...items];
+    [optimistic[index], optimistic[swapWith]] = [optimistic[swapWith], optimistic[index]];
+    setError(null);
+    setItems(optimistic);
+    const result = await callTaskAction(() => moveChecklistItem(taskId, item.id, direction, overId), ACTION_ERROR.update);
+    if (!result.ok) {
+      setItems(previous);
+      setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
+      return;
+    }
+    setItems(result.data.items);
+    offerSeriesApply(notify, m, m.checklist.updated, result.data.seriesApply);
+  }
+
+  async function handleDelete(item: ChecklistItem) {
+    const previous = items;
+    setOpenMenuId(null);
+    setError(null);
+    setItems((current) => current.filter((entry) => entry.id !== item.id));
+    const result = await callTaskAction(() => deleteChecklistItem(taskId, item.id), ACTION_ERROR.delete);
+    if (!result.ok) {
+      setItems(previous);
+      setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
+      return;
+    }
+    setItems(result.data.items);
+    const undo = result.data.undo;
+    if (undo) {
+      const seriesApply = result.data.seriesApply;
+      notify(
+        m.checklist.deleted,
+        async () => {
+          const restored = await callTaskAction(() => restoreChecklistItem(undo), ACTION_ERROR.save);
+          if (!restored.ok) {
+            notify(restored.error, undefined, { unauthenticated: restored.code === "unauthenticated" });
+            return;
+          }
+          setItems(restored.data.items);
+          offerSeriesApply(notify, m, m.checklist.restored, restored.data.seriesApply);
+        },
+        seriesApply
+          ? {
+              secondaryAction: {
+                label: m.series.applyToLater,
+                onAction: async () => {
+                  const applied = await callTaskAction(() => applySeriesChanges(seriesApply), ACTION_ERROR.update);
+                  if (!applied.ok) {
+                    notify(applied.error, undefined, { unauthenticated: applied.code === "unauthenticated" });
+                    return;
+                  }
+                  notify(m.series.appliedToLater);
+                },
+              },
+            }
+          : undefined,
+      );
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1" data-checklist="">
+      {hasItems && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-ink">{m.checklist.title}</span>
+          <span className="text-xs font-medium text-muted tabular-nums">
+            {doneCount}/{items.length}
+          </span>
+        </div>
+      )}
+
+      {hasItems && (
+        <div className="rounded-xl border border-line bg-surface">
+          {items.map((item, index) => (
+            <ChecklistRow
+              key={item.id}
+              item={item}
+              index={index}
+              total={items.length}
+              menuOpen={openMenuId === item.id}
+              onToggleMenu={() => setOpenMenuId((current) => (current === item.id ? null : item.id))}
+              onCloseMenu={() => setOpenMenuId(null)}
+              onToggle={(done) => void handleToggle(item, done)}
+              onRename={(text) => handleRename(item, text)}
+              onMove={(direction) => void handleMove(item, direction)}
+              onDelete={() => void handleDelete(item)}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-center gap-1.5">
+        <textarea
+          ref={addRef}
+          rows={1}
+          data-checklist-add=""
+          data-unsaved={draft.trim().length > 0 ? "" : undefined}
+          aria-label={m.checklist.addItem}
+          placeholder={m.checklist.addItem}
+          value={draft}
+          disabled={adding}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            if (error) setError(null);
+          }}
+          onPaste={(event) => {
+            const text = event.clipboardData.getData("text");
+            if (!/\r|\n/.test(text)) return;
+            const lines = splitLines(text);
+            if (lines.length <= 1) return;
+            event.preventDefault();
+            const prefixLines = splitLines(draft);
+            const allLines = [...prefixLines, ...lines];
+            void submitLines(allLines, allLines.join("\n"), true);
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const lines = splitLines(draft);
+            if (lines.length === 0) return;
+            void submitLines(lines, draft, true);
+          }}
+          className="field min-h-11 min-w-0 flex-1 resize-none py-2.5 text-sm leading-snug font-normal [field-sizing:content]"
+        />
+        {draft.trim().length > 0 && (
+          <button
+            type="button"
+            className="button button-primary min-h-11 shrink-0 px-3 text-sm"
+            disabled={adding}
+            onClick={() => {
+              const lines = splitLines(draft);
+              if (lines.length === 0) return;
+              void submitLines(lines, draft, true);
+            }}
+          >
+            {m.checklist.add}
+          </button>
+        )}
+      </div>
+
+      {error && <ActionAlert error={error} />}
+    </div>
+  );
+}

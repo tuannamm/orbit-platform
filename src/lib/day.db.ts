@@ -173,14 +173,17 @@ test("database check constraints, actions, day view, month counts, soft delete/r
   assert.equal((await actions.addTask(formData({
     title: "Due only past",
     dueDate: "2026-12-22",
+    durationMinutes: "30",
   }))).ok, true);
   assert.equal((await actions.addTask(formData({
     title: "Due only today",
     dueDate: "2026-12-25",
+    durationMinutes: "30",
   }))).ok, true);
   assert.equal((await actions.addTask(formData({
     title: "Due only future",
     dueDate: "2026-12-27",
+    durationMinutes: "30",
   }))).ok, true);
 
   // Legacy 4-field updateTask keeps omitted timed fields unchanged.
@@ -314,6 +317,7 @@ test("database check constraints, actions, day view, month counts, soft delete/r
   assert.deepEqual(await actions.addTask(formData({
     title: "Old untimed done",
     plannedDate: "2026-12-20",
+    durationMinutes: "30",
   })), { ok: true });
   // Overlapping open event on 2026-12-20 to prove done timed task never triggers overlaps.
   assert.deepEqual(await actions.addEvent(formData({
@@ -527,29 +531,29 @@ test("idempotent addTask and addEvent handle retries, concurrency, soft-deleted 
   // Sequential and concurrent duplicate addTask with client id.
   const taskId = crypto.randomUUID();
   const [firstTaskRes, secondTaskRes] = await Promise.all([
-    actions.addTask(formData({ id: taskId, title: "Concurrent task" })),
-    actions.addTask(formData({ id: taskId, title: "Concurrent task" })),
+    actions.addTask(formData({ id: taskId, title: "Concurrent task", durationMinutes: "30" })),
+    actions.addTask(formData({ id: taskId, title: "Concurrent task", durationMinutes: "30" })),
   ]);
   assert.deepEqual(firstTaskRes, { ok: true });
   assert.deepEqual(secondTaskRes, { ok: true });
-  assert.deepEqual(await actions.addTask(formData({ id: taskId, title: "Retry changed title" })), { ok: true });
+  assert.deepEqual(await actions.addTask(formData({ id: taskId, title: "Retry changed title", durationMinutes: "30" })), { ok: true });
   const taskRows = await db.select().from(tasks).where(eq(tasks.id, taskId));
   assert.equal(taskRows.length, 1);
   assert.equal(taskRows[0].title, "Concurrent task");
 
   // Same user's soft-deleted task id returns ok without restoring or changing it.
   assert.deepEqual(await actions.deleteTask(taskId), { ok: true });
-  assert.deepEqual(await actions.addTask(formData({ id: taskId, title: "After delete" })), { ok: true });
+  assert.deepEqual(await actions.addTask(formData({ id: taskId, title: "After delete", durationMinutes: "30" })), { ok: true });
   const [deletedTask] = await db.select().from(tasks).where(eq(tasks.id, taskId));
   assert.ok(deletedTask.deletedAt !== null);
   assert.equal(deletedTask.title, "Concurrent task");
 
   // Another user's task id (soft-deleted and active) returns generic save error and leaves row intact.
   const activeTaskIdA = crypto.randomUUID();
-  assert.deepEqual(await actions.addTask(formData({ id: activeTaskIdA, title: "A active task" })), { ok: true });
+  assert.deepEqual(await actions.addTask(formData({ id: activeTaskIdA, title: "A active task", durationMinutes: "30" })), { ok: true });
   activeUser = { id: userB };
   for (const id of [activeTaskIdA, taskId]) {
-    const res = await actions.addTask(formData({ id, title: "B collision" }));
+    const res = await actions.addTask(formData({ id, title: "B collision", durationMinutes: "30" }));
     assert.deepEqual(res, { ok: false, code: "error", error: ACTION_ERROR.save });
   }
   const [untouchedTaskA] = await db.select().from(tasks).where(eq(tasks.id, activeTaskIdA));
@@ -557,8 +561,8 @@ test("idempotent addTask and addEvent handle retries, concurrency, soft-deleted 
   assert.equal(untouchedTaskA.title, "A active task");
 
   // Without id, identical adds still insert separate rows.
-  assert.deepEqual(await actions.addTask(formData({ title: "No id dup" })), { ok: true });
-  assert.deepEqual(await actions.addTask(formData({ title: "No id dup" })), { ok: true });
+  assert.deepEqual(await actions.addTask(formData({ title: "No id dup", durationMinutes: "30" })), { ok: true });
+  assert.deepEqual(await actions.addTask(formData({ title: "No id dup", durationMinutes: "30" })), { ok: true });
   assert.equal((await db.select().from(tasks).where(eq(tasks.userId, userB))).length, 2);
 
   // Sequential and concurrent duplicate addEvent with client id.
@@ -623,7 +627,7 @@ test("setTaskDone keeps the first completion time across repeated completes and 
   });
 
   const taskId = crypto.randomUUID();
-  assert.deepEqual(await actions.addTask(formData({ id: taskId, title: "Complete twice" })), { ok: true });
+  assert.deepEqual(await actions.addTask(formData({ id: taskId, title: "Complete twice", durationMinutes: "30" })), { ok: true });
   assert.deepEqual(await actions.setTaskDone(taskId, true), { ok: true });
 
   currentNow = day2Done;
@@ -659,7 +663,7 @@ test("concurrent partial edits of different fields preserve both edits", async (
   });
 
   const taskId = crypto.randomUUID();
-  assert.deepEqual(await actions.addTask(formData({ id: taskId, title: "Initial task", notes: "Initial note" })), { ok: true });
+  assert.deepEqual(await actions.addTask(formData({ id: taskId, title: "Initial task", notes: "Initial note", durationMinutes: "30" })), { ok: true });
   const [taskA, taskB] = await Promise.all([
     actions.updateTask(taskId, formData({ title: "Updated title" })),
     actions.updateTask(taskId, formData({ notes: "Updated notes", dueDate: "2026-12-30" })),

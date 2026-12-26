@@ -41,10 +41,10 @@ test("category ownership, assignment, reorder and stale undo", async t => {
   assert.equal((await x.deleteCategory(foreign.id)).ok, false);
   assert.equal((await x.moveCategory(other.id, "up")).ok, true);
   assert.equal((await getCategories(x.a))[0].id, other.id);
-  const input = { title: "x", categoryId: foreign.id, date: "2026-12-31", startTime: "23:40", plannedDate: "2026-12-31", durationMinutes: "40" };
+  const input = { title: "x", categoryId: foreign.id, date: "2026-12-31", startTime: "23:40", plannedDate: "2026-12-31", durationMinutes: "45" };
   assert.equal((await x.addTask(form(input))).ok, false);
   assert.equal((await x.addEvent(form(input))).ok, false);
-  const urgent = { id: crypto.randomUUID(), title: "x", durationMinutes: 10, displaced: [] };
+  const urgent = { id: crypto.randomUUID(), title: "x", durationMinutes: 15, displaced: [] };
   assert.equal((await x.addUrgent({ ...urgent, categoryId: foreign.id })).ok, false);
   const task = crypto.randomUUID(), event = crypto.randomUUID();
   assert.equal((await x.addTask(form({ ...input, id: task, categoryId: own.id }))).ok, true);
@@ -129,7 +129,7 @@ test("undo follows assignment edits only, including a change back to none", asyn
   const x = await setup(t);
   const [own, other] = await getCategories(x.a);
   const [first, second] = await db.insert(tasks).values([1, 2].map(() => ({
-    userId: x.a, title: "x", categoryId: own.id,
+    userId: x.a, title: "x", categoryId: own.id, durationMinutes: 30,
   }))).returning({ id: tasks.id });
   const deleted = await x.deleteCategory(own.id);
   assert.ok(deleted.ok);
@@ -155,7 +155,7 @@ test("review and urgent undo leave categories intact", async t => {
   assert.ok(decision.ok);
   assert.ok((await x.undoDecision(decision.data.undo)).ok);
   const id = crypto.randomUUID();
-  const urgent = await x.addUrgent({ id, title: "x", categoryId, durationMinutes: 5, displaced: [] });
+  const urgent = await x.addUrgent({ id, title: "x", categoryId, durationMinutes: 15, displaced: [] });
   assert.ok(urgent.ok && urgent.data.undo);
   const data = await exportData(x.a);
   assert.deepEqual(data.tasks.map(task => task.categoryId), [categoryId, categoryId]);

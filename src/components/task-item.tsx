@@ -5,9 +5,11 @@ import { ProjectLabel } from "./project-label";
 import { useProjectChoices } from "./project-store";
 import { ItemTitle } from "./item-title";
 import { RepeatMark } from "./repeat-mark";
+import { ChecklistEditor, ChecklistMark } from "./checklist";
 import { taskPriority } from "@/lib/matrix";
 
 import { TravelSelect } from "@/components/travel-select";
+import { EstimateSelect, isEstimateErrorKey } from "@/components/estimate-select";
 import { SwipeRow } from "@/components/swipe-row";
 import { CategoryPicker } from "@/components/category-picker";
 import { CategoryLabel } from "@/components/category-label";
@@ -38,7 +40,7 @@ import {
   localDate,
   NOTES_MAX,
 } from "@/lib/tasks";
-import { formatDayMonth, formatDuration, formatShortTaskDate, formatTime } from "@/lib/i18n/format";
+import { formatDayMonth, formatHours, formatShortTaskDate, formatTime } from "@/lib/i18n/format";
 
 type TaskError = InlineError & { source: "row" | "form" };
 
@@ -140,8 +142,11 @@ export function TaskEditorForm({
 
   const [error, setError] = useState<(InlineError & { fields: TaskDraftFields }) | null>(null);
   const shownError = error && (error.unauthenticated || error.fields === fields) ? error : null;
+  const estimateError = shownError && isEstimateErrorKey(shownError.message) ? m.errors[shownError.message] : null;
+  const formError = shownError && !isEstimateErrorKey(shownError.message) ? shownError : null;
   const [pending, startTransition] = useTransition();
   const formRef = useCloseOnOutside();
+  const estimateRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
     if (!stored) openTask(task, today);
@@ -155,6 +160,12 @@ export function TaskEditorForm({
 
   function submitUpdate() {
     if (!acquireFlight(key)) return;
+    if (!fields.durationMinutes) {
+      releaseFlight(key);
+      setError({ message: "estimateRequired", unauthenticated: false, fields });
+      estimateRef.current?.focus({ preventScroll: true });
+      return;
+    }
     const changedEntries = taskDraftUpdate(baselineTask, fields);
     if (changedEntries.length === 0) {
       releaseFlight(key);
@@ -295,7 +306,7 @@ export function TaskEditorForm({
               </select>
             </label>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
               {m.taskItem.startTime}
               <input
@@ -309,32 +320,20 @@ export function TaskEditorForm({
                     startTime: val,
                     plannedDate:
                       val && !fields.plannedDate ? localDate() : fields.plannedDate,
-                    durationMinutes:
-                      val && !fields.durationMinutes ? "30" : fields.durationMinutes,
                   });
                 }}
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-              {m.taskItem.duration}
-              <select
-                className="field font-normal"
-                name="durationMinutes"
-                value={fields.durationMinutes}
-                onChange={(event) =>
-                  updateTaskDraft(task.id, { durationMinutes: event.target.value })
-                }
-              >
-                <option value="">{m.taskItem.notSet}</option>
-                <option value="15">{m.taskItem.quarterHour}</option>
-                <option value="30">{m.taskItem.halfHour}</option>
-                <option value="45">{m.taskItem.threeQuarterHour}</option>
-                <option value="60">{m.taskItem.oneHour}</option>
-                <option value="90">{m.taskItem.hourAndHalf}</option>
-                <option value="120">{m.taskItem.twoHours}</option>
-                <option value="180">{m.taskItem.threeHours}</option>
-              </select>
-            </label>
+            <EstimateSelect
+              selectRef={estimateRef}
+              value={fields.durationMinutes}
+              stored={baseline.durationMinutes}
+              disabled={pending}
+              error={estimateError}
+              onChange={(durationMinutes) =>
+                updateTaskDraft(task.id, { durationMinutes })
+              }
+            />
           </div>
           <div className="grid grid-cols-2 items-end gap-3">
             <TravelSelect value={fields.travelMinutes} stored={baseline.travelMinutes} onChange={(travelMinutes) => updateTaskDraft(task.id, { travelMinutes })} />
@@ -356,6 +355,7 @@ export function TaskEditorForm({
               />
             </label>
           </div>
+          <ChecklistEditor taskId={task.id} initialItems={task.checklist} />
           <div className="grid grid-cols-2 items-start gap-3">
             <DatePickerField
               name="dueDate"
@@ -380,27 +380,25 @@ export function TaskEditorForm({
               />
             </label>
           </div>
-      {shownError && <ActionAlert error={shownError} />}
+      {formError && <ActionAlert error={formError} />}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" className="button button-primary" disabled={pending}>
-            {m.taskItem.saveChanges}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {onCancel && !inlineTitle && (
+          <button
+            type="button"
+            className="button button-quiet"
+            disabled={pending}
+            onClick={() => {
+              closeDraft(key);
+              onCancel();
+            }}
+          >
+            {m.taskItem.close}
           </button>
-          {onCancel && !inlineTitle && (
-            <button
-              type="button"
-              className="button button-quiet"
-              disabled={pending}
-              onClick={() => {
-                closeDraft(key);
-                onCancel();
-              }}
-            >
-              {m.taskItem.close}
-            </button>
-          )}
-        </div>
+        )}
+        <button type="submit" className="button button-primary" disabled={pending}>
+          {m.taskItem.saveChanges}
+        </button>
       </div>
     </form>
   );
@@ -472,12 +470,10 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
             titleErrorVersion={drafts[key]?.titleErrorVersion}
             titleClassName={`font-medium ${done ? "text-muted line-through" : "text-ink"}`}
             badge={badge}
-            metadata={editing ? undefined : <>{((task.plannedDate && task.plannedDate !== today) ||
-            task.startTime ||
-            task.durationMinutes ||
-            task.dueDate || task.categoryId || task.repeatsWeekly || (showProject && projectName)) && (
+            metadata={editing ? undefined : (
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
               {task.repeatsWeekly && <RepeatMark />}
+              <ChecklistMark items={task.checklist} />
               {task.plannedDate && task.plannedDate !== today && (
                 <span>
                   <span className="sr-only">{m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale))}</span>
@@ -487,7 +483,20 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
               {showProject && <ProjectLabel name={projectName} />}
               <CategoryLabel categoryId={task.categoryId} />
               {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
-              {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
+              {task.durationMinutes ? (
+                <span>
+                  {locale === "en" ? (
+                    <>
+                      <span className="sr-only">{formatHours(task.durationMinutes, locale, "long")}</span>
+                      <span aria-hidden="true">{formatHours(task.durationMinutes, locale)}</span>
+                    </>
+                  ) : (
+                    formatHours(task.durationMinutes, locale)
+                  )}
+                </span>
+              ) : (
+                <span className="text-quiet">{m.estimate.missing}</span>
+              )}
               {task.dueDate && (
                 <span className={`inline-flex items-center gap-1 ${late ? "font-semibold text-warn-ink" : ""}`}>
                   <FlagIcon />
@@ -498,7 +507,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
                 </span>
               )}
             </span>
-          )}</>}
+          )}
           />
           {editing && <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={m.taskItem.close} onClick={closeEditor}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>}
           {!editing && trailing}

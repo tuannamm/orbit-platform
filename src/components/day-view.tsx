@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ItemTitle } from "./item-title";
 import { ProjectLabel } from "./project-label";
 import { RepeatMark } from "./repeat-mark";
+import { ChecklistMark } from "./checklist";
 import { CategoryLabel } from "@/components/category-label";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MatrixView } from "./matrix-view";
@@ -35,7 +36,7 @@ import {
   parseIsoDate,
 } from "@/lib/ui-dates";
 
-import { formatCompactDate, formatCountdown, formatDateCompact, formatDuration, formatFullDateAria, formatTime } from "@/lib/i18n/format";
+import { formatCompactDate, formatCountdown, formatDateCompact, formatDuration, formatFullDateAria, formatHours, formatTime } from "@/lib/i18n/format";
 
 function uniqueOverlaps(timed: TimedItem[]) {
   const seen = new Set<string>();
@@ -82,13 +83,33 @@ function TimedItemRow({
   const categoryId = item.kind === "task" ? item.task.categoryId : item.event.categoryId;
   const repeats = item.kind === "event" && item.event.repeatsWeekly;
   const taskRepeats = item.kind === "task" && Boolean(item.task.repeatsWeekly);
+  const hasChecklist = item.kind === "task" && (item.task.checklist?.length ?? 0) > 0;
+  const hasProject = item.kind === "task" && Boolean(item.task.projectName);
   const metadata = (
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
               {taskRepeats && <RepeatMark />}
+              {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
               {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
               <CategoryLabel categoryId={categoryId} />
               {repeats && <span>{categoryId ? "· " : ""}{m.dayView.repeatsWeekly}</span>}
-              <span>{categoryId || repeats || taskRepeats ? "· " : ""}{formatDuration(item.durationMinutes, locale)}</span>
+              {item.durationMinutes ? (
+                <span>
+                  {categoryId || repeats || taskRepeats || hasChecklist || hasProject ? "· " : ""}
+                  {locale === "en" ? (
+                    <>
+                      <span className="sr-only">{formatHours(item.durationMinutes, locale, "long")}</span>
+                      <span aria-hidden="true">{formatHours(item.durationMinutes, locale)}</span>
+                    </>
+                  ) : (
+                    formatHours(item.durationMinutes, locale)
+                  )}
+                </span>
+              ) : item.kind === "task" ? (
+                <span className="text-quiet">
+                  {categoryId || repeats || taskRepeats || hasChecklist || hasProject ? "· " : ""}
+                  {m.estimate.missing}
+                </span>
+              ) : null}
               {item.kind === "event" && item.event.location && <span className="wrap-anywhere">· {item.event.location}</span>}
             </div>
   );
@@ -457,7 +478,7 @@ export function DayView({
         {!hasSelectedQuadrant && <>
         {/* Quiet total line */}
         {totalMinutes > 0 && <p className="text-sm text-muted tabular-nums">
-          {m.dayView.scheduled(formatDuration(totalMinutes, locale), data.totals.travelMinutes > 0 ? formatDuration(data.totals.travelMinutes, locale) : null)}
+          {m.dayView.scheduled(formatHours(totalMinutes, locale), data.totals.travelMinutes > 0 ? formatDuration(data.totals.travelMinutes, locale) : null)}
         </p>}
 
         {/* Quiet actions row */}
@@ -574,7 +595,16 @@ export function DayView({
                       className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 border-b border-dashed border-line bg-bg/50 px-2 py-2 text-quiet sm:grid-cols-[84px_minmax(0,1fr)]"
                     >
                       <span className="text-sm font-medium tabular-nums">{formatTime(row.gap.start, locale)}</span>
-                      <span className="text-sm font-medium">{m.dayView.freeTime(formatDuration(row.gap.minutes, locale))}</span>
+                      <span className="text-sm font-medium">
+                        {locale === "en" ? (
+                          <>
+                            <span className="sr-only">{m.dayView.freeTime(formatHours(row.gap.minutes, locale, "long"))}</span>
+                            <span aria-hidden="true">{m.dayView.freeTime(formatHours(row.gap.minutes, locale))}</span>
+                          </>
+                        ) : (
+                          m.dayView.freeTime(formatHours(row.gap.minutes, locale))
+                        )}
+                      </span>
                     </li>
                   );
                 }

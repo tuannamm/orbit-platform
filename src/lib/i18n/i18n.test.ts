@@ -5,7 +5,7 @@ import { vi } from "./vi.ts";
 import { isLocale, resolveLocale } from "./locale.ts";
 import { messagesFor } from "./messages.ts";
 import { errorMessage, isErrorKey } from "./errors.ts";
-import { calendarHeading, formatDateCompact, formatDurationCompact, formatCompactDate, formatCountdown, formatDayMonth, formatDuration, formatFullDateAria, formatShortTaskDate, formatTime, vietnamDate } from "./format.ts";
+import { calendarHeading, formatDateCompact, formatHours, formatCompactDate, formatCountdown, formatDayMonth, formatDuration, formatFullDateAria, formatShortTaskDate, formatTime, vietnamDate } from "./format.ts";
 import { ValidationError, parseDuration, parseRemind, parseTravel, runTaskAction } from "../tasks.ts";
 
 test("clear-data confirmation distinguishes singular and plural counts", () => {
@@ -108,10 +108,26 @@ test("validation actions return typed nonpersonal error keys and optional numeri
 });
 
 
-test("compact dates and durations fit narrow columns and preserve Vietnamese labels", () => {
-  for (const [minutes, english, vietnamese] of [[0, "0m", "0p"], [30, "30m", "30p"], [60, "1h", "1h"], [90, "1h 30m", "1h30"], [480, "8h", "8h"]] as const) {
-    assert.equal(formatDurationCompact(minutes, "en"), english);
-    assert.equal(formatDurationCompact(minutes, "vi"), vietnamese);
+test("decimal hour formatter covers short, compact, long, and odd-minute totals in both languages", () => {
+  const cases: Array<[number, string, string, string, string, string, string]> = [
+    [0, "0 h", "0h", "0 hours", "0 giờ", "0h", "0 giờ"],
+    [15, "0.25 h", "0.25h", "0.25 hours", "0,25 giờ", "0,25h", "0,25 giờ"],
+    [25, "0.42 h", "0.42h", "0.42 hours", "0,42 giờ", "0,42h", "0,42 giờ"],
+    [30, "0.5 h", "0.5h", "0.5 hours", "0,5 giờ", "0,5h", "0,5 giờ"],
+    [45, "0.75 h", "0.75h", "0.75 hours", "0,75 giờ", "0,75h", "0,75 giờ"],
+    [60, "1 h", "1h", "1 hour", "1 giờ", "1h", "1 giờ"],
+    [70, "1.17 h", "1.17h", "1.17 hours", "1,17 giờ", "1,17h", "1,17 giờ"],
+    [90, "1.5 h", "1.5h", "1.5 hours", "1,5 giờ", "1,5h", "1,5 giờ"],
+    [600, "10 h", "10h", "10 hours", "10 giờ", "10h", "10 giờ"],
+    [720, "12 h", "12h", "12 hours", "12 giờ", "12h", "12 giờ"],
+  ];
+  for (const [minutes, enShort, enCompact, enLong, viShort, viCompact, viLong] of cases) {
+    assert.equal(formatHours(minutes, "en"), enShort);
+    assert.equal(formatHours(minutes, "en", "compact"), enCompact);
+    assert.equal(formatHours(minutes, "en", "long"), enLong);
+    assert.equal(formatHours(minutes, "vi"), viShort);
+    assert.equal(formatHours(minutes, "vi", "compact"), viCompact);
+    assert.equal(formatHours(minutes, "vi", "long"), viLong);
   }
   assert.equal(formatDateCompact("2026-12-25", "2026-12-31", "en"), "25 Dec");
   assert.equal(formatDateCompact("2027-01-01", "2026-12-31", "en"), "1 Jan 2027");

@@ -4,6 +4,7 @@ import { formatTime } from "@/lib/i18n/format";
 import { useMessages, useLocale } from "@/lib/i18n/provider";
 
 import { CategoryPicker } from "@/components/category-picker";
+import { EstimateSelect, isEstimateErrorKey } from "@/components/estimate-select";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -18,9 +19,7 @@ import {
   type UrgentPreview,
 } from "@/components/review-contract";
 import { useUndo } from "@/components/undo-toast";
-import { ACTION_ERROR, callTaskAction, TITLE_MAX } from "@/lib/tasks";
-
-const DURATION_PRESETS = [15, 30, 45, 60];
+import { ACTION_ERROR, callTaskAction, parseTaskEstimate, TASK_ESTIMATE_DEFAULT, TITLE_MAX, ValidationError } from "@/lib/tasks";
 
 type DisplaceChoice = "leave" | "tomorrow" | "inbox";
 
@@ -61,17 +60,31 @@ export function UrgentForm({
 
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-  const [duration, setDuration] = useState("30");
+  const [duration, setDuration] = useState(String(TASK_ESTIMATE_DEFAULT));
   const [mode, setMode] = useState<"now" | "later">("now");
   const [preview, setPreview] = useState<UrgentPreview | null>(null);
   const [choices, setChoices] = useState<Record<string, DisplaceChoice>>({});
   const [error, setError] = useState<InlineError | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const [pending, setPending] = useState(false);
+  const estimateError = error && isEstimateErrorKey(error.message) ? m.errors[error.message] : null;
+  const formError = error && !isEstimateErrorKey(error.message) ? error : null;
 
   useEffect(() => {
     titleInputRef.current?.focus();
   }, []);
+
+  function checkEstimate(): number | null {
+    try {
+      return parseTaskEstimate(duration);
+    } catch (err) {
+      setError({
+        message: err instanceof ValidationError ? err.key : "estimateInvalid",
+        unauthenticated: false,
+      });
+      return null;
+    }
+  }
 
   function showError(result: { error: string; code: string }) {
     setError({
@@ -87,11 +100,8 @@ export function UrgentForm({
       titleInputRef.current?.focus();
       return;
     }
-    const mins = Number(duration);
-    if (!Number.isInteger(mins) || mins < 1 || mins > 1440) {
-      setError({ message: "durationRange", unauthenticated: false });
-      return;
-    }
+    const mins = checkEstimate();
+    if (mins === null) return;
     inFlightRef.current = true;
     setPending(true);
     setError(null);
@@ -125,6 +135,7 @@ export function UrgentForm({
       titleInputRef.current?.focus();
       return;
     }
+    if (!laterDraftRef.current && checkEstimate() === null) return;
     if (!draftIdRef.current) draftIdRef.current = crypto.randomUUID();
     const draft = laterDraftRef.current ?? { id: draftIdRef.current, title, duration, categoryId };
     const form = new FormData();
@@ -175,7 +186,7 @@ export function UrgentForm({
         draftIdRef.current = "";
         setCategoryId(null);
         setTitle("");
-        setDuration("30");
+        setDuration(String(TASK_ESTIMATE_DEFAULT));
         router.refresh();
         onDone?.();
       } finally {
@@ -265,7 +276,7 @@ export function UrgentForm({
         draftIdRef.current = "";
         setCategoryId(null);
         setTitle("");
-        setDuration("30");
+        setDuration(String(TASK_ESTIMATE_DEFAULT));
         setPreview(null);
         setChoices({});
         router.refresh();
@@ -355,7 +366,7 @@ export function UrgentForm({
       </header>
 
       <CategoryPicker value={categoryId} onChange={setCategoryId} disabled={pending} />
-      {error && <ActionAlert error={error} />}
+      {formError && <ActionAlert error={formError} />}
 
       <div className="space-y-4 rounded-xl border border-line bg-surface p-3.5 sm:p-5">
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
@@ -370,46 +381,21 @@ export function UrgentForm({
             onChange={(e) => {
               setTitle(e.target.value);
               setPreview(null);
+              setError((cur) => (cur?.unauthenticated ? cur : null));
             }}
           />
         </label>
 
-        <fieldset className="flex flex-col gap-1.5" disabled={pending || uncertain}>
-          <legend className="text-sm font-semibold text-ink">{m.urgentForm.estimatedDuration}</legend>
-          <div className="grid grid-cols-4 gap-1.5">
-            {DURATION_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                aria-pressed={Number(duration) === preset}
-                onClick={() => {
-                  setDuration(String(preset));
-                  setPreview(null);
-                }}
-                className={`min-h-11 cursor-pointer rounded border px-1 text-sm font-medium ${
-                  Number(duration) === preset
-                    ? "border-accent bg-accent text-on-accent"
-                    : "border-line bg-surface text-ink hover:bg-surface-2"
-                }`}
-              >
-                {m.urgentForm.presetMinutes(preset)}
-              </button>
-            ))}
-            <input
-              aria-label={m.urgentForm.customDuration}
-              className="field col-span-2 w-full font-normal"
-              type="number"
-              min="1"
-              max="1440"
-              inputMode="numeric"
-              value={duration}
-              onChange={(e) => {
-                setDuration(e.target.value);
-                setPreview(null);
-              }}
-            />
-          </div>
-        </fieldset>
+        <EstimateSelect
+          value={duration}
+          disabled={pending || uncertain}
+          error={estimateError}
+          onChange={(next) => {
+            setDuration(next);
+            setPreview(null);
+            setError((cur) => (cur?.unauthenticated ? cur : null));
+          }}
+        />
 
         {!preview && (
           <fieldset className="flex flex-col gap-2" disabled={pending || uncertain}>

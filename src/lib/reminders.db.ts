@@ -2,22 +2,17 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { user, pushSubscriptions, tasks, events, eventCancellations, userSettings } from "../db/schema.ts";
 import { eq } from "drizzle-orm";
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw Error("TEST_DATABASE_URL is required");
-const parsed = new URL(url);
-if (
-  !["postgres:", "postgresql:"].includes(parsed.protocol) ||
-  !["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname) ||
-  parsed.search ||
-  parsed.hash
-)
-  throw Error("TEST_DATABASE_URL must be local without query parameters");
-process.env.DATABASE_URL = parsed.href;
+import { createIsolatedTestDatabase } from "./test-db.ts";
+const isolated = await createIsolatedTestDatabase("reminders");
+process.env.DATABASE_URL = isolated.databaseUrl;
 process.env.QSTASH_URL = "http://127.0.0.1:1";
 const { db } = await import("../db/index.ts");
 const { deliverReminder, scheduleUser, planOnOpen, daily } = await import("./reminders.ts");
 
-after(() => db.$client.end());
+after(async () => {
+  await db.$client.end();
+  await isolated.drop();
+});
 
 test("delivery rechecks scoped rows, retries only failures and skips accepted devices", async (t) => {
   const userId = crypto.randomUUID(),
@@ -177,6 +172,7 @@ test("delivery rechecks scoped rows, retries only failures and skips accepted de
   const retry = new FormData();
   retry.set("title", "duplicate");
   retry.set("id", task.id);
+  retry.set("durationMinutes", "30");
   assert.deepEqual(await actions.addTask(retry), { ok: true, reminderWarning: true });
   retry.set("id", event.id);
   retry.set("date", date);

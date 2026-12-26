@@ -5,7 +5,9 @@ import { useLocale, useMessages } from "@/lib/i18n/provider";
 import Link from "next/link";
 import { ProjectLabel } from "./project-label";
 import { RepeatMark } from "./repeat-mark";
+import { ChecklistMark } from "./checklist";
 import { CategoryLabel } from "@/components/category-label";
+import { EstimateSelect, isEstimateErrorKey } from "@/components/estimate-select";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Task } from "@/db/schema";
@@ -33,9 +35,9 @@ import { loadMonthCountsClient } from "@/lib/load-month-client";
 import { decidedStorageKey, readDecidedIds } from "@/components/review-storage";
 import { reviewAgeLabel } from "@/lib/review-age";
 import { diffDays, type TimedItem } from "@/lib/schedule";
-import { ACTION_ERROR, callTaskAction, localDate } from "@/lib/tasks";
+import { ACTION_ERROR, callTaskAction, isValidTaskEstimate, localDate, validateTaskEstimate, ValidationError } from "@/lib/tasks";
 import { mergeTimelineRows } from "@/lib/timeline";
-import { formatDuration, formatShortTaskDate } from "@/lib/i18n/format";
+import { formatDuration, formatHours, formatShortTaskDate } from "@/lib/i18n/format";
 import { messagesFor } from "@/lib/i18n/messages";
 import type { Locale } from "@/lib/i18n/locale";
 
@@ -53,13 +55,6 @@ function writeDecidedIds(key: string, ids: string[]): void {
 
 function isCompleteTime(value: string): boolean {
   return value === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-}
-
-function isValidDuration(value: string, required: boolean): boolean {
-  if (value === "") return !required;
-  if (!/^\d+$/.test(value)) return false;
-  const num = Number(value);
-  return Number.isInteger(num) && num >= 1 && num <= 1440;
 }
 
 function FlagIcon() {
@@ -446,8 +441,22 @@ export function ReviewFlow({
 
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
                 {current.repeatsWeekly && <RepeatMark />}
+                <ChecklistMark items={current.checklist} />
                 {current.startTime ? <span>{current.startTime.slice(0, 5)}</span> : <span>{m.reviewFlow.noScheduledTime}</span>}
-                {current.durationMinutes ? <span>{formatDuration(current.durationMinutes, locale)}</span> : null}
+                {current.durationMinutes ? (
+                  <span>
+                    {locale === "en" ? (
+                      <>
+                        <span className="sr-only">{formatHours(current.durationMinutes, locale, "long")}</span>
+                        <span aria-hidden="true">{formatHours(current.durationMinutes, locale)}</span>
+                      </>
+                    ) : (
+                      formatHours(current.durationMinutes, locale)
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-quiet">{m.estimate.missing}</span>
+                )}
                 <DueDateLabel
                   task={current}
                   today={review.reviewDay}
@@ -742,10 +751,10 @@ function ReviewPlanning({
 
       <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-line bg-surface-2 px-4 py-3 text-sm">
         <strong className="text-ink tabular-nums">
-          {m.reviewFlow.scheduled(formatDuration(totalMinutes, locale))}
+          {m.reviewFlow.scheduled(formatHours(totalMinutes, locale))}
         </strong>
         <span className="text-muted tabular-nums">
-          {m.reviewFlow.timeBreakdown(formatDuration(day.totals.durationMinutes, locale), formatDuration(day.totals.travelMinutes, locale))}
+          {m.reviewFlow.timeBreakdown(formatHours(day.totals.durationMinutes, locale), formatDuration(day.totals.travelMinutes, locale))}
         </span>
       </div>
 
@@ -785,7 +794,16 @@ function ReviewPlanning({
                     className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 border-b border-dashed border-line bg-bg/50 px-2 py-2 text-quiet sm:grid-cols-[84px_minmax(0,1fr)]"
                   >
                     <span className="text-sm font-medium tabular-nums">{row.gap.start}</span>
-                    <span className="text-sm font-medium">{m.reviewFlow.free(formatDuration(row.gap.minutes, locale))}</span>
+                    <span className="text-sm font-medium">
+                      {locale === "en" ? (
+                        <>
+                          <span className="sr-only">{m.reviewFlow.free(formatHours(row.gap.minutes, locale, "long"))}</span>
+                          <span aria-hidden="true">{m.reviewFlow.free(formatHours(row.gap.minutes, locale))}</span>
+                        </>
+                      ) : (
+                        m.reviewFlow.free(formatHours(row.gap.minutes, locale))
+                      )}
+                    </span>
                   </li>
                 );
               }
@@ -831,7 +849,13 @@ function ReviewPlanning({
                     </div>
                     <div className="min-w-0">
                       <p className="wrap-anywhere text-base font-semibold text-ink">{item.title}</p>
-                      {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark className="mt-0.5 size-3.5 text-muted" />}
+                      {item.kind === "task" && (item.task.repeatsWeekly || (item.task.checklist?.length ?? 0) > 0 || !item.task.durationMinutes) && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted tabular-nums">
+                          {item.task.repeatsWeekly && <RepeatMark className="size-3.5" />}
+                          <ChecklistMark items={item.task.checklist} />
+                          {!item.task.durationMinutes && <span className="text-quiet">{m.estimate.missing}</span>}
+                        </div>
+                      )}
                       {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
                       {item.kind === "event" && (item.event.repeatsWeekly || item.event.location) && (
                         <p className="mt-0.5 wrap-anywhere text-xs text-muted">
@@ -877,7 +901,21 @@ function ReviewPlanning({
                     <p className="wrap-anywhere font-medium text-ink">{task.title}</p><ProjectLabel name={task.projectName} /><CategoryLabel categoryId={task.categoryId} />
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                       {task.repeatsWeekly && <RepeatMark />}
-                      {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
+                      <ChecklistMark items={task.checklist} />
+                      {task.durationMinutes ? (
+                        <span>
+                          {locale === "en" ? (
+                            <>
+                              <span className="sr-only">{formatHours(task.durationMinutes, locale, "long")}</span>
+                              <span aria-hidden="true">{formatHours(task.durationMinutes, locale)}</span>
+                            </>
+                          ) : (
+                            formatHours(task.durationMinutes, locale)
+                          )}
+                        </span>
+                      ) : (
+                        <span className="text-quiet">{m.estimate.missing}</span>
+                      )}
                       <DueDateLabel task={task} today={reviewDay} />
                     </div>
                   </div>
@@ -901,7 +939,22 @@ function ReviewPlanning({
               <div className="min-w-0">
                 <p className="wrap-anywhere text-ink">{task.title}</p><ProjectLabel name={task.projectName} /><CategoryLabel categoryId={task.categoryId} />
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
-                  {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
+                  {task.repeatsWeekly && <RepeatMark />}
+                  <ChecklistMark items={task.checklist} />
+                  {task.durationMinutes ? (
+                    <span>
+                      {locale === "en" ? (
+                        <>
+                          <span className="sr-only">{formatHours(task.durationMinutes, locale, "long")}</span>
+                          <span aria-hidden="true">{formatHours(task.durationMinutes, locale)}</span>
+                        </>
+                      ) : (
+                        formatHours(task.durationMinutes, locale)
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-quiet">{m.estimate.missing}</span>
+                  )}
                   <DueDateLabel task={task} today={reviewDay} />
                 </div>
               </div>
@@ -925,7 +978,28 @@ function ReviewPlanning({
         <div className="bloc-heading-row"><h2 className="bloc-heading">{m.projectLinks.nextInProjects}</h2></div>
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {projectTasks.slice(0, 5).map(task => <li key={task.id} className="flex items-center justify-between gap-3 px-3 py-3">
-            <div className="min-w-0"><p className="wrap-anywhere text-ink">{task.title}</p><ProjectLabel name={task.projectName} /></div>
+            <div className="min-w-0">
+              <p className="wrap-anywhere text-ink">{task.title}</p>
+              <ProjectLabel name={task.projectName} />
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
+                {task.repeatsWeekly && <RepeatMark />}
+                <ChecklistMark items={task.checklist} />
+                {task.durationMinutes ? (
+                  <span>
+                    {locale === "en" ? (
+                      <>
+                        <span className="sr-only">{formatHours(task.durationMinutes, locale, "long")}</span>
+                        <span aria-hidden="true">{formatHours(task.durationMinutes, locale)}</span>
+                      </>
+                    ) : (
+                      formatHours(task.durationMinutes, locale)
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-quiet">{m.estimate.missing}</span>
+                )}
+              </div>
+            </div>
             <button type="button" className="button button-quiet shrink-0 px-3" disabled={pending} onClick={() => addFromInbox(task)}>{m.reviewFlow.add}</button>
           </li>)}
         </ul>
@@ -977,6 +1051,8 @@ function CompactTimeEditor({
 
   const [error, setError] = useState<InlineError | null>(null);
   const [pending, setPending] = useState(false);
+  const estimateError = error && isEstimateErrorKey(error.message) ? m.errors[error.message] : null;
+  const formError = error && !isEstimateErrorKey(error.message) ? error : null;
 
   useEffect(() => {
     if (!open) return;
@@ -998,14 +1074,29 @@ function CompactTimeEditor({
     const prevDuration = baselineTask.durationMinutes ? String(baselineTask.durationMinutes) : "";
 
     if (!isCompleteTime(nextTime)) return;
-    const effectiveDuration = nextTime && nextDuration === "" ? "30" : nextDuration;
-    if (!isValidDuration(effectiveDuration, Boolean(nextTime))) {
-      setError({ message: "durationRange", unauthenticated: false });
+    if (!nextDuration) {
+      if (closeWhenUnchanged && nextTime === prevTime) {
+        setError(null);
+        closeEditor();
+        return;
+      }
+      setError({ message: "estimateRequired", unauthenticated: false });
       return;
+    }
+    if (nextDuration !== prevDuration) {
+      try {
+        validateTaskEstimate(Number(nextDuration));
+      } catch (err) {
+        setError({
+          message: err instanceof ValidationError ? err.key : "estimateInvalid",
+          unauthenticated: false,
+        });
+        return;
+      }
     }
 
     // Do nothing if unchanged compared to the opened item baseline (F14).
-    if (nextTime === prevTime && effectiveDuration === prevDuration) {
+    if (nextTime === prevTime && nextDuration === prevDuration) {
       setError(null);
       if (closeWhenUnchanged) closeEditor();
       return;
@@ -1018,7 +1109,7 @@ function CompactTimeEditor({
     const form = new FormData();
     form.set("plannedDate", baselineTask.plannedDate ?? "");
     form.set("startTime", nextTime);
-    form.set("durationMinutes", effectiveDuration);
+    form.set("durationMinutes", nextDuration);
 
     void (async () => {
       try {
@@ -1048,7 +1139,9 @@ function CompactTimeEditor({
           const undoForm = new FormData();
           undoForm.set("plannedDate", baselineTask.plannedDate ?? "");
           undoForm.set("startTime", prevTime);
-          undoForm.set("durationMinutes", prevDuration);
+          if (prevDuration && isValidTaskEstimate(Number(prevDuration))) {
+            undoForm.set("durationMinutes", prevDuration);
+          }
           const undone = await callTaskAction(
             () => actions.updateTask(task.id, undoForm),
             ACTION_ERROR.update,
@@ -1091,46 +1184,47 @@ function CompactTimeEditor({
 
       {open && (
         <div
-          className="mt-2 flex flex-wrap items-end gap-2 rounded border border-line bg-bg p-3"
+          className="mt-2 flex flex-col gap-2 rounded border border-line bg-bg p-3"
         >
-          {error && <ActionAlert error={error} className="w-full" />}
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-ink">
-            {m.reviewFlow.startTime}
-            <input
-              className="field min-w-0 w-full font-normal"
-              type="time"
-              value={time}
-              onChange={(e) => {
-                setError(null);
-                updateTaskDraft(task.id, { startTime: e.target.value });
-              }}
-              onKeyDown={handleKeyDown}
-            />
-          </label>
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-ink">
-            {m.reviewFlow.duration}
-            <input
-              className="field min-w-0 w-full font-normal"
-              type="number"
-              min="1"
-              max="1440"
-              inputMode="numeric"
-              value={duration}
-              onChange={(e) => {
-                setError(null);
-                updateTaskDraft(task.id, { durationMinutes: e.target.value });
-              }}
-              onKeyDown={handleKeyDown}
-            />
-          </label>
-          <button
-            type="button"
-            className="button button-quiet aria-disabled:opacity-60"
-            aria-disabled={pending}
-            onClick={() => saveValues(time, duration)}
-          >
-            {pending ? m.reviewFlow.saving : m.reviewFlow.save}
-          </button>
+          {formError && <ActionAlert error={formError} className="w-full" />}
+          <div className="grid grid-cols-2 items-start gap-2">
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-ink">
+              {m.reviewFlow.startTime}
+              <input
+                className="field min-w-0 w-full font-normal"
+                type="time"
+                value={time}
+                onChange={(e) => {
+                  setError((cur) => (cur?.unauthenticated ? cur : null));
+                  updateTaskDraft(task.id, { startTime: e.target.value });
+                }}
+                onKeyDown={handleKeyDown}
+              />
+            </label>
+            <div className="min-w-0">
+              <EstimateSelect
+                value={duration}
+                stored={baselineTask.durationMinutes ? String(baselineTask.durationMinutes) : ""}
+                disabled={pending}
+                error={estimateError}
+                labelClassName="text-xs font-semibold text-ink"
+                onChange={(next) => {
+                  setError((cur) => (cur?.unauthenticated ? cur : null));
+                  updateTaskDraft(task.id, { durationMinutes: next });
+                }}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              className="button button-quiet aria-disabled:opacity-60"
+              aria-disabled={pending}
+              onClick={() => saveValues(time, duration)}
+            >
+              {pending ? m.reviewFlow.saving : m.reviewFlow.save}
+            </button>
+          </div>
         </div>
       )}
     </div>

@@ -27,12 +27,18 @@ export {
   type SeriesStopUndo,
 } from "./series-plan.ts";
 import {
+  checklistStructureKey,
+  mergeChecklistTemplate,
+  normalizeTemplateChecklist,
+} from "./checklist.ts";
+import {
   ACTION_ERROR,
   ValidationError,
   formatLogError,
   localDate,
   parseProjectId,
   parseTaskId,
+  validateTaskEstimate,
   type TaskValues,
 } from "./tasks.ts";
 
@@ -74,6 +80,7 @@ export async function insertSessions(
         remindMinutes: series.remindMinutes,
         important: series.important,
         urgent: series.urgent,
+        checklist: normalizeTemplateChecklist(series.checklist),
       })),
     )
     .onConflictDoNothing({ target: [tasks.seriesId, tasks.seriesDate] })
@@ -111,6 +118,7 @@ export async function enableSeries(
       remindMinutes: nextValues.remindMinutes,
       important: nextValues.important !== undefined ? nextValues.important : task.important,
       urgent: nextValues.urgent !== undefined ? nextValues.urgent : task.urgent,
+      checklist: normalizeTemplateChecklist(task.checklist),
     })
     .returning();
 
@@ -318,6 +326,13 @@ export function createSeriesActions(deps: {
               .for("update");
             if (!series) throw new ValidationError("seriesNotFound");
 
+            if (fieldSet.has("durationMinutes")) {
+              if (source.durationMinutes === null) throw new ValidationError("estimateRequired");
+              if (source.durationMinutes !== series.durationMinutes) {
+                validateTaskEstimate(source.durationMinutes);
+              }
+            }
+
             const templatePatch: Partial<typeof taskSeries.$inferInsert> = {};
             for (const field of parsed.fields) {
               const nextValue = normField(field, source[field]);
@@ -331,6 +346,8 @@ export function createSeriesActions(deps: {
               } else if (field === "categoryId") {
                 templatePatch.categoryId = source.categoryId;
                 templatePatch.categoryUndoId = null;
+              } else if (field === "checklist") {
+                templatePatch.checklist = normalizeTemplateChecklist(source.checklist);
               } else {
                 Object.assign(templatePatch, { [field]: nextValue });
               }
@@ -401,6 +418,16 @@ export function createSeriesActions(deps: {
                   continue;
                 }
 
+                if (field === "checklist") {
+                  const oldKey = checklistStructureKey(series.checklist);
+                  const rowKey = checklistStructureKey(row.checklist);
+                  const nextTemplate = normalizeTemplateChecklist(source.checklist);
+                  const newKey = checklistStructureKey(nextTemplate);
+                  if (rowKey === oldKey && rowKey !== newKey) {
+                    patch.checklist = mergeChecklistTemplate(nextTemplate, row.checklist);
+                  }
+                  continue;
+                }
                 const oldVal = normField(field, series[field]);
                 const rowVal = normField(field, row[field]);
                 const newVal = normField(field, source[field]);

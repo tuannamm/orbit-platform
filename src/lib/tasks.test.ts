@@ -29,12 +29,15 @@ import {
   parseRequiredDate,
   parseRequiredDuration,
   parseRequiredTime,
+  parseTaskEstimate,
   parseTaskId,
   parseTime,
   parseTitle,
   parseTravel,
   parseUpdateEventForm,
   parseUpdateTaskForm,
+  isValidTaskEstimate,
+  validateTaskEstimate,
   runDataAction,
   runTaskAction,
 } from "./tasks.ts";
@@ -102,15 +105,24 @@ test("parseNotes validates string type, null bytes, and length limit", () => {
 });
 
 test("parseAddTaskForm and parseUpdateTaskForm handle optional fields, absent vs empty, and invalid combinations", () => {
+  // Missing estimate (e.g. from an open page during release) returns a readable estimateRequired error.
+  const missingEstimate = new FormData();
+  missingEstimate.set("title", "  Mua sữa ");
+  assert.throws(
+    () => parseAddTaskForm(missingEstimate),
+    (error) => error instanceof ValidationError && error.key === "estimateRequired",
+  );
+
   const addForm = new FormData();
   addForm.set("title", "  Mua sữa ");
+  addForm.set("durationMinutes", "30");
   assert.deepEqual(parseAddTaskForm(addForm), {
     title: "Mua sữa",
     notes: "",
     plannedDate: null,
     dueDate: null,
     startTime: null,
-    durationMinutes: null,
+    durationMinutes: 30,
     travelMinutes: 0,
     remindMinutes: REMIND_DEFAULT,
   });
@@ -185,7 +197,22 @@ test("parseAddTaskForm and parseUpdateTaskForm handle optional fields, absent vs
   const contradictoryDuration = new FormData();
   contradictoryDuration.set("startTime", "09:00");
   contradictoryDuration.set("durationMinutes", "");
-  assert.throws(() => parseUpdateTaskForm(contradictoryDuration), ValidationError);
+  assert.throws(
+    () => parseUpdateTaskForm(contradictoryDuration),
+    (error) => error instanceof ValidationError && error.key === "estimateRequired",
+  );
+
+  const clearEstimateOnly = new FormData();
+  clearEstimateOnly.set("durationMinutes", "");
+  assert.throws(
+    () => parseUpdateTaskForm(clearEstimateOnly),
+    (error) => error instanceof ValidationError && error.key === "estimateRequired",
+  );
+
+  // Odd integers remain parseable on update so unchanged legacy values can stay on edit; mergeTaskUpdate enforces rules on changes.
+  const legacyOddUpdate = new FormData();
+  legacyOddUpdate.set("durationMinutes", "25");
+  assert.deepEqual(parseUpdateTaskForm(legacyOddUpdate), { durationMinutes: 25 });
 
   for (const bad of [null, undefined, { title: "Việc" }, "title=Việc"]) {
     assert.throws(() => parseAddTaskForm(bad), ValidationError);
@@ -195,6 +222,7 @@ test("parseAddTaskForm and parseUpdateTaskForm handle optional fields, absent vs
   for (const field of ["title", "notes", "plannedDate", "startTime", "durationMinutes", "travelMinutes", "remindMinutes"]) {
     const fileForm = new FormData();
     fileForm.set("title", "Việc");
+    if (field !== "durationMinutes") fileForm.set("durationMinutes", "30");
     fileForm.set(field, new Blob(["data"]), "file.txt");
     assert.throws(() => parseUpdateTaskForm(fileForm), ValidationError);
     assert.throws(() => parseAddTaskForm(fileForm), ValidationError);
@@ -239,6 +267,26 @@ test("step 2 scalar parsers and localTimeMinutes enforce bounds", () => {
   assert.throws(() => parseRequiredDuration(""), ValidationError);
   for (const bad of ["0", "-1", "1441", "1.5", "abc", " 60 ", null]) {
     assert.throws(() => parseDuration(bad), ValidationError);
+  }
+
+  for (const valid of ["15", "30", "45", "60", "720"]) {
+    assert.equal(parseTaskEstimate(valid), Number(valid));
+    assert.equal(isValidTaskEstimate(Number(valid)), true);
+    assert.equal(validateTaskEstimate(Number(valid)), Number(valid));
+  }
+  for (const missing of ["", null, undefined]) {
+    assert.throws(() => parseTaskEstimate(missing), (e) => e instanceof ValidationError && e.key === "estimateRequired");
+  }
+  for (const invalid of ["abc", "1.5", "-15", " 30 ", 30]) {
+    assert.throws(() => parseTaskEstimate(invalid), (e) => e instanceof ValidationError && e.key === "estimateInvalid");
+  }
+  for (const outOfRange of ["0", "14", "721", "735", "1440"]) {
+    assert.throws(() => parseTaskEstimate(outOfRange), (e) => e instanceof ValidationError && e.key === "estimateRange");
+    assert.equal(isValidTaskEstimate(Number(outOfRange)), false);
+  }
+  for (const badStep of ["16", "20", "25", "700"]) {
+    assert.throws(() => parseTaskEstimate(badStep), (e) => e instanceof ValidationError && e.key === "estimateStep");
+    assert.equal(isValidTaskEstimate(Number(badStep)), false);
   }
 
   assert.equal(parseTravel(""), 0);
@@ -301,6 +349,35 @@ test("mergeTaskUpdate auto-clears startTime when plannedDate is cleared without 
   // Setting startTime on an inbox task fails.
   const inbox = { ...timedExisting, plannedDate: null, startTime: null, durationMinutes: null };
   assert.throws(() => mergeTaskUpdate(inbox, { startTime: "10:00" }), ValidationError);
+
+  // Legacy task without estimate allows important-only sorting, rejects ordinary edits, succeeds once valid estimate is given.
+  assert.equal(mergeTaskUpdate(inbox, { important: true }).durationMinutes, null);
+  assert.equal(mergeTaskUpdate(inbox, { important: null }).durationMinutes, null);
+  assert.throws(
+    () => mergeTaskUpdate(inbox, { notes: "Edited" }),
+    (e) => e instanceof ValidationError && e.key === "estimateRequired",
+  );
+  assert.throws(
+    () => mergeTaskUpdate(inbox, { important: true, notes: "Edited" }),
+    (e) => e instanceof ValidationError && e.key === "estimateRequired",
+  );
+  assert.equal(mergeTaskUpdate(inbox, { notes: "Edited", durationMinutes: 45 }).durationMinutes, 45);
+
+  // Legacy odd task keeps its stored value on unrelated edits or unchanged resend, rejects changing to another odd value.
+  for (const odd of [25, 900]) {
+    const legacyOdd = { ...timedExisting, startTime: null, durationMinutes: odd };
+    assert.equal(mergeTaskUpdate(legacyOdd, { notes: "Note" }).durationMinutes, odd);
+    assert.equal(mergeTaskUpdate(legacyOdd, { startTime: "10:00", durationMinutes: odd }).durationMinutes, odd);
+    assert.throws(
+      () => mergeTaskUpdate(legacyOdd, { durationMinutes: 20 }),
+      (e) => e instanceof ValidationError && e.key === "estimateStep",
+    );
+    assert.throws(
+      () => mergeTaskUpdate(legacyOdd, { durationMinutes: 800 }),
+      (e) => e instanceof ValidationError && e.key === "estimateRange",
+    );
+    assert.equal(mergeTaskUpdate(legacyOdd, { durationMinutes: 30 }).durationMinutes, 30);
+  }
 });
 
 test("event form parsing and mergeEventUpdate handle defaults, absent vs empty, and contradictions", () => {
@@ -341,6 +418,16 @@ test("event form parsing and mergeEventUpdate handle defaults, absent vs empty, 
     repeatsWeekly: true,
     repeatUntil: "2026-12-25",
   });
+
+  // Appointments keep free minutes (1..1440, non-multiples of 15 allowed).
+  for (const freeMinutes of ["1", "10", "25", "1440"]) {
+    const freeEvent = new FormData();
+    freeEvent.set("title", "Quick call");
+    freeEvent.set("date", "2026-12-25");
+    freeEvent.set("startTime", "10:00");
+    freeEvent.set("durationMinutes", freeMinutes);
+    assert.equal(parseAddEventForm(freeEvent).durationMinutes, Number(freeMinutes));
+  }
 
   // Invalid add combinations.
   for (const patch of [
@@ -393,15 +480,18 @@ test("parseAddTaskForm and parseAddEventForm accept optional client id and rejec
 
   const taskWithoutId = new FormData();
   taskWithoutId.set("title", "Việc");
+  taskWithoutId.set("durationMinutes", "30");
   assert.equal("id" in parseAddTaskForm(taskWithoutId), false);
 
   const taskEmptyId = new FormData();
   taskEmptyId.set("title", "Việc");
+  taskEmptyId.set("durationMinutes", "30");
   taskEmptyId.set("id", "");
   assert.equal("id" in parseAddTaskForm(taskEmptyId), false);
 
   const taskWithId = new FormData();
   taskWithId.set("title", "Việc");
+  taskWithId.set("durationMinutes", "30");
   taskWithId.set("id", validId);
   assert.equal(parseAddTaskForm(taskWithId).id, validId);
 

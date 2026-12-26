@@ -34,6 +34,7 @@ function task(changes: Partial<Task> = {}): TimedEntry {
       completedAt: null,
       notes: "",
       dueDate: null,
+      checklist: [],
       ...changes,
     },
   };

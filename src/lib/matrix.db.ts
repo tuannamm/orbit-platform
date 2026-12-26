@@ -37,7 +37,7 @@ async function setup(t: import("node:test").TestContext) {
 
 test("unrelated edits preserve null importance and manual urgency; ownership and validation isolate two users", async t => {
   const { a, b, actions, insert, read } = await setup(t);
-  const row = await insert({ urgent: false, dueDate: today });
+  const row = await insert({ urgent: false, dueDate: today, durationMinutes: 30 });
   for (const patch of ([{ title: "Renamed" }, { notes: "Notes" }, { plannedDate: today }, { dueDate: "2026-12-27" }] as Record<string, string>[])) {
     assert.equal((await actions.updateTask(row.id, form(patch))).ok, true);
     assert.equal((await read(row.id)).important, null);
@@ -60,11 +60,11 @@ test("unrelated edits preserve null importance and manual urgency; ownership and
 test("urgent now and later forms store true urgency without classifying importance", async t => {
   const { actions, review, read } = await setup(t);
   const id = crypto.randomUUID();
-  assert.equal((await actions.addTask(form({ id, title: "Urgent later", urgent: "true", remindMinutes: "" }))).ok, true);
+  assert.equal((await actions.addTask(form({ id, title: "Urgent later", urgent: "true", durationMinutes: "30", remindMinutes: "" }))).ok, true);
   assert.equal((await read(id)).urgent, true);
   assert.equal((await read(id)).important, null);
   const automaticId = crypto.randomUUID();
-  assert.equal((await actions.addTask(form({ id: automaticId, title: "Near due date", dueDate: today, urgent: "true", remindMinutes: "" }))).ok, true);
+  assert.equal((await actions.addTask(form({ id: automaticId, title: "Near due date", dueDate: today, urgent: "true", durationMinutes: "30", remindMinutes: "" }))).ok, true);
   assert.equal((await read(automaticId)).urgent, null);
   const nowId = crypto.randomUUID();
   assert.equal((await review.addUrgent({ id: nowId, title: "Urgent now", durationMinutes: 30, displaced: [] })).ok, true);

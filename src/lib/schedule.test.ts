@@ -31,6 +31,7 @@ function makeTask(overrides: Partial<Task> & { id: string; title?: string }): Ta
     travelMinutes: 0,
     remindMinutes: 15,
     completedAt: null,
+    checklist: [],
     createdAt: new Date("2026-12-25T00:00:00Z"),
     deletedAt: null,
     ...overrides,

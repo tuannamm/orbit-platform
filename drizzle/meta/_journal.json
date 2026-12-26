@@ -64,6 +64,13 @@
       "when": 1798274572154,
       "tag": "0008_task_series",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798277089901,
+      "tag": "0009_checklist",
+      "breakpoints": true
     }
   ]
 }

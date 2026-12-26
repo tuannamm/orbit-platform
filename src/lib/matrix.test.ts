@@ -60,7 +60,7 @@ test("priority fields accept only null and boolean strings; unrelated edits omit
   assert.throws(() => parseUpdateTaskForm(form));
   form.set("important", "");
   assert.deepEqual(parseUpdateTaskForm(form), { important: null });
-  const existing = { title: "Task", notes: "", plannedDate: null, dueDate: today, startTime: null, durationMinutes: null, travelMinutes: 0, remindMinutes: null, important: null, urgent: false };
+  const existing = { title: "Task", notes: "", plannedDate: null, dueDate: today, startTime: null, durationMinutes: 30, travelMinutes: 0, remindMinutes: null, important: null, urgent: false };
   assert.equal(Object.hasOwn(mergeTaskUpdate(existing, { notes: "changed" }, today), "important"), false);
   assert.equal(Object.hasOwn(mergeTaskUpdate(existing, { notes: "changed" }, today), "urgent"), false);
   assert.equal(mergeTaskUpdate(existing, { urgent: true }, today).urgent, null);

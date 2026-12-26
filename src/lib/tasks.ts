@@ -11,6 +11,10 @@ export const LOCATION_MAX = 500;
 export const NOTES_MAX = 10_000;
 export const DURATION_MIN = 1;
 export const DURATION_MAX = 1440;
+export const TASK_ESTIMATE_MIN = 15;
+export const TASK_ESTIMATE_MAX = 720;
+export const TASK_ESTIMATE_STEP = 15;
+export const TASK_ESTIMATE_DEFAULT = 30;
 export const TRAVEL_MIN = 0;
 export const TRAVEL_MAX = 720;
 export const REMIND_MIN = 0;
@@ -208,6 +212,50 @@ export function parseRequiredDuration(value: unknown): number {
   return parsed;
 }
 
+export function isValidTaskEstimate(minutes: number): boolean {
+  return (
+    Number.isSafeInteger(minutes) &&
+    minutes >= TASK_ESTIMATE_MIN &&
+    minutes <= TASK_ESTIMATE_MAX &&
+    minutes % TASK_ESTIMATE_STEP === 0
+  );
+}
+
+export function validateTaskEstimate(minutes: number): number {
+  if (!Number.isSafeInteger(minutes)) throw new ValidationError("estimateInvalid");
+  if (minutes < TASK_ESTIMATE_MIN || minutes > TASK_ESTIMATE_MAX) {
+    throw new ValidationError("estimateRange");
+  }
+  if (minutes % TASK_ESTIMATE_STEP !== 0) {
+    throw new ValidationError("estimateStep");
+  }
+  return minutes;
+}
+
+export function parseTaskEstimate(value: unknown): number {
+  if (value === "" || value === null || value === undefined) {
+    throw new ValidationError("estimateRequired");
+  }
+  if (typeof value !== "string" || !INTEGER_RE.test(value)) {
+    throw new ValidationError("estimateInvalid");
+  }
+  return validateTaskEstimate(Number(value));
+}
+
+function parseTaskUpdateEstimate(value: unknown): number {
+  if (value === "" || value === null || value === undefined) {
+    throw new ValidationError("estimateRequired");
+  }
+  if (typeof value !== "string" || !INTEGER_RE.test(value)) {
+    throw new ValidationError("estimateInvalid");
+  }
+  const num = Number(value);
+  if (!Number.isSafeInteger(num) || num < DURATION_MIN || num > DURATION_MAX) {
+    throw new ValidationError("estimateRange");
+  }
+  return num;
+}
+
 export function parseTravel(value: unknown): number {
   if (value === "") return 0;
   return parseBoundedInt(value, TRAVEL_MIN, TRAVEL_MAX, "travel");
@@ -264,7 +312,7 @@ function validateTaskTiming(values: Pick<TaskValues, "plannedDate" | "startTime"
       throw new ValidationError("plannedDateRequired");
     }
     if (values.durationMinutes === null) {
-      throw new ValidationError("timedDurationRequired");
+      throw new ValidationError("estimateRequired");
     }
   }
 }
@@ -300,7 +348,7 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
     plannedDate: data.has("plannedDate") ? parseDate(data.get("plannedDate")) : null,
     dueDate: data.has("dueDate") ? parseDate(data.get("dueDate")) : null,
     startTime: data.has("startTime") ? parseTime(data.get("startTime")) : null,
-    durationMinutes: data.has("durationMinutes") ? parseDuration(data.get("durationMinutes")) : null,
+    durationMinutes: parseTaskEstimate(data.get("durationMinutes")),
     travelMinutes: data.has("travelMinutes") ? parseTravel(data.get("travelMinutes")) : 0,
     remindMinutes: data.has("remindMinutes") ? parseRemind(data.get("remindMinutes")) : REMIND_DEFAULT,
   };
@@ -325,7 +373,7 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
   if (data.has("plannedDate")) patch.plannedDate = parseDate(data.get("plannedDate"));
   if (data.has("dueDate")) patch.dueDate = parseDate(data.get("dueDate"));
   if (data.has("startTime")) patch.startTime = parseTime(data.get("startTime"));
-  if (data.has("durationMinutes")) patch.durationMinutes = parseDuration(data.get("durationMinutes"));
+  if (data.has("durationMinutes")) patch.durationMinutes = parseTaskUpdateEstimate(data.get("durationMinutes"));
   if (data.has("travelMinutes")) patch.travelMinutes = parseTravel(data.get("travelMinutes"));
   if (data.has("remindMinutes")) patch.remindMinutes = parseRemind(data.get("remindMinutes"));
 
@@ -335,9 +383,6 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
   if (patch.plannedDate === null && patch.startTime !== undefined && patch.startTime !== null) {
     throw new ValidationError("plannedDateRequired");
   }
-  if (patch.startTime !== undefined && patch.startTime !== null && patch.durationMinutes === null) {
-    throw new ValidationError("timedDurationRequired");
-  }
   if (patch.repeatsWeekly === true && patch.plannedDate === null) {
     throw new ValidationError("repeatPlannedDateRequired");
   }
@@ -345,6 +390,16 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
 }
 
 export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = localDate()): TaskValues {
+  // Matrix sorting and its undo change only importance, so legacy unestimated tasks stay sortable.
+  const isImportantOnly =
+    patch.important !== undefined &&
+    Object.keys(patch).every((key) => key === "important" || patch[key as keyof TaskPatch] === undefined);
+  if (patch.durationMinutes !== undefined) {
+    if (patch.durationMinutes === null) throw new ValidationError("estimateRequired");
+    if (patch.durationMinutes !== existing.durationMinutes) {
+      validateTaskEstimate(patch.durationMinutes);
+    }
+  }
   const next: TaskValues = {
     ...(patch.important !== undefined && { important: patch.important }),
     ...(patch.urgent !== undefined && { urgent: urgencyOverride(patch.urgent, patch.dueDate !== undefined ? patch.dueDate : existing.dueDate, today) }),
@@ -367,6 +422,9 @@ export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = 
     next.startTime = null;
   }
   validateTaskTiming(next);
+  if (!isImportantOnly && next.durationMinutes === null) {
+    throw new ValidationError("estimateRequired");
+  }
   return next;
 }
 

@@ -132,6 +132,7 @@ export const taskSeries = pgTable("task_series", {
   remindMinutes: integer("remind_minutes").default(15),
   important: boolean("important"),
   urgent: boolean("urgent"),
+  checklist: jsonb("checklist").$type<{ id: string; text: string; done: boolean }[]>().notNull().default(sql`'[]'::jsonb`),
   createdUntil: date("created_until").notNull(),
   stoppedAt: timestamp("stopped_at", { withTimezone: true }),
   createdAt,
@@ -148,6 +149,7 @@ export const taskSeries = pgTable("task_series", {
   check("task_series_travel_range", sql`"travel_minutes" >= 0 and "travel_minutes" <= 720`),
   check("task_series_remind_range", sql`"remind_minutes" is null or ("remind_minutes" >= 0 and "remind_minutes" <= 1440)`),
   check("task_series_created_until", sql`"created_until" >= "start_date"`),
+  check("task_series_checklist_array", sql`jsonb_typeof("checklist") = 'array' and jsonb_array_length("checklist") <= 50`),
 ]);
 
 export type TaskSeries = Omit<typeof taskSeries.$inferSelect, "stageProjectId">;
@@ -174,6 +176,7 @@ export const tasks = pgTable("tasks", {
   durationMinutes: integer("duration_minutes"),
   travelMinutes: integer("travel_minutes").notNull().default(0),
   remindMinutes: integer("remind_minutes").default(15),
+  checklist: jsonb("checklist").$type<{ id: string; text: string; done: boolean }[]>().notNull().default(sql`'[]'::jsonb`),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt,
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -190,6 +193,7 @@ export const tasks = pgTable("tasks", {
   check("tasks_travel_range", sql`"travel_minutes" >= 0 and "travel_minutes" <= 720`),
   check("tasks_remind_range", sql`"remind_minutes" is null or ("remind_minutes" >= 0 and "remind_minutes" <= 1440)`),
   check("tasks_series_requires_date", sql`"series_id" is null or "series_date" is not null`),
+  check("tasks_checklist_array", sql`jsonb_typeof("checklist") = 'array' and jsonb_array_length("checklist") <= 50`),
 ]);
 
 export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId"> & { projectName?: string | null; repeatsWeekly?: boolean };

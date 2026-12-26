@@ -335,25 +335,23 @@ export function EventForm({
           </div>
       {shownError && <ActionAlert error={shownError} />}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" className="button button-primary" disabled={pending}>
-            {isEditing ? m.eventForm.save : m.eventForm.add}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {onCancel && !inlineTitle && (
+          <button
+            type="button"
+            className="button button-quiet"
+            disabled={pending}
+            onClick={() => {
+              if (event) closeDraft(key);
+              onCancel();
+            }}
+          >
+            {isEditing ? m.eventForm.close : m.eventForm.cancel}
           </button>
-          {onCancel && !inlineTitle && (
-            <button
-              type="button"
-              className="button button-quiet"
-              disabled={pending}
-              onClick={() => {
-                if (event) closeDraft(key);
-                onCancel();
-              }}
-            >
-              {isEditing ? m.eventForm.close : m.eventForm.cancel}
-            </button>
-          )}
-        </div>
+        )}
+        <button type="submit" className="button button-primary" disabled={pending}>
+          {isEditing ? m.eventForm.save : m.eventForm.add}
+        </button>
       </div>
     </form>
   );

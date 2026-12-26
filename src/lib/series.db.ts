@@ -5,11 +5,10 @@ import { events, pushSubscriptions, taskSeries, tasks, user } from "../db/schema
 import type { ActionResult } from "./tasks.ts";
 import { addDays, vietnamInstant } from "./schedule.ts";
 
-const url = new URL(process.env.TEST_DATABASE_URL!);
-if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || url.search || url.hash) {
-  throw Error("Local database required");
-}
-process.env.DATABASE_URL = url.href;
+import { createIsolatedTestDatabase } from "./test-db.ts";
+
+const isolated = await createIsolatedTestDatabase("series");
+process.env.DATABASE_URL = isolated.databaseUrl;
 process.env.QSTASH_URL = "http://127.0.0.1:1";
 
 const { db } = await import("../db/index.ts");
@@ -24,7 +23,10 @@ const { getOverview } = await import("./overview.ts");
 const { getReview } = await import("./review.ts");
 const { exportData } = await import("./export.ts");
 
-after(() => db.$client.end());
+after(async () => {
+  await db.$client.end();
+  await isolated.drop();
+});
 
 function form(values: Record<string, string>) {
   const data = new FormData();
@@ -92,11 +94,11 @@ async function setup(t: TestContext) {
 test("switch on requires planned date, makes original task first session, and creates 12 weeks", async (t) => {
   const x = await setup(t);
   const noDateId = crypto.randomUUID();
-  const rejectedAdd = await x.actionsA.addTask(form({ id: noDateId, title: "No date", repeatsWeekly: "true" }));
+  const rejectedAdd = await x.actionsA.addTask(form({ id: noDateId, title: "No date", durationMinutes: "30", repeatsWeekly: "true" }));
   assert.deepEqual(rejectedAdd, { ok: false, code: "invalid", error: "repeatPlannedDateRequired" });
 
   const taskId = crypto.randomUUID();
-  assert((await x.actionsA.addTask(form({ id: taskId, title: "Tiếng Anh" }))).ok);
+  assert((await x.actionsA.addTask(form({ id: taskId, title: "Tiếng Anh", durationMinutes: "30" }))).ok);
   const rejectedUpdate = await x.actionsA.updateTask(taskId, form({ repeatsWeekly: "true" }));
   assert.deepEqual(rejectedUpdate, { ok: false, code: "invalid", error: "repeatPlannedDateRequired" });
 

@@ -5,11 +5,17 @@ import { isErrorKey } from "@/lib/i18n/errors";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
+type ToastAction = {
+  label: string;
+  onAction: () => Promise<void> | void;
+};
+
 type UndoItem = {
   id: number;
   message: string;
   onUndo?: () => Promise<void> | void;
   actionLabel?: string;
+  secondaryAction?: ToastAction;
   busy?: boolean;
   unauthenticated?: boolean;
   warning?: boolean;
@@ -17,6 +23,7 @@ type UndoItem = {
 
 type NotifyOptions = {
   actionLabel?: string;
+  secondaryAction?: ToastAction;
   unauthenticated?: boolean;
   warning?: boolean;
 };
@@ -65,13 +72,22 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
       const id = ++seqRef.current;
       setItems((prev) => [
         ...prev.slice(-2),
-        { id, message, onUndo, actionLabel: options?.actionLabel, busy: false, unauthenticated: options?.unauthenticated, warning: options?.warning },
+        {
+          id,
+          message,
+          onUndo,
+          actionLabel: options?.actionLabel,
+          secondaryAction: options?.secondaryAction,
+          busy: false,
+          unauthenticated: options?.unauthenticated,
+          warning: options?.warning,
+        },
       ]);
       const timer = setTimeout(() => {
         timersRef.current.delete(id);
         undoInFlightRef.current.delete(id);
         setItems((prev) => prev.filter((item) => item.id !== id));
-      }, onUndo || options?.unauthenticated || options?.warning ? UNDO_TIMEOUT_MS : 3000);
+      }, onUndo || options?.secondaryAction || options?.unauthenticated || options?.warning ? UNDO_TIMEOUT_MS : 3000);
       timersRef.current.set(id, timer);
       return id;
     },
@@ -111,7 +127,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
     queueMicrotask(() => {
       setItems((prev) => {
         const next = prev.filter((item) => {
-          if (item.onUndo) return true;
+          if (item.onUndo || item.secondaryAction) return true;
           const timer = timersRef.current.get(item.id);
           if (timer) {
             clearTimeout(timer);
@@ -124,8 +140,8 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
     });
   }, [locale]);
 
-  async function handleUndo(item: UndoItem) {
-    if (!item.onUndo || item.busy || undoInFlightRef.current.has(item.id)) return;
+  async function handleAction(item: UndoItem, action?: () => Promise<void> | void) {
+    if (!action || item.busy || undoInFlightRef.current.has(item.id)) return;
     undoInFlightRef.current.add(item.id);
     const timer = timersRef.current.get(item.id);
     if (timer) {
@@ -134,7 +150,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
     }
     setItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, busy: true } : it)));
     try {
-      await item.onUndo();
+      await action();
     } finally {
       remove(item.id);
     }
@@ -161,11 +177,8 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
             : "sr-only"
         }
       >
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className={`pointer-events-auto flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 shadow-lg ${item.warning ? "border-warn-line bg-warn-bg text-warn-ink" : "border-line bg-surface text-ink"}`}
-          >
+        {items.map((item) => {
+          const message = (
             <span className="min-w-0 flex-1 wrap-anywhere text-sm font-medium">
               {isErrorKey(item.message) ? m.errors[item.message] : item.message}
               {item.unauthenticated && (
@@ -177,20 +190,12 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
                 </>
               )}
             </span>
-            {item.onUndo && (
-              <button
-                type="button"
-                className="min-h-11 shrink-0 cursor-pointer rounded border border-accent px-3 py-2 text-sm font-semibold text-accent hover:opacity-85 disabled:opacity-60"
-                disabled={item.busy}
-                onClick={() => handleUndo(item)}
-              >
-                {item.actionLabel ?? m.undoToast.undo}
-              </button>
-            )}
+          );
+          const dismissButton = (className: string) => (
             <button
               type="button"
               aria-label={m.undoToast.dismiss}
-              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:text-ink"
+              className={className}
               onClick={() => remove(item.id)}
             >
               <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
@@ -198,8 +203,65 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
                 <line x1="6" y1="6" x2="18" y2="18" />
               </svg>
             </button>
-          </div>
-        ))}
+          );
+          const surface = item.warning
+            ? "border-warn-line bg-warn-bg text-warn-ink"
+            : "border-line bg-surface text-ink";
+
+          if (item.secondaryAction) {
+            return (
+              <div
+                key={item.id}
+                className={`pointer-events-auto flex flex-col gap-1.5 rounded-xl border px-3.5 py-2 shadow-lg ${surface}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  {message}
+                  {dismissButton("-my-1.5 -mr-1.5 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:text-ink")}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {item.onUndo && (
+                    <button
+                      type="button"
+                      className="min-h-11 shrink-0 cursor-pointer rounded border border-accent px-3 py-2 text-sm font-semibold text-accent hover:opacity-85 disabled:opacity-60"
+                      disabled={item.busy}
+                      onClick={() => handleAction(item, item.onUndo)}
+                    >
+                      {item.actionLabel ?? m.undoToast.undo}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="min-h-11 shrink-0 cursor-pointer rounded border border-line px-3 py-2 text-sm font-semibold text-ink hover:bg-surface-2 disabled:opacity-60"
+                    disabled={item.busy}
+                    onClick={() => handleAction(item, item.secondaryAction?.onAction)}
+                  >
+                    {item.secondaryAction.label}
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={item.id}
+              className={`pointer-events-auto flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 shadow-lg ${surface}`}
+            >
+              {message}
+              {item.onUndo && (
+                <button
+                  type="button"
+                  className="min-h-11 shrink-0 cursor-pointer rounded border border-accent px-3 py-2 text-sm font-semibold text-accent hover:opacity-85 disabled:opacity-60"
+                  disabled={item.busy}
+                  onClick={() => handleAction(item, item.onUndo)}
+                >
+                  {item.actionLabel ?? m.undoToast.undo}
+                </button>
+              )}
+              {dismissButton("flex size-11 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:text-ink")}
+            </div>
+          );
+        })}
       </div>
     </UndoContext.Provider>
   );

@@ -11,7 +11,7 @@ import {
 } from "./schedule.ts";
 import {
   ACTION_ERROR, ValidationError, localDate, localTimeMinutes, parseRequiredDate,
-  parseCategoryId, parseRequiredDuration, parseRequiredTime, parseTaskId, parseTitle, runDataAction,
+  parseCategoryId, parseTaskEstimate, parseRequiredTime, parseTaskId, parseTitle, runDataAction,
 } from "./tasks.ts";
 
 export type Decision = { to: "date"; date: string } | { to: "inbox" } | { to: "drop" } | { to: "done" };
@@ -65,8 +65,9 @@ function invalid(message: import("./i18n/errors.ts").ErrorKey = "dataInvalid"): 
 }
 
 function duration(value: number) {
-  if (!Number.isInteger(value)) invalid();
-  return parseRequiredDuration(String(value));
+  if (value === null || value === undefined) throw new ValidationError("estimateRequired");
+  if (!Number.isInteger(value)) throw new ValidationError("estimateInvalid");
+  return parseTaskEstimate(String(value));
 }
 
 function parseVersion(value: string) {

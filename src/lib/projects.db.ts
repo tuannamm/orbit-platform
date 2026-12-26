@@ -47,7 +47,7 @@ async function setup(t: TestContext) {
   const stage = data(await actions.addStage(project.id, "First")).stage;
   async function add(fields: Record<string, string> = {}) {
     const id = crypto.randomUUID();
-    assert((await actions.addTask(form({ id, title: "Item", projectId: project.id, stageId: stage.id, ...fields }))).ok);
+    assert((await actions.addTask(form({ id, title: "Item", durationMinutes: "30", projectId: project.id, stageId: stage.id, ...fields }))).ok);
     return id;
   }
   async function read(id: string) {
@@ -232,7 +232,7 @@ test("concurrent category saves and clear take the account lock before category 
   try {
     await client.query("begin");
     await client.query('select id from "user" where id=$1 for update', [x.a]);
-    const save = x.addTask(form({ title: "Race", categoryId: x.category.id }));
+    const save = x.addTask(form({ title: "Race", durationMinutes: "30", categoryId: x.category.id }));
     const clear = x.clear();
     let blocked = false;
     for (let i = 0; i < 100; i++) {
