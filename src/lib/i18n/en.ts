@@ -134,7 +134,6 @@ export const en = {
   },
   AppSettingsPage: {
     data: "Data",
-    backToToday: "← Back to Today",
     title: "Settings",
     yourData: "Your data",
     testNotifications: "Test notifications (2 days)",

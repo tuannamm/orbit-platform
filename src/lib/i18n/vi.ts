@@ -136,7 +136,6 @@ export const vi: Messages = {
   },
   AppSettingsPage: {
     data: "Dữ liệu",
-    backToToday: "← Về Hôm nay",
     title: "Cài đặt",
     yourData: "Dữ liệu của bạn",
     testNotifications: "Thử thông báo (2 ngày)",

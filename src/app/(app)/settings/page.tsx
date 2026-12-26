@@ -5,7 +5,6 @@ import { LanguageSwitch } from "@/components/language-switch";
 import { getMessages } from "@/lib/i18n/server";
 import { CategoryManager } from "@/components/category-manager";
 import { getCategories } from "@/lib/categories";
-import Link from "next/link";
 import { ExportButton } from "@/components/export-button";
 import { ClearDataButton } from "@/components/clear-data-button";
 import { ReminderSettings } from "@/components/reminder-settings";
@@ -27,9 +26,8 @@ export default async function Page() {
   const retry = retryStatus(rows);
 
   return (
-    <div className="mx-auto -mt-4 max-w-2xl space-y-6">
+    <div className="mx-auto max-w-2xl space-y-6">
       <header className="border-b border-line pb-3">
-        <Link href="/" className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent">{m.AppSettingsPage.backToToday}</Link>
         <h1 className="text-2xl font-bold tracking-tight">{m.AppSettingsPage.title}</h1>
       </header>
 

@@ -10,7 +10,7 @@ export function InboxFilter({ selected, options }: {
   const router = useRouter();
   const m = useMessages();
   return (
-    <label className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl border border-line bg-surface pl-3 pr-2 text-sm text-ink focus-within:border-accent">
+    <label className="ml-auto flex min-h-11 w-fit max-w-full items-center gap-2 rounded-xl border border-line bg-surface pl-3 pr-2 text-sm text-ink focus-within:border-accent">
       <svg aria-hidden="true" className="size-4 shrink-0 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
         <path d="M3 5h18M6 12h12M10 19h4" />
       </svg>
