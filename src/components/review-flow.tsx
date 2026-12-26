@@ -35,6 +35,7 @@ import {
   type PlanningData,
   type ReviewActions,
   type ReviewData,
+  type TaskUndo,
 } from "@/components/review-contract";
 import { useUndo } from "@/components/undo-toast";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
@@ -139,6 +140,57 @@ function decisionUndoText(decision: Decision, title: string, nextDay: string, to
   return m.reviewFlow.markedDone(title);
 }
 
+function ReviewTaskRow({
+  task,
+  reviewDay,
+  checked,
+  disabled,
+  onChange,
+}: {
+  task: Task;
+  reviewDay: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const locale = useLocale();
+  const age = reviewAgeLabel(task, reviewDay, locale);
+  return (
+    <li>
+      <label className="flex min-h-14 cursor-pointer items-start gap-3 px-4 py-3 has-checked:bg-surface-2">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-5 shrink-0 scroll-mb-80"
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block wrap-anywhere font-semibold leading-snug text-ink">{task.title}</span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
+            <ProjectLabel name={task.projectName} />
+            <CategoryLabel categoryId={task.categoryId} />
+            {task.repeatsWeekly && <RepeatMark />}
+            <ChecklistMark items={task.checklist} />
+            <TaskFilesMark count={task.fileCount} />
+            {task.startTime && <span>{task.startTime.slice(0, 5)}</span>}
+            {task.videoSeconds ? clock(task.videoSeconds) : task.durationMinutes ? (
+              <span>
+                <span className="sr-only">{formatHours(task.durationMinutes, locale, "long")}</span>
+                <span aria-hidden="true">{formatHours(task.durationMinutes, locale)}</span>
+              </span>
+            ) : null}
+            <DueDateLabel task={task} today={reviewDay} hideOverdueText={age?.kind === "overdue"} />
+            {age && (
+              <span className={age.kind === "overdue" ? "font-semibold text-warn-ink" : "text-muted"}>{age.text}</span>
+            )}
+          </span>
+        </span>
+      </label>
+    </li>
+  );
+}
+
 export function ReviewFlow({
   userId,
   review,
@@ -160,7 +212,7 @@ export function ReviewFlow({
   const storageKey = decidedStorageKey(userId, review.reviewDay);
   const [decidedIds, setDecidedIds] = useState<string[]>([]);
   const [initialTotal, setInitialTotal] = useState(() => review.tasks.length);
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [tearing, setTearing] = useState(false);
   const [error, setError] = useState<(InlineError & { stale?: boolean }) | null>(null);
@@ -172,7 +224,7 @@ export function ReviewFlow({
   const inFlightRef = useRef(false);
   const rolloverTimerRef = useRef<number | null>(null);
   const pickerBtnRef = useRef<HTMLButtonElement>(null);
-  const cardHeadingRef = useRef<HTMLHeadingElement>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const doneHeadingRef = useRef<HTMLHeadingElement>(null);
   const step1HeadingRef = useRef<HTMLHeadingElement>(null);
   const step2HeadingRef = useRef<HTMLHeadingElement>(null);
@@ -192,7 +244,7 @@ export function ReviewFlow({
 
   const tasks = review.tasks;
   const remaining = tasks.filter((task) => !decidedIds.includes(task.id));
-  const current = remaining.find(task => task.id === selectedId) ?? remaining[0];
+  const selected = remaining.filter(task => selectedIds.includes(task.id));
   const effectiveTotal = Math.max(initialTotal, remaining.length + decidedIds.length);
   const remainingCount = remaining.length;
   const processed = effectiveTotal - remainingCount;
@@ -212,13 +264,13 @@ export function ReviewFlow({
     }
   }, [tasks.length, initialTotal]);
 
-  // Focus next task / closing heading after a decision without jumping scroll on mobile (F2).
+  // Focus the list / closing heading after a decision without jumping scroll on mobile (F2).
   useEffect(() => {
-    if (!focusAfterDecisionRef.current || step !== 1) return;
+    if (!focusAfterDecisionRef.current || pending || step !== 1) return;
     focusAfterDecisionRef.current = false;
-    const target = current ? cardHeadingRef.current : doneHeadingRef.current;
+    const target = remainingCount ? selectAllRef.current : doneHeadingRef.current;
     requestAnimationFrame(() => target?.focus({ preventScroll: true }));
-  }, [current, step]);
+  }, [remainingCount, pending, step]);
 
   // Focus step heading after changing steps (F2).
   useEffect(() => {
@@ -280,64 +332,64 @@ export function ReviewFlow({
     setStep(nextStep);
   }
 
-  function handleDecide(task: Task, decision: Decision) {
-    if (inFlightRef.current) return;
+  function handleDecide(decision: Decision) {
+    if (inFlightRef.current || !selected.length) return;
     if (checkRollover()) return;
     inFlightRef.current = true;
     setPending(true);
     setError(null);
 
-    const nextTaskAfter = remaining.find((t) => t.id !== task.id);
-
     void (async () => {
+      const saved: { task: Task; undo: TaskUndo }[] = [];
+      let reminderWarning: true | undefined;
       try {
-        const raced = await raceWithTimeout(
-          callTaskAction(() => actions.decideTask(task.id, decision), ACTION_ERROR.save),
-        );
-        if (raced.timedOut) {
-          setError({ message: m.reviewContract.timeout, unauthenticated: false });
-          return;
-        }
-        const result = raced.value;
-        if (!result.ok) {
-          const isStale = result.code === "invalid";
-          setError({
-            message: result.error,
-            unauthenticated: result.code === "unauthenticated",
-            stale: isStale,
-          });
-          if (isStale) {
-            router.refresh();
-          }
-          return;
-        }
-
-        setSelectedId("");
-        const label = decision.to === "inbox" && task.projectId ? m.reviewFlow.cleared(task.title)
-          : decisionUndoText(decision, task.title, review.nextDay, review.reviewDay, locale);
-        focusAfterDecisionRef.current = true;
-        setAnnouncement(
-          nextTaskAfter
-            ? m.reviewFlow.nextTask(label, nextTaskAfter.title)
-            : m.reviewFlow.allReviewed(label),
-        );
-        updateDecidedIds((ids) => (ids.includes(task.id) ? ids : [...ids, task.id]));
-        router.refresh();
-
-        const undoToken = result.data.undo;
-        notify(withReminderWarning(label, result.reminderWarning, m.actionAlert.reminderWarning), async () => {
-          const undone = await callTaskAction(
-            () => actions.undoDecision(undoToken),
-            ACTION_ERROR.update,
+        // Stop at the first failure: saved tasks leave the list, the rest stay selected for a retry.
+        for (const task of selected) {
+          const raced = await raceWithTimeout(
+            callTaskAction(() => actions.decideTask(task.id, decision), ACTION_ERROR.save),
           );
-          if (!undone.ok) {
-            notify(undone.error, undefined, {
-              unauthenticated: undone.code === "unauthenticated",
-            });
-            return;
+          if (raced.timedOut) {
+            setError({ message: m.reviewContract.timeout, unauthenticated: false });
+            break;
           }
-          if (undone.reminderWarning) notify(m.actionAlert.reminderWarning);
-          updateDecidedIds((ids) => ids.filter((id) => id !== task.id));
+          const result = raced.value;
+          if (!result.ok) {
+            setError({
+              message: result.error,
+              unauthenticated: result.code === "unauthenticated",
+              stale: result.code === "invalid",
+            });
+            break;
+          }
+          saved.push({ task, undo: result.data.undo });
+          reminderWarning ||= result.reminderWarning;
+          updateDecidedIds((ids) => (ids.includes(task.id) ? ids : [...ids, task.id]));
+          setSelectedIds((ids) => ids.filter((id) => id !== task.id));
+        }
+        router.refresh();
+        if (!saved.length) return;
+
+        const title = saved.length === 1 ? saved[0].task.title : m.reviewFlow.taskCount(saved.length);
+        const label = decision.to === "inbox" && saved.some(({ task }) => task.projectId) ? m.reviewFlow.cleared(title)
+          : decisionUndoText(decision, title, review.nextDay, review.reviewDay, locale);
+        const left = remainingCount - saved.length;
+        focusAfterDecisionRef.current = true;
+        setAnnouncement(left ? `${label}. ${m.reviewFlow.remaining(left)}.` : m.reviewFlow.allReviewed(label));
+
+        notify(withReminderWarning(label, reminderWarning, m.actionAlert.reminderWarning), async () => {
+          let failed: InlineError | null = null;
+          let warned = false;
+          for (const { task, undo } of saved) {
+            const undone = await callTaskAction(() => actions.undoDecision(undo), ACTION_ERROR.update);
+            if (!undone.ok) {
+              failed = { message: undone.error, unauthenticated: undone.code === "unauthenticated" };
+              continue;
+            }
+            if (undone.reminderWarning) warned = true;
+            updateDecidedIds((ids) => ids.filter((id) => id !== task.id));
+          }
+          if (failed) notify(failed.message, undefined, { unauthenticated: failed.unauthenticated });
+          if (warned) notify(m.actionAlert.reminderWarning);
           router.refresh();
         });
       } finally {
@@ -360,7 +412,23 @@ export function ReviewFlow({
     }, 300);
   }
 
-  const age = current ? reviewAgeLabel(current, review.reviewDay, locale) : null;
+  const errorAlert = error && (
+    <div className="space-y-2">
+      <ActionAlert error={error} />
+      {error.stale && (
+        <button
+          type="button"
+          className="button button-quiet"
+          onClick={() => {
+            setError(null);
+            router.refresh();
+          }}
+        >
+          {m.reviewFlow.reload}
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <div className={`mx-auto max-w-2xl space-y-3 ${tearing ? "review-tearing" : ""}`}>
@@ -390,121 +458,72 @@ export function ReviewFlow({
               >
                 {m.reviewFlow.heading(formatShortTaskDate(review.reviewDay, review.reviewDay, locale))}
               </h1>
-              {current && <p className="mt-1 text-sm text-muted">{m.reviewFlow.intro}</p>}
+              {remainingCount > 0 && <p className="mt-1 text-sm text-muted">{m.reviewFlow.intro}</p>}
             </div>
             <span className="text-sm font-medium text-muted tabular-nums">{m.reviewFlow.firstStep}</span>
           </header>
 
-          {error && (
-            <div className="space-y-2">
-              <ActionAlert error={error} />
-              {error.stale && (
-                <button
-                  type="button"
-                  className="button button-quiet"
-                  onClick={() => {
-                    setError(null);
-                    router.refresh();
-                  }}
-                >
-                  {m.reviewFlow.reload}
-                </button>
-              )}
-            </div>
-          )}
+          {remainingCount === 0 && errorAlert}
 
-          {current ? (
-            <section className="rounded-xl border border-line bg-surface p-4 sm:p-6">
-              <div className="flex min-h-11 items-center justify-between gap-2 text-sm text-muted tabular-nums">
-                <span>{m.reviewFlow.progress(processed, effectiveTotal)}</span>
-                <label className="relative flex min-h-11 items-center gap-1 rounded-lg font-medium text-accent focus-within:ring-2">
-                  {m.reviewFlow.remaining(remainingCount)}
-                  {remainingCount > 1 && <>
-                    <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
-                    <select aria-label={m.reviewFlow.chooseTask} disabled={pending}
-                      className="absolute inset-0 w-full cursor-pointer bg-surface text-base text-ink opacity-0"
-                      value={current.id} onChange={event => {
-                        setSelectedId(event.target.value);
-                        setError(null);
-                      }}>
-                      {remaining.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}
-                    </select>
-                  </>}
-                </label>
-              </div>
-              <div role="progressbar" className="mb-4 h-1.5 overflow-hidden rounded-full bg-surface-2"
-                aria-valuenow={processed} aria-valuemax={effectiveTotal} aria-label={m.reviewFlow.progress(processed, effectiveTotal)}>
-                <div className="h-full rounded-full bg-accent" style={{ width: `${processed / effectiveTotal * 100}%` }} />
-              </div>
-
-              <h2
-                ref={cardHeadingRef}
-                tabIndex={-1}
-                className="wrap-anywhere text-xl font-bold leading-snug text-ink focus:outline-none sm:text-2xl"
-              >
-                {current.title}
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <ProjectLabel name={current.projectName} />
-                <CategoryLabel categoryId={current.categoryId} />
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
-                {current.repeatsWeekly && <RepeatMark />}
-                <ChecklistMark items={current.checklist} />
-                <TaskFilesMark count={current.fileCount} />
-                {current.startTime ? <span>{current.startTime.slice(0, 5)}</span> : <span>{m.reviewFlow.noScheduledTime}</span>}
-                {current.videoSeconds ? clock(current.videoSeconds) : current.durationMinutes ? (
-                  <span>
-                    {locale === "en" ? (
-                      <>
-                        <span className="sr-only">{formatHours(current.durationMinutes, locale, "long")}</span>
-                        <span aria-hidden="true">{formatHours(current.durationMinutes, locale)}</span>
-                      </>
-                    ) : (
-                      formatHours(current.durationMinutes, locale)
-                    )}
-                  </span>
-                ) : (
-                  <span className="text-quiet">{m.estimate.missing}</span>
-                )}
-                <DueDateLabel
-                  task={current}
-                  today={review.reviewDay}
-                  hideOverdueText={age?.kind === "overdue"}
-                />
-                {age && (
-                  <span className={age.kind === "overdue" ? "font-semibold text-warn-ink" : "text-muted"}>
-                    {age.text}
-                  </span>
-                )}
-              </div>
+          {remainingCount > 0 ? (
+            <>
+              <section className="rounded-xl border border-line bg-surface">
+                <div className="flex min-h-12 items-center justify-between gap-3 pr-4 text-sm">
+                  <label className="flex min-h-12 cursor-pointer items-center gap-3 pl-4 font-semibold text-ink">
+                    <input
+                      ref={selectAllRef}
+                      type="checkbox"
+                      className="size-5 shrink-0"
+                      disabled={pending}
+                      checked={selected.length === remainingCount}
+                      onChange={(event) => setSelectedIds(event.target.checked ? remaining.map((task) => task.id) : [])}
+                    />
+                    {m.reviewFlow.selectAll}
+                  </label>
+                  <span className="text-right text-muted tabular-nums">{m.reviewFlow.progress(processed, effectiveTotal)}</span>
+                </div>
+                <div role="progressbar" className="h-1 bg-surface-2"
+                  aria-valuenow={processed} aria-valuemax={effectiveTotal} aria-label={m.reviewFlow.progress(processed, effectiveTotal)}>
+                  <div className="h-full bg-accent" style={{ width: `${processed / effectiveTotal * 100}%` }} />
+                </div>
+                <ul className="divide-y divide-line">
+                  {remaining.map((task) => (
+                    <ReviewTaskRow
+                      key={task.id}
+                      task={task}
+                      reviewDay={review.reviewDay}
+                      checked={selectedIds.includes(task.id)}
+                      disabled={pending}
+                      onChange={(checked) => setSelectedIds((ids) =>
+                        checked ? [...ids, task.id] : ids.filter((id) => id !== task.id))}
+                    />
+                  ))}
+                </ul>
+              </section>
 
               <div
-                className="mt-4 grid grid-cols-2 gap-2"
+                className={`z-10 space-y-2 rounded-xl border border-line bg-surface p-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom)+var(--toast-space,0px))] lg:bottom-[calc(1rem+var(--toast-space,0px))] ${selected.length || error ? "shadow-lg [@media(min-height:600px)]:sticky" : ""}`}
                 role="group"
                 aria-label={m.reviewFlow.chooseDecision}
               >
-                <button type="button" className="button button-primary min-h-12" disabled={pending}
-                  onClick={() => handleDecide(current, { to: "done" })}>{m.reviewFlow.done}</button>
-                <button type="button" className="button min-h-12" disabled={pending}
-                  onClick={() => handleDecide(current, { to: "date", date: review.nextDay })}>{m.reviewFlow.tomorrow}</button>
-                <button ref={pickerBtnRef} type="button" className="button min-h-12 px-1 text-sm" disabled={pending}
-                  onClick={() => setPickerOpen(true)}>{m.reviewFlow.anotherDay}</button>
-                <button type="button" className="button min-h-12 px-1 text-sm" disabled={pending}
-                  onClick={() => handleDecide(current, { to: "inbox" })}>{current.projectId ? m.reviewFlow.unschedule : m.labels.inbox}</button>
-                <button type="button" className="button button-quiet col-span-2 text-sm text-danger" disabled={pending}
-                  onClick={() => handleDecide(current, { to: "drop" })}>{m.reviewFlow.drop}</button>
-              </div>
-
-              {pending && (
-                <p role="status" className="mt-3 text-sm text-muted">
-                  {m.reviewFlow.saving}
+                {errorAlert}
+                <p role="status" className="text-sm font-medium text-muted tabular-nums">
+                  {pending ? m.reviewFlow.saving : m.reviewFlow.selected(selected.length)}
                 </p>
-              )}
-            </section>
+                <div className="grid grid-cols-6 gap-2">
+                  <button type="button" className="button button-primary col-span-3 px-2" disabled={pending || !selected.length}
+                    onClick={() => handleDecide({ to: "done" })}>{m.reviewFlow.done}</button>
+                  <button type="button" className="button col-span-3 px-2" disabled={pending || !selected.length}
+                    onClick={() => handleDecide({ to: "date", date: review.nextDay })}>{m.reviewFlow.tomorrow}</button>
+                  <button ref={pickerBtnRef} type="button" className="button col-span-2 px-1" disabled={pending || !selected.length}
+                    onClick={() => setPickerOpen(true)}>{m.reviewFlow.anotherDay}</button>
+                  <button type="button" className="button col-span-2 px-1" disabled={pending || !selected.length}
+                    onClick={() => handleDecide({ to: "inbox" })}>{selected.some((task) => task.projectId) ? m.reviewFlow.unschedule : m.labels.inbox}</button>
+                  <button type="button" className="button col-span-2 px-1 text-danger" disabled={pending || !selected.length}
+                    onClick={() => handleDecide({ to: "drop" })}>{m.reviewFlow.drop}</button>
+                </div>
+              </div>
+            </>
           ) : (
             <section className="rounded-xl border border-line bg-surface p-5">
               <h2
@@ -544,15 +563,13 @@ export function ReviewFlow({
                   });
                   return;
                 }
-                if (current) {
-                  handleDecide(current, { to: "date", date });
-                }
+                handleDecide({ to: "date", date });
               }}
             />
           )}
 
           <div className="flex flex-wrap gap-2">
-            {!current && <button type="button" className="button button-primary grow" onClick={handleFinish}>
+            {remainingCount === 0 && <button type="button" className="button button-primary grow" onClick={handleFinish}>
               {m.reviewFlow.finishReview}
             </button>}
             <button
