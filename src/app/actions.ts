@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createCategoryActions, type Category, type CategoryUndo } from "@/lib/categories";
 export type { CategoryUndo } from "@/lib/categories";
+import { createProjectActions, type OpenTaskChoice, type ProjectUndo } from "@/lib/projects";
 import { createActions } from "@/lib/day";
 import { getUser } from "@/lib/session";
 import type { ActionResult } from "@/lib/tasks";
@@ -84,4 +85,54 @@ export async function deleteCategory(id: string) {
 
 export async function restoreCategory(undo: CategoryUndo) {
   return categoryActions.restoreCategory(undo);
+}
+
+const projectActions = createProjectActions(deps);
+
+export async function addProject(form: FormData) {
+  return projectActions.addProject(form);
+}
+
+export async function updateProject(id: string, form: FormData) {
+  return projectActions.updateProject(id, form);
+}
+
+export async function pauseProject(id: string) {
+  return projectActions.pauseProject(id);
+}
+
+export async function reopenProject(id: string) {
+  return projectActions.reopenProject(id);
+}
+
+export async function finishProject(id: string, choice?: OpenTaskChoice) {
+  return projectActions.finishProject(id, choice);
+}
+
+export async function deleteProject(id: string, choice?: OpenTaskChoice) {
+  return projectActions.deleteProject(id, choice);
+}
+
+export async function restoreProject(undo: ProjectUndo) {
+  return projectActions.restoreProject(undo);
+}
+
+export async function addStage(id: string, title: string) {
+  return projectActions.addStage(id, title);
+}
+
+export async function renameStage(id: string, stageId: string, title: string) {
+  return projectActions.renameStage(id, stageId, title);
+}
+
+export async function moveStage(id: string, stageId: string, direction: "up" | "down") {
+  return projectActions.moveStage(id, stageId, direction);
+}
+
+export async function deleteStage(id: string, stageId: string) {
+  return projectActions.deleteStage(id, stageId);
+}
+
+export async function moveProjectTask(id: string, taskId: string, stageId: string | null, position: number) {
+  return projectActions.moveProjectTask(id, taskId, stageId, position);
 }

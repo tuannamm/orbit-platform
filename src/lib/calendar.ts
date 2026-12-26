@@ -1,4 +1,5 @@
 import { and, between, eq, isNull, sql } from "drizzle-orm";
+import { taskColumns } from "./projects.ts";
 import { db } from "../db/index.ts";
 import { events, tasks, type Task, type EventRow } from "../db/schema.ts";
 import { cancellationsByEvent, eventOverlapsRange, normalizeEvent, normalizeTask } from "./day.ts";
@@ -34,7 +35,7 @@ export async function getRange(userId: string, from: string, to: string): Promis
   if (span < 0 || span >= 42) throw new ValidationError("dateRange");
   const displayDate = sql<string>`coalesce((${tasks.completedAt} at time zone ${TIME_ZONE})::date, ${tasks.plannedDate})`;
   const [taskRows, eventRows] = await Promise.all([
-    db.select({ task: tasks, date: displayDate }).from(tasks)
+    db.select({ task: taskColumns, date: displayDate }).from(tasks)
       .where(and(eq(tasks.userId, userId), isNull(tasks.deletedAt), between(displayDate, from, to))),
     db.select().from(events).where(eventOverlapsRange(userId, from, to)),
   ]);

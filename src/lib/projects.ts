@@ -1,0 +1,318 @@
+import { and, eq, getTableColumns, gt, isNull, max, or, sql } from "drizzle-orm";
+import { accountWrite, db, type Tx } from "../db/index.ts";
+import { projects, projectStages as stages, tasks, type Task } from "../db/schema.ts";
+import { checkCategory } from "./categories.ts";
+import { scheduleUser } from "./reminders.ts";
+import { addDays } from "./schedule.ts";
+import {
+  ValidationError, formatLogError, parseCategoryId, parseDate, parseFormData, parseProjectId,
+  parseTaskId, runDataAction, type TaskPatch,
+} from "./tasks.ts";
+
+export const projectColumns = {
+  id: projects.id, name: projects.name, goal: projects.goal, categoryId: projects.categoryId,
+  dueDate: projects.dueDate, position: projects.position, status: projects.status,
+  createdAt: projects.createdAt, completedAt: projects.completedAt, statusChangedAt: projects.statusChangedAt,
+};
+export const taskColumns = {
+  ...getTableColumns(tasks),
+  projectName: sql<string | null>`(select p.name from projects p where p.id = tasks.project_id and p.deleted_at is null)`,
+};
+export type Project = Pick<typeof projects.$inferSelect, keyof typeof projectColumns>;
+export type Stage = typeof stages.$inferSelect;
+export type Progress = { done: number; total: number };
+export type ProjectSummary = Project & { progress: Progress; nextTask: Task | null };
+export type ProjectDetail = ProjectSummary & {
+  stages: (Stage & { progress: Progress; tasks: Task[] })[];
+  unstaged: Task[];
+};
+export type OpenTaskChoice = "detach" | "delete";
+export type ProjectUndo = { id: string; version: string };
+
+function activeRows(userId: string) {
+  return and(eq(projects.userId, userId), isNull(projects.deletedAt));
+}
+
+function progress(rows: Task[]): Progress {
+  return { done: rows.filter(row => row.completedAt).length, total: rows.length };
+}
+
+const taskOrder = [stages.position, tasks.projectPosition, tasks.createdAt, tasks.id];
+const projectOrder = [projects.position, projects.id];
+
+async function readProjects(userId: string, id?: string) {
+  return db.transaction(async tx => {
+    const filter = and(activeRows(userId), id ? eq(projects.id, id) : undefined);
+    const rows = await tx.select(projectColumns).from(projects).where(filter)
+      .orderBy(sql`case ${projects.status} when 'active' then 0 when 'paused' then 1 else 2 end`, ...projectOrder);
+    const stageRows = !id ? [] : await tx.select(getTableColumns(stages)).from(stages)
+      .innerJoin(projects, eq(stages.projectId, projects.id)).where(filter).orderBy(stages.position, stages.id);
+    const items = await tx.select({ ...taskColumns, projectName: projects.name }).from(tasks)
+      .innerJoin(projects, eq(tasks.projectId, projects.id)).leftJoin(stages, eq(tasks.stageId, stages.id))
+      .where(and(filter, isNull(tasks.deletedAt))).orderBy(...taskOrder);
+    const byProject = Map.groupBy(items, item => item.projectId);
+    const byStage = Map.groupBy(id ? items : [], item => item.stageId);
+    const summaries = rows.map(row => {
+      const all = byProject.get(row.id) ?? [];
+      return { ...row, progress: progress(all), nextTask: all.find(task => !task.completedAt) ?? null };
+    });
+    const detail = id && summaries.length ? {
+      ...summaries[0],
+      stages: stageRows.map(stage => {
+        const tasks = byStage.get(stage.id) ?? [];
+        return { ...stage, tasks, progress: progress(tasks) };
+      }),
+      unstaged: byStage.get(null) ?? [],
+    } : null;
+    return { summaries, detail };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+export async function getProjects(userId: string): Promise<ProjectSummary[]> {
+  return (await readProjects(userId)).summaries;
+}
+
+export async function getProject(userId: string, id: string): Promise<ProjectDetail | null> {
+  return (await readProjects(userId, requiredId(id))).detail;
+}
+
+export async function projectSuggestions(userId: string, day: string): Promise<Task[]> {
+  return db.selectDistinctOn(projectOrder, { ...taskColumns, projectName: projects.name }).from(projects)
+    .innerJoin(tasks, eq(tasks.projectId, projects.id)).leftJoin(stages, eq(tasks.stageId, stages.id))
+    .where(and(activeRows(userId), eq(projects.status, "active"), isNull(tasks.completedAt),
+      isNull(tasks.deletedAt), isNull(tasks.plannedDate), or(isNull(tasks.dueDate), gt(tasks.dueDate, day))))
+    .orderBy(...projectOrder, ...taskOrder).limit(5);
+}
+
+export function quietProjects(userId: string, today: string): Promise<Project[]> {
+  const cutoff = addDays(today, -7);
+  return db.select(projectColumns).from(projects).where(and(activeRows(userId), eq(projects.status, "active"),
+    sql`(greatest(${projects.createdAt}, ${projects.statusChangedAt}) at time zone 'Asia/Ho_Chi_Minh')::date <= ${cutoff}`,
+    sql`not exists (select 1 from tasks t where t.project_id = projects.id and t.deleted_at is null and (
+      (t.completed_at at time zone 'Asia/Ho_Chi_Minh')::date > ${cutoff}
+      or (t.planned_date > ${cutoff} and (t.completed_at is null or t.planned_date <= ${today}))))`,
+  )).orderBy(...projectOrder);
+}
+
+function requiredId(value: unknown) {
+  const id = parseProjectId(value);
+  if (!id) throw new ValidationError("projectInvalid");
+  return id;
+}
+
+const version = sql<string>`xmin::text`;
+
+async function lock(tx: Tx, userId: string, id: string, deleted = false) {
+  const [row] = await tx.select({ ...getTableColumns(projects), version }).from(projects)
+    .where(and(eq(projects.id, requiredId(id)), eq(projects.userId, userId),
+      deleted ? undefined : isNull(projects.deletedAt))).for("update");
+  if (!row) throw new ValidationError("projectInvalid");
+  return row;
+}
+
+function stageList(tx: Tx, projectId: string) {
+  return tx.select().from(stages).where(eq(stages.projectId, projectId)).orderBy(stages.position, stages.id);
+}
+
+function findStage(rows: Stage[], id: string) {
+  const valid = requiredId(id);
+  const row = rows.find(stage => stage.id === valid);
+  if (!row) throw new ValidationError("projectInvalid");
+  return row;
+}
+
+export async function assignment(tx: Tx, userId: string, patch: TaskPatch, existing?: Task) {
+  if (patch.projectId === undefined && patch.stageId === undefined) return {};
+  const projectId = patch.projectId === undefined ? existing?.projectId ?? null : patch.projectId;
+  const stageId = patch.stageId !== undefined ? patch.stageId
+    : projectId === existing?.projectId ? existing?.stageId ?? null : null;
+  if (!projectId) {
+    if (stageId) throw new ValidationError("projectInvalid");
+    return { projectId, stageId, projectPosition: 0 };
+  }
+  const project = await lock(tx, userId, projectId);
+  if (stageId) findStage(await stageList(tx, projectId), stageId);
+  if (existing?.projectId === projectId && existing.stageId === stageId) return {};
+  const [last] = await tx.select({ position: max(tasks.projectPosition) }).from(tasks)
+    .where(and(eq(tasks.projectId, projectId), stageId ? eq(tasks.stageId, stageId) : isNull(tasks.stageId)));
+  return { projectId, stageId, projectPosition: (last.position ?? -1) + 1,
+    ...(!existing && patch.categoryId === undefined && { categoryId: project.categoryId }) };
+}
+
+function name(raw: unknown) {
+  const value = typeof raw === "string" ? raw.trim().normalize() : "";
+  if (!value || [...value].length > 80) throw new ValidationError("projectNameLength");
+  return value;
+}
+
+function fields(form: FormData) {
+  const data = parseFormData(form);
+  const raw = data.get("goal") ?? "";
+  if (typeof raw !== "string" || [...raw.trim()].length > 300) throw new ValidationError("projectGoalLength");
+  return { name: name(data.get("name")), goal: raw.trim(), categoryId: parseCategoryId(data.get("categoryId")),
+    dueDate: parseDate(data.get("dueDate") ?? "") };
+}
+
+export function createProjectActions(deps: {
+  getUser: () => Promise<{ id: string } | null | undefined>;
+  revalidate: () => void;
+  now?: () => Date;
+}) {
+  const now = deps.now ?? (() => new Date());
+  function change<T>(write: (tx: Tx, userId: string) => Promise<T>) {
+    return runDataAction({
+      parse: () => undefined, getUser: deps.getUser, fallbackError: "save",
+      onError: error => console.error(formatLogError("project", error)),
+      run: async ({ id }) => {
+        const result = await accountWrite(id, tx => write(tx, id));
+        deps.revalidate();
+        return result;
+      },
+    });
+  }
+
+  function status(id: string, next: "active" | "paused") {
+    return change(async (tx, userId) => {
+      const row = await lock(tx, userId, id);
+      if (row.status === next || (next === "paused" && row.status !== "active")) throw new ValidationError("projectStatus");
+      await tx.update(projects).set({ status: next, statusChangedAt: now(), completedAt: null, undo: null })
+        .where(eq(projects.id, row.id));
+      return undefined;
+    });
+  }
+
+  function close(id: string, deleting: boolean, choice?: OpenTaskChoice) {
+    return change(async (tx, userId) => {
+      const row = await lock(tx, userId, id);
+      if (!deleting && row.status === "done") throw new ValidationError("projectStatus");
+      const open = and(eq(tasks.projectId, row.id), isNull(tasks.completedAt), isNull(tasks.deletedAt));
+      const affected = await tx.select({ id: tasks.id, stageId: tasks.stageId, projectPosition: tasks.projectPosition })
+        .from(tasks).where(open).for("update");
+      if (affected.length && choice !== "detach" && choice !== "delete") {
+        throw new ValidationError("projectOpenTasks", { count: affected.length });
+      }
+      const at = now();
+      if (affected.length) await tx.update(tasks).set(choice === "delete" ? { deletedAt: at }
+        : { projectId: null, stageId: null, projectPosition: 0 }).where(open);
+      const [undo] = await tx.update(projects).set({
+        ...(deleting ? { deletedAt: at } : { status: "done" as const, completedAt: at, statusChangedAt: at }),
+        undo: { status: row.status, completedAt: row.completedAt?.toISOString() ?? null,
+          statusChangedAt: row.statusChangedAt.toISOString(), tasks: affected },
+      }).where(eq(projects.id, row.id)).returning({ id: projects.id, version });
+      return { undo };
+    });
+  }
+
+  function editStages<T>(id: string, edit: (tx: Tx, rows: Stage[], projectId: string) => Promise<T>) {
+    return change(async (tx, userId) => {
+      const row = await lock(tx, userId, id);
+      const result = await edit(tx, await stageList(tx, row.id), row.id);
+      await tx.update(projects).set({ undo: null }).where(eq(projects.id, row.id));
+      return result;
+    });
+  }
+
+  return {
+    addProject(form: FormData) {
+      return change(async (tx, userId) => {
+        const values = fields(form);
+        await checkCategory(tx, userId, values.categoryId);
+        const [last] = await tx.select({ position: max(projects.position) }).from(projects).where(eq(projects.userId, userId));
+        const at = now();
+        const [project] = await tx.insert(projects).values({ ...values, userId, position: (last.position ?? -1) + 1,
+          createdAt: at, statusChangedAt: at }).returning(projectColumns);
+        return { project };
+      });
+    },
+    updateProject(id: string, form: FormData) {
+      return change(async (tx, userId) => {
+        const values = fields(form);
+        await checkCategory(tx, userId, values.categoryId);
+        const row = await lock(tx, userId, id);
+        await tx.update(projects).set({ ...values, categoryUndoId: null, undo: null }).where(eq(projects.id, row.id));
+        return undefined;
+      });
+    },
+    pauseProject(id: string) { return status(id, "paused"); },
+    reopenProject(id: string) { return status(id, "active"); },
+    finishProject(id: string, choice?: OpenTaskChoice) { return close(id, false, choice); },
+    deleteProject(id: string, choice?: OpenTaskChoice) { return close(id, true, choice); },
+    async restoreProject(undo: ProjectUndo) {
+      let owner = "";
+      const ids: string[] = [];
+      const result = await change(async (tx, userId) => {
+        owner = userId;
+        const row = await lock(tx, userId, undo?.id, true);
+        const saved = row.undo;
+        if (!saved || row.version !== undo.version) throw new ValidationError("undoStale");
+        await tx.update(projects).set({ status: saved.status, deletedAt: null, undo: null,
+          completedAt: saved.completedAt ? new Date(saved.completedAt) : null,
+          statusChangedAt: new Date(saved.statusChangedAt) }).where(eq(projects.id, row.id));
+        // Project and affected tasks share the closing transaction's xmin.
+        for (const task of saved.tasks) {
+          const [restored] = await tx.update(tasks).set({ projectId: row.id, stageId: task.stageId,
+            projectPosition: task.projectPosition, deletedAt: null }).where(and(eq(tasks.userId, userId),
+            eq(tasks.id, task.id), eq(version, row.version))).returning({ id: tasks.id });
+          if (restored) ids.push(task.id);
+        }
+        return { skipped: saved.tasks.length - ids.length };
+      });
+      if (result.ok && ids.length && (await scheduleUser(owner, now(), { kind: "tasks", ids })).reminderWarning) {
+        result.reminderWarning = true;
+      }
+      return result;
+    },
+    addStage(id: string, title: string) {
+      return editStages(id, async (tx, rows, projectId) => {
+        if (rows.length >= 20) throw new ValidationError("stageLimit");
+        const [stage] = await tx.insert(stages).values({ projectId, name: name(title),
+          position: (rows.at(-1)?.position ?? -1) + 1 }).returning();
+        return { stage };
+      });
+    },
+    renameStage(id: string, stageId: string, title: string) {
+      return editStages(id, async (tx, rows) => {
+        await tx.update(stages).set({ name: name(title) }).where(eq(stages.id, findStage(rows, stageId).id));
+        return undefined;
+      });
+    },
+    moveStage(id: string, stageId: string, direction: "up" | "down") {
+      return editStages(id, async (tx, rows) => {
+        if (direction !== "up" && direction !== "down") throw new ValidationError("directionInvalid");
+        const row = findStage(rows, stageId);
+        const other = rows[rows.indexOf(row) + (direction === "up" ? -1 : 1)];
+        if (other) {
+          await tx.update(stages).set({ position: other.position }).where(eq(stages.id, row.id));
+          await tx.update(stages).set({ position: row.position }).where(eq(stages.id, other.id));
+        }
+        return undefined;
+      });
+    },
+    deleteStage(id: string, stageId: string) {
+      return editStages(id, async (tx, rows) => {
+        await tx.delete(stages).where(eq(stages.id, findStage(rows, stageId).id));
+        return undefined;
+      });
+    },
+    moveProjectTask(id: string, taskId: string, stageId: string | null, position: number) {
+      return change(async (tx, userId) => {
+        const project = await lock(tx, userId, id);
+        const target = stageId === null ? null : findStage(await stageList(tx, project.id), stageId).id;
+        const rows = await tx.select({ id: tasks.id, stageId: tasks.stageId, position: tasks.projectPosition })
+          .from(tasks).where(and(eq(tasks.projectId, project.id), isNull(tasks.deletedAt)))
+          .orderBy(tasks.projectPosition, tasks.createdAt, tasks.id).for("update");
+        const key = parseTaskId(taskId).toLowerCase();
+        const row = rows.find(item => item.id === key);
+        const group = rows.filter(item => item.stageId === target && item.id !== key);
+        if (!row || !Number.isInteger(position) || position < 0 || position > group.length) throw new ValidationError("dataInvalid");
+        group.splice(position, 0, row);
+        for (const [index, task] of group.entries()) {
+          if (task.stageId !== target || task.position !== index) {
+            await tx.update(tasks).set({ stageId: target, projectPosition: index }).where(eq(tasks.id, task.id));
+          }
+        }
+        return undefined;
+      });
+    },
+  };
+}

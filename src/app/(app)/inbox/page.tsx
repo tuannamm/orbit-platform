@@ -17,7 +17,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const rows = await db
     .select()
     .from(tasks)
-    .where(and(eq(tasks.userId, user.id), isNull(tasks.deletedAt), isNull(tasks.completedAt), isNull(tasks.plannedDate)))
+    .where(and(eq(tasks.userId, user.id), isNull(tasks.deletedAt), isNull(tasks.completedAt), isNull(tasks.plannedDate), isNull(tasks.projectId)))
     .orderBy(desc(tasks.createdAt));
 
   return (

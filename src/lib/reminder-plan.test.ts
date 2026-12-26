@@ -10,7 +10,7 @@ const date = "2028-02-29";
 const from = new Date("2028-02-29T06:45:00Z");
 const to = new Date("2028-02-29T15:30:00Z");
 const common = {
-  categoryId: null, categoryUndoId: null,
+  categoryId: null, categoryUndoId: null, projectId: null, stageId: null, projectPosition: 0,
   id: "1",
   userId: "u",
   title: "Khám răng",

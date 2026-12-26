@@ -1,6 +1,6 @@
 import { and, count, eq, isNull } from "drizzle-orm";
-import { db } from "../db/index.ts";
-import { categories, events, tasks, user, userSettings } from "../db/schema.ts";
+import { accountWrite, db } from "../db/index.ts";
+import { categories, events, tasks, projects, userSettings } from "../db/schema.ts";
 import { createDefaultCategories } from "./categories.ts";
 import { resolveLocale } from "./i18n/locale.ts";
 import { formatLogError, runDataAction } from "./tasks.ts";
@@ -33,14 +33,15 @@ export function createClearDataActions(deps: {
         ...common,
         fallbackError: "clearDataFailed",
         run: async ({ id }) => {
-          await db.transaction(async tx => {
+          await accountWrite(id, async tx => {
             // Match category writes: lock the account, then categories, before item rows.
-            await tx.select({ id: user.id }).from(user).where(eq(user.id, id)).for("update");
             await tx.select({ id: categories.id }).from(categories).where(eq(categories.userId, id)).for("update");
+            await tx.select({ id: projects.id }).from(projects).where(eq(projects.userId, id)).for("update");
             const [settings] = await tx.select({ locale: userSettings.locale }).from(userSettings).where(eq(userSettings.userId, id));
             await tx.delete(tasks).where(eq(tasks.userId, id));
             // Event cancellations are removed by the existing foreign-key cascade.
             await tx.delete(events).where(eq(events.userId, id));
+            await tx.delete(projects).where(eq(projects.userId, id));
             await tx.delete(categories).where(eq(categories.userId, id));
             await createDefaultCategories(id, resolveLocale(settings?.locale), tx);
           });

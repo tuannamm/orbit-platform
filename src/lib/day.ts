@@ -1,7 +1,8 @@
+import { assignment, taskColumns } from "./projects.ts";
 import { checkCategory } from "./categories.ts";
 import { runReminderAction } from "./reminders.ts";
 import { and, asc, between, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
-import { db } from "../db/index.ts";
+import { accountWrite, db, type Tx } from "../db/index.ts";
 import { type EventRow, type Task, eventCancellations, events, tasks } from "../db/schema.ts";
 import {
   type DayData,
@@ -48,8 +49,8 @@ function ownTask(id: string, userId: string) {
   return and(eq(tasks.id, id), eq(tasks.userId, userId), isNull(tasks.deletedAt));
 }
 
-async function taskExists(id: string, userId: string) {
-  const [row] = await db.select({ id: tasks.id }).from(tasks).where(ownTask(id, userId));
+async function taskExists(tx: Tx, id: string, userId: string) {
+  const [row] = await tx.select({ id: tasks.id }).from(tasks).where(ownTask(id, userId));
   return !!row;
 }
 
@@ -126,7 +127,7 @@ export async function getDay(userId: string, date: string, now = new Date()): Pr
 
   const [taskRows, eventRows] = await Promise.all([
     db
-      .select()
+      .select(taskColumns)
       .from(tasks)
       .where(
         and(
@@ -265,15 +266,16 @@ export function createActions(deps: {
         now,
         parse: () => parseAddTaskForm(form),
         getUser: deps.getUser,
-        mutate: async (user, input) => db.transaction(async tx => {
+        mutate: async (user, input) => accountWrite(user.id, async tx => {
           await checkCategory(tx, user.id, input.categoryId);
+          const values = { userId: user.id, ...input, ...await assignment(tx, user.id, input) };
           if (!input.id) {
-            const [row] = await tx.insert(tasks).values({ userId: user.id, ...input }).returning({ id: tasks.id });
+            const [row] = await tx.insert(tasks).values(values).returning({ id: tasks.id });
             return { kind: "task", id: row.id };
           }
           const inserted = await tx
             .insert(tasks)
-            .values({ userId: user.id, ...input })
+            .values(values)
             .onConflictDoNothing({ target: tasks.id })
             .returning({ id: tasks.id });
           if (inserted.length > 0) return { kind: "task", id: inserted[0].id };
@@ -298,15 +300,15 @@ export function createActions(deps: {
         parse: () => ({ id: parseTaskId(id), patch: parseUpdateTaskForm(form) }),
         getUser: deps.getUser,
         mutate: async (user, input) =>
-          db.transaction(async (tx) => {
+          accountWrite(user.id, async (tx) => {
             await checkCategory(tx, user.id, input.patch.categoryId);
             const [existing] = await tx
               .select()
               .from(tasks)
-              .where(ownTask(input.id, user.id))
-              .for("update");
+              .where(ownTask(input.id, user.id));
             if (!existing) return false;
-            const next = mergeTaskUpdate(existing, input.patch);
+            const next = { ...mergeTaskUpdate(existing, input.patch),
+              ...await assignment(tx, user.id, input.patch, existing) };
             const updated = await tx
               .update(tasks)
               .set(input.patch.categoryId === undefined ? next : { ...next, categoryUndoId: null })
@@ -331,7 +333,7 @@ export function createActions(deps: {
         parse: () => parseTaskId(id),
         getUser: deps.getUser,
         mutate: async (user, taskId) =>
-          db.transaction(async (tx) => {
+          accountWrite(user.id, async (tx) => {
             const at = now();
             const deleted = await tx
               .update(tasks)
@@ -357,14 +359,14 @@ export function createActions(deps: {
         now,
         parse: () => parseTaskId(id),
         getUser: deps.getUser,
-        mutate: async (user, taskId) => {
-          const restored = await db
+        mutate: async (user, taskId) => accountWrite(user.id, async tx => {
+          const restored = await tx
             .update(tasks)
             .set({ deletedAt: null })
             .where(ownDeletedTask(taskId, user.id))
             .returning({ id: tasks.id });
           return restored.length > 0 && { kind: "task", id: taskId };
-        },
+        }),
         onSuccess: deps.revalidate,
         onError: logError("restoreTask"),
         fallbackError: ACTION_ERROR.update,
@@ -377,17 +379,17 @@ export function createActions(deps: {
         now,
         parse: () => ({ id: parseTaskId(id), done: parseDone(done) }),
         getUser: deps.getUser,
-        mutate: async (user, input) => {
-          const updated = await db
+        mutate: async (user, input) => accountWrite(user.id, async tx => {
+          const updated = await tx
             .update(tasks)
             .set({
               completedAt: input.done ? sql`coalesce(${tasks.completedAt}, ${now().toISOString()}::timestamptz)` : null,
             })
             .where(and(ownTask(input.id, user.id), input.done ? undefined : isNotNull(tasks.completedAt)))
             .returning({ id: tasks.id });
-          if (!updated.length) return taskExists(input.id, user.id);
+          if (!updated.length) return taskExists(tx, input.id, user.id);
           return input.done || { kind: "task", id: input.id };
-        },
+        }),
         onSuccess: deps.revalidate,
         onError: logError("setTaskDone"),
         fallbackError: ACTION_ERROR.update,
@@ -400,16 +402,16 @@ export function createActions(deps: {
         now,
         parse: () => parseTaskId(id),
         getUser: deps.getUser,
-        mutate: async (user, taskId) => {
+        mutate: async (user, taskId) => accountWrite(user.id, async tx => {
           const today = localDate(now());
-          const updated = await db
+          const updated = await tx
             .update(tasks)
             .set({ plannedDate: today })
             .where(and(ownTask(taskId, user.id), sql`${tasks.plannedDate} is distinct from ${today}::date`))
             .returning({ id: tasks.id });
-          if (!updated.length) return taskExists(taskId, user.id);
+          if (!updated.length) return taskExists(tx, taskId, user.id);
           return { kind: "task", id: taskId };
-        },
+        }),
         onSuccess: deps.revalidate,
         onError: logError("planToday"),
         fallbackError: ACTION_ERROR.update,
@@ -422,7 +424,7 @@ export function createActions(deps: {
         now,
         parse: () => parseAddEventForm(form),
         getUser: deps.getUser,
-        mutate: async (user, input) => db.transaction(async tx => {
+        mutate: async (user, input) => accountWrite(user.id, async tx => {
           await checkCategory(tx, user.id, input.categoryId);
           if (!input.id) {
             const [row] = await tx.insert(events).values({ userId: user.id, ...input }).returning({ id: events.id });
@@ -454,7 +456,7 @@ export function createActions(deps: {
         parse: () => ({ id: parseEventId(id), patch: parseUpdateEventForm(form) }),
         getUser: deps.getUser,
         mutate: async (user, input) =>
-          db.transaction(async (tx) => {
+          accountWrite(user.id, async (tx) => {
             await checkCategory(tx, user.id, input.patch.categoryId);
             const [existing] = await tx
               .select()
@@ -488,7 +490,7 @@ export function createActions(deps: {
         parse: () => parseEventId(id),
         getUser: deps.getUser,
         mutate: async (user, eventId) =>
-          db.transaction(async (tx) => {
+          accountWrite(user.id, async (tx) => {
             const at = now();
             const deleted = await tx
               .update(events)
@@ -515,14 +517,14 @@ export function createActions(deps: {
         now,
         parse: () => parseEventId(id),
         getUser: deps.getUser,
-        mutate: async (user, eventId) => {
-          const restored = await db
+        mutate: async (user, eventId) => accountWrite(user.id, async tx => {
+          const restored = await tx
             .update(events)
             .set({ deletedAt: null })
             .where(ownDeletedEvent(eventId, user.id))
             .returning({ id: events.id });
           return restored.length > 0 && { kind: "event", id: eventId };
-        },
+        }),
         onSuccess: deps.revalidate,
         onError: logError("restoreEvent"),
         fallbackError: ACTION_ERROR.update,
@@ -537,7 +539,7 @@ export function createActions(deps: {
         parse: () => ({ id: parseEventId(id), date: parseRequiredDate(date) }),
         getUser: deps.getUser,
         mutate: async (user, input) =>
-          db.transaction(async (tx) => {
+          accountWrite(user.id, async (tx) => {
             const [event] = await tx
               .select()
               .from(events)
@@ -570,7 +572,7 @@ export function createActions(deps: {
         parse: () => ({ id: parseEventId(id), date: parseRequiredDate(date) }),
         getUser: deps.getUser,
         mutate: async (user, input) =>
-          db.transaction(async (tx) => {
+          accountWrite(user.id, async (tx) => {
             const [event] = await tx
               .select({ id: events.id })
               .from(events)

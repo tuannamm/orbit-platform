@@ -1,6 +1,6 @@
 import type { ColorKey } from "../lib/category-colors.ts";
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { foreignKey, jsonb, bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -76,11 +76,54 @@ export const categories = pgTable("categories", {
 
 const categoryId = () => uuid("category_id").references(() => categories.id, { onDelete: "set null" });
 
+export const projects = pgTable("projects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: userId(),
+  name: text("name").notNull(),
+  goal: text("goal").notNull().default(""),
+  categoryId: categoryId(),
+  categoryUndoId: uuid("category_undo_id"),
+  dueDate: date("due_date"),
+  status: text("status").$type<"active" | "paused" | "done">().notNull().default("active"),
+  position: integer("position").notNull(),
+  createdAt,
+  statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  undo: jsonb("undo").$type<{
+    status: "active" | "paused" | "done"; statusChangedAt: string; completedAt: string | null;
+    tasks: { id: string; stageId: string | null; projectPosition: number }[];
+  }>(),
+}, t => [
+  uniqueIndex("projects_owner_idx").on(t.userId, t.id),
+  index("projects_list_idx").on(t.userId, t.status, t.position),
+  check("projects_name_length", sql`char_length(btrim("name")) >= 1 and char_length("name") <= 80`),
+  check("projects_goal_length", sql`char_length("goal") <= 300`),
+  check("projects_status", sql`"status" in ('active','paused','done') and ("status" = 'done') = ("completed_at" is not null)`),
+  check("projects_position", sql`"position" >= 0`),
+]);
+
+export const projectStages = pgTable("project_stages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  position: integer("position").notNull(),
+}, t => [
+  uniqueIndex("stages_project_idx").on(t.projectId, t.id),
+  check("stages_name_length", sql`char_length(btrim("name")) >= 1 and char_length("name") <= 80`),
+  check("stages_position", sql`"position" >= 0`),
+]);
+
 export const tasks = pgTable("tasks", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
   categoryId: categoryId(),
   categoryUndoId: uuid("category_undo_id"),
+  projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+  stageId: uuid("stage_id").references(() => projectStages.id, { onDelete: "set null" }),
+  // MATCH FULL in 0006 rejects a stage without a project after both SET NULL cascades run.
+  stageProjectId: uuid("stage_project_id").generatedAlwaysAs(sql`case when stage_id is not null then project_id end`),
+  projectPosition: integer("project_position").notNull().default(0),
   title: text("title").notNull(),
   notes: text("notes").notNull().default(""),
   plannedDate: date("planned_date"),
@@ -93,6 +136,10 @@ export const tasks = pgTable("tasks", {
   createdAt,
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 }, (t) => [
+  foreignKey({ columns: [t.userId, t.projectId], foreignColumns: [projects.userId, projects.id] }),
+  foreignKey({ columns: [t.stageProjectId, t.stageId], foreignColumns: [projectStages.projectId, projectStages.id] }),
+  index("tasks_project_idx").on(t.projectId, t.stageId, t.projectPosition),
+  check("tasks_project_position", sql`"project_position" >= 0`),
   index("tasks_user_id_idx").on(t.userId),
   check("tasks_timed_requires_date_duration", sql`"start_time" is null or ("planned_date" is not null and "duration_minutes" is not null)`),
   check("tasks_duration_range", sql`"duration_minutes" is null or ("duration_minutes" >= 1 and "duration_minutes" <= 1440)`),
@@ -100,7 +147,7 @@ export const tasks = pgTable("tasks", {
   check("tasks_remind_range", sql`"remind_minutes" is null or ("remind_minutes" >= 0 and "remind_minutes" <= 1440)`),
 ]);
 
-export type Task = typeof tasks.$inferSelect;
+export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId"> & { projectName?: string | null };
 
 export const events = pgTable("events", {
   id: uuid("id").primaryKey().defaultRandom(),

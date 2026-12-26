@@ -1,7 +1,8 @@
 import { checkCategory } from "./categories.ts";
 import { runReminderAction, scheduleUser } from "./reminders.ts";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
-import { db, redactFailure } from "../db/index.ts";
+import { projectSuggestions, taskColumns } from "./projects.ts";
+import { accountWrite, db, redactFailure } from "../db/index.ts";
 import { events, tasks, type Task } from "../db/schema.ts";
 import { getDay } from "./day.ts";
 import {
@@ -42,7 +43,7 @@ function open(userId: string) {
 export async function getReview(userId: string, now = new Date()) {
   const day = reviewDay(now);
   const effective = sql`coalesce(${tasks.plannedDate}, ${tasks.dueDate})`;
-  const rows = await db.select().from(tasks).where(and(open(userId), sql`${effective} <= ${day}`))
+  const rows = await db.select(taskColumns).from(tasks).where(and(open(userId), sql`${effective} <= ${day}`))
     .orderBy(effective, tasks.createdAt, tasks.id).catch(redactFailure);
   return {
     reviewDay: day, nextDay: addDays(day, 1),
@@ -51,11 +52,12 @@ export async function getReview(userId: string, now = new Date()) {
 }
 
 export async function getPlanning(userId: string, now = new Date()) {
-  const [day, inbox] = await Promise.all([
+  const [day, inbox, projectTasks] = await Promise.all([
     getDay(userId, addDays(reviewDay(now), 1), now),
-    db.select().from(tasks).where(and(open(userId), isNull(tasks.plannedDate))).orderBy(tasks.createdAt),
+    db.select().from(tasks).where(and(open(userId), isNull(tasks.plannedDate), isNull(tasks.projectId))).orderBy(tasks.createdAt),
+    projectSuggestions(userId, reviewDay(now)),
   ]).catch(redactFailure);
-  return { day, inbox };
+  return { day, inbox, projectTasks };
 }
 
 function invalid(message: import("./i18n/errors.ts").ErrorKey = "dataInvalid"): never {
@@ -186,7 +188,7 @@ const version = sql<string>`xmin::text`;
 async function saveUrgent(userId: string, input: UrgentInput, at: Date): Promise<{ undo: UrgentUndo | null }> {
   const { id, title, durationMinutes } = input;
   const { today, startTime, eligible } = urgentWindow(at, durationMinutes);
-  return db.transaction(async tx => {
+  return accountWrite(userId, async tx => {
     await checkCategory(tx, userId, input.categoryId);
     const [inserted] = await tx.insert(tasks).values({ id, userId, categoryId: input.categoryId, title, durationMinutes, plannedDate: today, startTime })
       .onConflictDoNothing({ target: tasks.id }).returning({ version });
@@ -225,7 +227,7 @@ export function createReviewActions(deps: {
           const at = now();
           const day = reviewDay(at);
           if (decision.to === "date" && decision.date <= day) invalid("reviewDateInvalid");
-          const undo = await db.transaction(async tx => {
+          const undo = await accountWrite(user.id, async tx => {
             const row = await lock(tx, user.id, taskId);
             const effective = row?.plannedDate ?? row?.dueDate;
             const fromInbox = decision.to === "date" && decision.date === addDays(day, 1) && row?.plannedDate === null;
@@ -246,7 +248,7 @@ export function createReviewActions(deps: {
         now,
         ...common, parse: () => parseUndo(undo), onSuccess: deps.revalidate,
         mutate: async (user, input) => {
-          await db.transaction(tx => restore(tx, user.id, input));
+          await accountWrite(user.id, tx => restore(tx, user.id, input));
           return { kind: "task", id: input.id };
         },
       });
@@ -280,7 +282,7 @@ export function createReviewActions(deps: {
           const id = parseTaskId(undo?.id).toLowerCase();
           return { id, version: parseVersion(undo.version), displaced: parseDisplaced(id, undo.displaced, parseUndo) };
         },
-        mutate: async (user, input) => db.transaction(async tx => {
+        mutate: async (user, input) => accountWrite(user.id, async tx => {
           const at = now();
           const [removed] = await tx.update(tasks).set({ deletedAt: at })
             .where(and(own(user.id, input.id), open(user.id), eq(version, input.version))).returning({ id: tasks.id });

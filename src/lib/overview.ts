@@ -1,4 +1,5 @@
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { quietProjects, type Project } from "./projects.ts";
 import { db } from "../db/index.ts";
 import { tasks, type Task } from "../db/schema.ts";
 import { getRange, type CalendarItem } from "./calendar.ts";
@@ -24,7 +25,7 @@ export type Overview = {
   upcoming: CalendarItem[];
   load: { date: string; minutes: number; items: number }[];
   week: { from: string; to: string; doneTasks: number; minutesByCategory: CategoryTime[] };
-  attention: { overdueCount: number; overdue: Task[]; oldInboxCount: number; oldInbox: Task[] };
+  attention: { quietProjects: Project[]; overdueCount: number; overdue: Task[]; oldInboxCount: number; oldInbox: Task[] };
 };
 
 export async function getOverview(userId: string, now = new Date()): Promise<Overview> {
@@ -32,13 +33,14 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
   const from = addDays(today, -((new Date(today).getUTCDay() + 6) % 7));
   const to = addDays(from, 6);
   const active = and(eq(tasks.userId, userId), isNull(tasks.deletedAt));
-  const [day, items, old] = await Promise.all([
+  const [day, items, old, quiet] = await Promise.all([
     getDay(userId, today, now),
     getRange(userId, from, addDays(today, 6)),
     db.select({ task: tasks, total: sql<number>`count(*) over ()::int` }).from(tasks)
-      .where(and(active, isNull(tasks.completedAt), isNull(tasks.plannedDate),
+      .where(and(active, isNull(tasks.completedAt), isNull(tasks.plannedDate), isNull(tasks.projectId),
         lt(tasks.createdAt, new Date(now.getTime() - 7 * 86400000))))
       .orderBy(tasks.createdAt, tasks.id).limit(5),
+    quietProjects(userId, today),
   ]);
 
   const byCategory = new Map<string | null, CategoryTime>();
@@ -76,6 +78,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
     overlapsToday: day.timed.filter(item => item.overlaps.length).length,
     week: { from, to, doneTasks, minutesByCategory: [...byCategory.values()] },
     attention: {
+      quietProjects: quiet,
       overdueCount: day.overdue.length, overdue: day.overdue.slice(0, 5),
       oldInboxCount: old[0]?.total ?? 0, oldInbox: old.map(row => row.task),
     },

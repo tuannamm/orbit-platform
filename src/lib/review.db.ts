@@ -121,16 +121,17 @@ test("invalid or stale displacements roll back insertion and prior moves, stale 
   const { b, actions, insert, read } = await setup(t);
   const first = await insert({ ...timed, id: "00000000-0000-0000-0000-" + crypto.randomUUID().slice(-12) });
   const second = await insert(timed);
+  const reset = { completedAt: null, deletedAt: null, plannedDate: today, userId: second.userId };
   const foreign = await insert({ ...timed, userId: b });
   const input = { id: crypto.randomUUID(), title: "Test", durationMinutes: 30,
     displaced: [first, second].map(({ id }) => ({ id, to: "inbox" as const })) };
   for (const patch of [{ completedAt: new Date() }, { deletedAt: new Date() }, { plannedDate: tomorrow }, { userId: b }]) {
-    await db.update(tasks).set({ ...second, ...patch }).where(eq(tasks.id, second.id));
+    await db.update(tasks).set({ ...reset, ...patch }).where(eq(tasks.id, second.id));
     assert.equal((await actions.addUrgent(input)).ok, false);
     assert.equal(await read(input.id), undefined);
     assert.deepEqual(await read(first.id), first);
   }
-  await db.update(tasks).set(second).where(eq(tasks.id, second.id));
+  await db.update(tasks).set(reset).where(eq(tasks.id, second.id));
   for (const patch of [{ id: foreign.id }, { title: " " }, { durationMinutes: 0 }, { id: "bad" },
     { displaced: [input.displaced[0], input.displaced[0]] }, { displaced: [{ id: first.id, to: "drop" }] }]) {
     assert.equal((await actions.addUrgent({ ...input, ...patch } as typeof input)).ok, false);

@@ -513,6 +513,12 @@ export const vi: Messages = {
   errors: {
     clearDataFailed: "Không thể xóa dữ liệu. Hãy thử lại.",
     dateRange: "Khoảng ngày phải từ 1 đến 42 ngày.",
+    projectInvalid: "Không tìm thấy dự án hoặc giai đoạn.",
+    projectNameLength: "Tên phải có từ 1 đến 80 ký tự.",
+    projectGoalLength: "Mục tiêu không được quá 300 ký tự.",
+    stageLimit: "Mỗi dự án có tối đa 20 giai đoạn.",
+    projectOpenTasks: "Hãy chọn cách xử lý các việc chưa xong.",
+    projectStatus: "Trạng thái hiện tại của dự án không cho phép thay đổi này.",
     categoryNotFound: "Không tìm thấy category.",
     categoryNameLength: "Tên category cần từ 1 đến 40 ký tự.",
     colorInvalid: "Màu không hợp lệ.",

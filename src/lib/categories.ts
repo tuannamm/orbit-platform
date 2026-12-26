@@ -1,8 +1,8 @@
 import { messagesFor } from "./i18n/messages.ts";
 import type { Locale } from "./i18n/locale.ts";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { db } from "../db/index.ts";
-import { categories, events, tasks, user } from "../db/schema.ts";
+import { accountWrite, db } from "../db/index.ts";
+import { categories, events, tasks, projects } from "../db/schema.ts";
 import { CATEGORY_LIMIT, CATEGORY_NAME_MAX, COLOR_KEYS } from "./category-colors.ts";
 import { ACTION_ERROR, ValidationError, formatLogError, parseCategoryId, parseFormData, runDataAction } from "./tasks.ts";
 
@@ -59,9 +59,8 @@ export function createCategoryActions(deps: {
       fallbackError: ACTION_ERROR.save,
       onError: error => console.error(formatLogError("category", error)),
       run: async ({ id }) => {
-        const result = await db.transaction(async tx => {
+        const result = await accountWrite(id, async tx => {
           // Serialize the count and position decisions even when the list is empty.
-          await tx.select({ id: user.id }).from(user).where(eq(user.id, id)).for("update");
           return write(tx, id, await getCategories(id, tx));
         });
         deps.revalidate();
@@ -128,7 +127,7 @@ export function createCategoryActions(deps: {
         // A later category edit clears this marker. Unrelated edits keep undo available.
         const version = crypto.randomUUID();
         await tx.select({ id: categories.id }).from(categories).where(own(userId, category.id)).for("update");
-        for (const table of [tasks, events]) {
+        for (const table of [projects, tasks, events]) {
           await tx.update(table).set({ categoryId: null, categoryUndoId: version })
             .where(and(eq(table.userId, userId), eq(table.categoryId, category.id)));
         }
@@ -151,7 +150,7 @@ export function createCategoryActions(deps: {
             .where(and(eq(categories.userId, userId), sql`${categories.position} >= ${position}`));
         }
         await tx.insert(categories).values({ id, userId, position, ...values });
-        for (const table of [tasks, events]) {
+        for (const table of [projects, tasks, events]) {
           await tx.update(table).set({ categoryId: id, categoryUndoId: null }).where(and(
             eq(table.userId, userId), isNull(table.categoryId), eq(table.categoryUndoId, undo.version),
           ));

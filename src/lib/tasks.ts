@@ -77,6 +77,12 @@ export function parseCategoryId(value: unknown): string | null {
   return value.toLowerCase();
 }
 
+export function parseProjectId(value: unknown): string | null {
+  if (value === "" || value === null) return null;
+  if (typeof value !== "string" || !UUID_RE.test(value)) throw new ValidationError("projectInvalid");
+  return value.toLowerCase();
+}
+
 export function parseTaskId(value: unknown): string {
   if (typeof value !== "string" || !UUID_RE.test(value)) {
     throw new ValidationError("taskIdInvalid");
@@ -218,6 +224,8 @@ export function parseFormBoolean(value: unknown): boolean {
 }
 
 export type TaskValues = {
+  projectId?: string | null;
+  stageId?: string | null;
   categoryId?: string | null;
   title: string;
   notes: string;
@@ -277,6 +285,8 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
   const rawId = data.get("id");
   const id = data.has("id") && rawId !== "" ? parseTaskId(rawId) : undefined;
   const values: TaskValues = {
+    ...(data.has("projectId") && { projectId: parseProjectId(data.get("projectId")) }),
+    ...(data.has("stageId") && { stageId: parseProjectId(data.get("stageId")) }),
     ...(data.has("categoryId") && { categoryId: parseCategoryId(data.get("categoryId")) }),
     title: parseTitle(data.get("title")),
     notes: data.has("notes") ? parseNotes(data.get("notes")) : "",
@@ -294,6 +304,8 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
 export function parseUpdateTaskForm(form: unknown): TaskPatch {
   const data = parseFormData(form);
   const patch: TaskPatch = {};
+  if (data.has("projectId")) patch.projectId = parseProjectId(data.get("projectId"));
+  if (data.has("stageId")) patch.stageId = parseProjectId(data.get("stageId"));
   if (data.has("categoryId")) patch.categoryId = parseCategoryId(data.get("categoryId"));
   if (data.has("title")) patch.title = parseTitle(data.get("title"));
   if (data.has("notes")) patch.notes = parseNotes(data.get("notes"));

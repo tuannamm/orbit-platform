@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { eventCancellations, events, tasks } from "../db/schema.ts";
+import { eventCancellations, events, tasks, projects, projectStages } from "../db/schema.ts";
 import { formatLogError } from "./tasks.ts";
 
 function vietnamMoment(date: Date) {
@@ -14,14 +14,27 @@ function vietnamMoment(date: Date) {
 
 export async function exportData(userId: string, now = new Date()) {
   const { db } = await import("../db/index.ts");
+  const { projectColumns } = await import("./projects.ts");
   const { getCategories } = await import("./categories.ts");
   return db.transaction(async tx => {
     const taskRows = await tx.select({
+      projectId: tasks.projectId, stageId: tasks.stageId, projectPosition: tasks.projectPosition,
       id: tasks.id, categoryId: tasks.categoryId, title: tasks.title, notes: tasks.notes, plannedDate: tasks.plannedDate,
       dueDate: tasks.dueDate, startTime: tasks.startTime, durationMinutes: tasks.durationMinutes,
       travelMinutes: tasks.travelMinutes, remindMinutes: tasks.remindMinutes,
       completedAt: tasks.completedAt, createdAt: tasks.createdAt,
     }).from(tasks).where(and(eq(tasks.userId, userId), isNull(tasks.deletedAt)));
+    const owned = and(eq(projects.userId, userId), isNull(projects.deletedAt));
+    const projectRows = await tx.select(projectColumns).from(projects).where(owned);
+    const visible = new Set(projectRows.map(row => row.id));
+    for (const task of taskRows) {
+      if (task.projectId && !visible.has(task.projectId)) {
+        task.projectId = task.stageId = null;
+        task.projectPosition = 0;
+      }
+    }
+    const stages = await tx.select({ stage: projectStages }).from(projectStages)
+      .innerJoin(projects, eq(projectStages.projectId, projects.id)).where(owned);
     const eventRows = await tx.select({
       id: events.id, categoryId: events.categoryId, title: events.title, location: events.location, date: events.date,
       startTime: events.startTime, durationMinutes: events.durationMinutes, travelMinutes: events.travelMinutes,
@@ -38,7 +51,10 @@ export async function exportData(userId: string, now = new Date()) {
       byEvent.set(row.eventId, dates);
     }
     return {
-      formatVersion: 2, categories: await getCategories(userId, tx), exportedAt: vietnamMoment(now),
+      projects: projectRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt),
+        statusChangedAt: vietnamMoment(row.statusChangedAt), completedAt: row.completedAt && vietnamMoment(row.completedAt) })),
+      stages: stages.map(row => row.stage),
+      formatVersion: 3, categories: await getCategories(userId, tx), exportedAt: vietnamMoment(now),
       tasks: taskRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), completedAt: row.completedAt ? vietnamMoment(row.completedAt) : null })),
       events: eventRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), cancelledDates: (byEvent.get(row.id) ?? []).sort() })),
     };

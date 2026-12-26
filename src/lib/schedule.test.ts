@@ -18,7 +18,7 @@ import {
 
 function makeTask(overrides: Partial<Task> & { id: string; title?: string }): Task {
   return {
-    categoryId: null, categoryUndoId: null,
+    categoryId: null, categoryUndoId: null, projectId: null, stageId: null, projectPosition: 0,
     userId: "u1",
     title: overrides.title ?? overrides.id,
     notes: "",

@@ -511,6 +511,12 @@ export const en = {
   errors: {
     clearDataFailed: "Could not clear your data. Try again.",
     dateRange: "Date range must contain between 1 and 42 days.",
+    projectInvalid: "Project or stage not found.",
+    projectNameLength: "Use 1 to 80 characters for the name.",
+    projectGoalLength: "Use at most 300 characters for the goal.",
+    stageLimit: "A project can have up to 20 stages.",
+    projectOpenTasks: "Choose what to do with the open tasks.",
+    projectStatus: "This change is unavailable for the current project status.",
     categoryNotFound: "Category not found.",
     categoryNameLength: "Category name must contain between 1 and 40 characters.",
     colorInvalid: "Invalid color.",

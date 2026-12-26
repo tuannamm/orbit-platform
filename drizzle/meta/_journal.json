@@ -43,6 +43,13 @@
       "when": 1798220000000,
       "tag": "0005_locale",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798258107512,
+      "tag": "0006_projects",
+      "breakpoints": true
     }
   ]
 }

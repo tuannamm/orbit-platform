@@ -22,7 +22,7 @@ test("exports only selected active data for the account", async (t) => {
   await db.insert(eventCancellations).values([{ eventId: event.id, date: "2027-01-01" }, { eventId: deleted.id, date: "2026-12-25" }]);
   await db.execute(sql`insert into tasks (user_id, title) select ${a}, 'bulk' from generate_series(1, 5000)`);
   const data = await exportData(a, new Date("2026-12-24T18:00:00Z"));
-  assert.equal(data.formatVersion, 2);
+  assert.equal(data.formatVersion, 3);
   assert.equal(data.exportedAt, "2026-12-25T01:00:00.000+07:00");
   assert.equal(data.tasks.length, 5001);
   assert.equal(data.tasks.find(x => x.title === "Việc tiếng Việt")?.notes, "Một\nHai");
