@@ -1,5 +1,7 @@
 "use client";
 
+import { useMessages, useLocale } from "@/lib/i18n/provider";
+
 import { SwipeRow } from "@/components/swipe-row";
 import Link from "next/link";
 import { CategoryLabel } from "@/components/category-label";
@@ -9,7 +11,6 @@ import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions"
 import {
   ActionAlert,
   type InlineError,
-  REMINDER_WARNING_TEXT,
   withReminderWarning,
 } from "@/components/action-alert";
 import { DatePickerDialog } from "@/components/date-picker";
@@ -25,11 +26,10 @@ import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
 import { mergeTimelineRows } from "@/lib/timeline";
 import {
   addDaysIso,
-  formatCountdownVi,
-  formatDurationVi,
   parseIsoDate,
-  WEEKDAYS_FULL_VI,
 } from "@/lib/ui-dates";
+
+import { formatCountdown, formatDuration, formatDayHeading, formatTime } from "@/lib/i18n/format";
 
 function uniqueOverlaps(timed: TimedItem[]) {
   const seen = new Set<string>();
@@ -66,6 +66,8 @@ function TimedItemRow({
   onToggleTaskDone: (id: string, done: boolean) => void;
   onCancelOccurrence: (id: string, title: string) => void;
 }) {
+  const m = useMessages();
+  const locale = useLocale();
   const { drafts, openTask, openEvent, closeDraft, registerMounted, updateTaskDraft, updateEventDraft } = useDraftStore();
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const key = item.kind === "task" ? taskDraftKey(item.id) : eventDraftKey(item.id);
@@ -76,8 +78,8 @@ function TimedItemRow({
   const metadata = (
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
               <CategoryLabel categoryId={categoryId} />
-              {repeats && <span>{categoryId ? "· " : ""}Lặp hằng tuần</span>}
-              <span>{categoryId || repeats ? "· " : ""}{formatDurationVi(item.durationMinutes)}</span>
+              {repeats && <span>{categoryId ? "· " : ""}{m.dayView.repeatsWeekly}</span>}
+              <span>{categoryId || repeats ? "· " : ""}{formatDuration(item.durationMinutes, locale)}</span>
               {item.kind === "event" && item.event.location && <span className="wrap-anywhere">· {item.event.location}</span>}
             </div>
   );
@@ -107,9 +109,9 @@ function TimedItemRow({
             hasOverlap ? "text-warn-ink" : "text-ink"
           }`}
         >
-          {item.startTime}
+          {formatTime(item.startTime, locale)}
           <span className="block text-xs font-normal text-muted">
-            đến {item.endTime}
+            {m.dayView.until} {formatTime(item.endTime, locale)}
             {item.endsNextDay ? " (+1)" : ""}
           </span>
         </div>
@@ -120,7 +122,7 @@ function TimedItemRow({
               <input
                 type="checkbox"
                 className="size-[20px] accent-accent"
-                aria-label={`Xong: ${item.title}`}
+                aria-label={m.dayView.doneLabel(item.title)}
                 checked={item.done}
                 disabled={pending}
                 onChange={() => onToggleTaskDone(item.id, !item.done)}
@@ -130,8 +132,8 @@ function TimedItemRow({
           <div className="min-w-0 flex-1">
             {isEditing && drafts[key] ? (
               <div className="flex items-start gap-2">
-                <textarea autoFocus aria-label={item.kind === "task" ? "Tên việc" : "Tên lịch hẹn"} name="title" rows={1} maxLength={500} value={drafts[key].fields.title} onChange={(event) => item.kind === "task" ? updateTaskDraft(item.id, { title: event.target.value }) : updateEventDraft(item.id, { title: event.target.value })} className="touch-pan-y min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-semibold text-ink [field-sizing:content]" />
-                <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label="Đóng" onClick={toggleEdit}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
+                <textarea autoFocus aria-label={item.kind === "task" ? m.dayView.taskTitle : m.dayView.appointmentTitle} name="title" rows={1} maxLength={500} value={drafts[key].fields.title} onChange={(event) => item.kind === "task" ? updateTaskDraft(item.id, { title: event.target.value }) : updateEventDraft(item.id, { title: event.target.value })} className="touch-pan-y min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-semibold text-ink [field-sizing:content]" />
+                <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={m.dayView.close} onClick={toggleEdit}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
               </div>
             ) : (
               <button ref={openButtonRef} type="button" className="min-h-11 w-full cursor-pointer py-1.5 text-left" aria-expanded={false} onClick={toggleEdit}>
@@ -156,7 +158,7 @@ function TimedItemRow({
           onCancel={toggleEdit}
         />
       )}
-      {isEditing && item.kind === "event" && item.event.repeatsWeekly && <div className="px-3 py-2"><button type="button" className="button button-quiet" disabled={pending} onClick={() => onCancelOccurrence(item.id, item.title)}>Hủy buổi này</button></div>}
+      {isEditing && item.kind === "event" && item.event.repeatsWeekly && <div className="px-3 py-2"><button type="button" className="button button-quiet" disabled={pending} onClick={() => onCancelOccurrence(item.id, item.title)}>{m.dayView.cancelOccurrence}</button></div>}
       {isEditing && item.kind === "event" && (
         <EventForm
           event={item.event}
@@ -180,6 +182,8 @@ export function DayView({
   initialNowMs: number;
   review?: { userId: string; day: string; taskIds: string[] } | null;
 }) {
+  const m = useMessages();
+  const locale = useLocale();
   const router = useRouter();
   const { notify } = useUndo();
 
@@ -260,7 +264,7 @@ export function DayView({
       if (!res.ok) {
         setRowError({ message: res.error, unauthenticated: res.code === "unauthenticated" });
       } else if (res.reminderWarning) {
-        notify(REMINDER_WARNING_TEXT);
+        notify(m.actionAlert.reminderWarning);
       }
     });
   }
@@ -281,7 +285,7 @@ export function DayView({
           return;
         }
         notify(
-          withReminderWarning(`Đã hủy buổi "${title}".`, res.reminderWarning),
+          withReminderWarning(m.dayView.occurrenceCanceled(title), res.reminderWarning, m.actionAlert.reminderWarning),
           async () => {
             const restored = await callTaskAction(
               () => restoreOccurrence(eventId, data.date),
@@ -292,7 +296,7 @@ export function DayView({
                 unauthenticated: restored.code === "unauthenticated",
               });
             } else if (restored.reminderWarning) {
-              notify(REMINDER_WARNING_TEXT);
+              notify(m.actionAlert.reminderWarning);
             }
           },
         );
@@ -313,22 +317,18 @@ export function DayView({
                 isSunday && !isToday ? "text-sunday" : "text-ink"
               }`}
             >
-              {isToday ? "Hôm nay" : WEEKDAYS_FULL_VI[parsed.dayOfWeek]}
+              {isToday ? m.dayView.today : m.dates.weekdaysFull[parsed.dayOfWeek]}
             </h1>
             <p className="mt-0.5 text-sm text-muted tabular-nums">
               {isToday ? (
                 <>
                   <span className={isSunday ? "text-sunday" : undefined}>
-                    {WEEKDAYS_FULL_VI[parsed.dayOfWeek]}
+                    {m.dates.weekdaysFull[parsed.dayOfWeek]}
                   </span>
-                  {`, ${parsed.day} tháng ${parsed.month}`}
-                  {parsed.year !== parseIsoDate(data.today).year ? `, ${parsed.year}` : ""}
+                  {`, ${formatDayHeading(data.date, data.today, locale)}`}
                 </>
               ) : (
-                <>
-                  {`${parsed.day} tháng ${parsed.month}`}
-                  {parsed.year !== parseIsoDate(data.today).year ? `, ${parsed.year}` : ""}
-                </>
+                formatDayHeading(data.date, data.today, locale)
               )}
             </p>
           </div>
@@ -336,7 +336,7 @@ export function DayView({
           <div className="flex shrink-0 items-center gap-0.5">
             <Link
               href={prevHref}
-              aria-label="Ngày trước"
+              aria-label={m.dayView.previousDay}
               className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
             >
               <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -346,7 +346,7 @@ export function DayView({
             <button
               ref={jumpBtnRef}
               type="button"
-              aria-label="Chọn ngày"
+              aria-label={m.dayView.chooseDate}
               onClick={() => setJumpOpen(true)}
               className="flex size-11 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
             >
@@ -359,7 +359,7 @@ export function DayView({
             </button>
             <Link
               href={nextHref}
-              aria-label="Ngày sau"
+              aria-label={m.dayView.nextDay}
               className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
             >
               <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -372,7 +372,7 @@ export function DayView({
         {!isToday && (
           <div>
             <Link href="/" className="button button-quiet min-h-11 px-3 text-sm">
-              Về hôm nay
+              {m.dayView.backToToday}
             </Link>
           </div>
         )}
@@ -382,31 +382,31 @@ export function DayView({
           data.next ? (
             <div className="rounded-xl border border-line bg-surface p-4">
               <p className="text-xs font-medium text-muted sm:text-sm">
-                {data.next.until === "leave" ? "Giờ xuất phát tiếp theo" : "Mục tiếp theo"}
+                {data.next.until === "leave" ? m.dayView.nextLeave : m.dayView.nextItem}
               </p>
               <div className="my-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 sm:my-1">
                 <p className="text-3xl font-semibold tracking-tight text-accent tabular-nums sm:text-4xl">
-                  {data.next.until === "leave" ? data.next.leaveTime : data.next.startTime}
+                  {formatTime(data.next.until === "leave" ? data.next.leaveTime! : data.next.startTime, locale)}
                 </p>
                 <span className="text-sm font-medium text-muted tabular-nums sm:text-base">
-                  {formatCountdownVi(data.next.at, nowMs, data.next.until)}
+                  {formatCountdown(data.next.at, nowMs, data.next.until, locale)}
                 </span>
               </div>
               <p className="wrap-anywhere text-sm font-semibold text-ink sm:text-base">{data.next.title}</p>
               {data.next.travelMinutes > 0 && (
                 <p className="mt-0.5 text-xs text-muted tabular-nums sm:text-sm">
-                  Bắt đầu {data.next.startTime}, di chuyển {data.next.travelMinutes} phút.
+                  {m.dayView.nextTravel(formatTime(data.next.startTime, locale), data.next.travelMinutes)}
                 </p>
               )}
             </div>
           ) : (
-            <p className="text-sm text-muted">Hôm nay không còn mục có giờ nào sắp tới.</p>
+            <p className="text-sm text-muted">{m.dayView.noUpcoming}</p>
           )
         )}
 
         {/* Quiet total line */}
         {totalMinutes > 0 && <p className="text-sm text-muted tabular-nums">
-          Đã xếp {formatDurationVi(totalMinutes)}{data.totals.travelMinutes > 0 && `, gồm ${formatDurationVi(data.totals.travelMinutes)} di chuyển`}
+          {m.dayView.scheduled(formatDuration(totalMinutes, locale), data.totals.travelMinutes > 0 ? formatDuration(data.totals.travelMinutes, locale) : null)}
         </p>}
 
         {/* Quiet actions row */}
@@ -417,21 +417,21 @@ export function DayView({
             aria-expanded={addingEvent}
             onClick={() => setAddingEvent((v) => !v)}
           >
-            {addingEvent ? "Đóng" : "Thêm lịch hẹn"}
+            {addingEvent ? m.dayView.close : m.dayView.addAppointment}
           </button>
           {isToday && hasOpenReview && (
             <Link
               href="/review"
               className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline-offset-2 hover:underline"
             >
-              Còn việc chưa chốt
+              {m.dayView.pendingReview}
             </Link>
           )}
         </div>
 
         {jumpOpen && (
           <DatePickerDialog
-            title="Chuyển tới ngày"
+            title={m.dayView.goToDate}
             value={data.date}
             today={data.today}
             allowClear={false}
@@ -456,7 +456,7 @@ export function DayView({
         {addingEvent && (
           <section className="rounded-xl border border-line bg-surface">
             <div className="px-4 pt-3">
-              <h2 className="text-base font-bold text-ink">Thêm lịch hẹn mới</h2>
+              <h2 className="text-base font-bold text-ink">{m.dayView.newAppointment}</h2>
             </div>
             <EventForm
               initialDate={data.date}
@@ -485,12 +485,12 @@ export function DayView({
               >
                 <path d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
               </svg>
-              <p className="text-sm font-bold sm:text-base">Cảnh báo trùng giờ (tính cả di chuyển)</p>
+              <p className="text-sm font-bold sm:text-base">{m.dayView.overlapWarning}</p>
             </div>
             <ul className="mt-1 space-y-1 text-xs sm:text-sm">
               {overlaps.map((ov, i) => (
                 <li key={i} className="wrap-anywhere tabular-nums">
-                  Từ {ov.start} đến {ov.end} ({ov.minutes} phút): &ldquo;{ov.a}&rdquo; chạm &ldquo;{ov.b}&rdquo;.
+                  {m.common.overlap(ov.start, ov.end, ov.minutes, ov.a, ov.b)}
                 </li>
               ))}
             </ul>
@@ -500,13 +500,13 @@ export function DayView({
         {/* Timeline — leave rows, start rows, and gaps sorted independently by real moment */}
         <section>
           <div className="bloc-heading-row">
-            <h2 className="bloc-heading">Lịch hẹn và việc có giờ</h2>
-            <span className="bloc-count">{data.timed.length} mục</span>
+            <h2 className="bloc-heading">{m.dayView.timedItems}</h2>
+            <span className="bloc-count">{m.common.items(data.timed.length)}</span>
           </div>
 
           {rows.length === 0 ? (
             <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">
-              Chưa có lịch hẹn hay việc có giờ cho {isToday ? "hôm nay" : "ngày này"}.
+              {m.common.emptyTimed(isToday)}
             </p>
           ) : (
             <ol className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -517,8 +517,8 @@ export function DayView({
                       key={row.key}
                       className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 border-b border-dashed border-line bg-bg/50 px-2 py-2 text-quiet sm:grid-cols-[84px_minmax(0,1fr)]"
                     >
-                      <span className="text-sm font-medium tabular-nums">{row.gap.start}</span>
-                      <span className="text-sm font-medium">Trống {formatDurationVi(row.gap.minutes)}</span>
+                      <span className="text-sm font-medium tabular-nums">{formatTime(row.gap.start, locale)}</span>
+                      <span className="text-sm font-medium">{m.dayView.freeTime(formatDuration(row.gap.minutes, locale))}</span>
                     </li>
                   );
                 }
@@ -535,15 +535,14 @@ export function DayView({
                       }`}
                     >
                       <div className="text-base font-semibold leading-tight tabular-nums">
-                        {item.leaveTime}
+                        {item.leaveTime && formatTime(item.leaveTime, locale)}
                         <span className="block text-xs font-normal text-muted">
-                          {item.leavesPreviousDay ? "hôm trước" : `${item.travelMinutes} phút`}
+                          {item.leavesPreviousDay ? m.dayView.previousDayLabel : m.common.minutes(item.travelMinutes)}
                         </span>
                       </div>
                       <div className="min-w-0 text-sm">
                         <p className="wrap-anywhere font-semibold">
-                          Xuất phát: {item.title}
-                          {hasOverlap ? " (trùng giờ)" : ""}
+                          {m.dayView.leaveItem(item.title, hasOverlap)}
                         </p>
                         {item.kind === "event" && item.event.location && (
                           <p className="wrap-anywhere text-xs opacity-90">{item.event.location}</p>
@@ -571,25 +570,25 @@ export function DayView({
 
         {/* Overdue (only populated on today) */}
         {isToday && data.overdue.length > 0 && (
-          <TaskList title="Quá hạn" tasks={data.overdue} today={data.today} />
+          <TaskList title={m.dayView.overdue} tasks={data.overdue} today={data.today} />
         )}
 
         {/* Untimed tasks */}
         <TaskList
-          title="Việc không có giờ"
+          title={m.dayView.untimedTasks}
           tasks={data.untimed}
           today={data.today}
           empty={
             isToday
-              ? "Chưa có việc không giờ cho hôm nay. Mở Inbox để chọn việc."
-              : "Chưa có việc không giờ cho ngày này."
+              ? m.dayView.emptyUntimedToday
+              : m.dayView.emptyUntimedDay
           }
         />
 
         {/* Completed on this date (from another planned date or untimed) */}
         {data.completed.length > 0 && (
           <TaskList
-            title={isToday ? "Đã xong hôm nay" : "Đã xong ngày này"}
+            title={isToday ? m.dayView.doneToday : m.dayView.doneOnDay}
             tasks={data.completed}
             today={data.today}
           />

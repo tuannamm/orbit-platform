@@ -1,5 +1,7 @@
 "use client";
 
+import { useMessages } from "@/lib/i18n/provider";
+
 import { useDraftStore } from "@/components/draft-store";
 import { EventForm } from "@/components/event-form";
 import { TaskEditorForm } from "@/components/task-item";
@@ -10,6 +12,7 @@ import { TaskEditorForm } from "@/components/task-item";
  * so unsaved drafts are never lost.
  */
 export function OrphanedDrafts() {
+  const m = useMessages();
   const { drafts, mountedKeys, closeDraft, hiddenDraftKeys } = useDraftStore();
   const orphans = Object.values(drafts).filter((d) => !mountedKeys.has(d.key) && !hiddenDraftKeys.has(d.key));
 
@@ -20,13 +23,14 @@ export function OrphanedDrafts() {
       {orphans.map((draft) => (
         <section
           key={draft.key}
+          data-editor-boundary=""
           className="rounded-xl border border-line bg-surface"
-          aria-label={draft.kind === "task" ? "Bản nháp việc đang mở" : "Bản nháp lịch hẹn đang mở"}
+          aria-label={draft.kind === "task" ? m.orphanedDrafts.taskDrafts : m.orphanedDrafts.appointmentDrafts}
         >
           <p className="px-4 pt-3 text-xs font-semibold text-muted">
             {draft.kind === "task"
-              ? "Đang sửa việc (bản nháp được giữ lại)"
-              : "Đang sửa lịch hẹn (bản nháp được giữ lại)"}
+              ? m.orphanedDrafts.editingTask
+              : m.orphanedDrafts.editingAppointment}
           </p>
           {draft.kind === "task" ? (
             <TaskEditorForm

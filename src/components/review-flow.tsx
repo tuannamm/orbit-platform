@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale, useMessages } from "@/lib/i18n/provider";
+
 import Link from "next/link";
 import { CategoryLabel } from "@/components/category-label";
 import { useRouter } from "next/navigation";
@@ -8,7 +10,6 @@ import type { Task } from "@/db/schema";
 import {
   ActionAlert,
   type InlineError,
-  REMINDER_WARNING_TEXT,
   withReminderWarning,
 } from "@/components/action-alert";
 import { DatePickerDialog } from "@/components/date-picker";
@@ -20,7 +21,6 @@ import {
 } from "@/components/draft-store";
 import {
   raceWithTimeout,
-  TIMEOUT_ERROR,
   type Decision,
   type PlanningData,
   type ReviewActions,
@@ -31,9 +31,11 @@ import { loadMonthCountsClient } from "@/lib/load-month-client";
 import { decidedStorageKey, readDecidedIds } from "@/components/review-storage";
 import { reviewAgeLabel } from "@/lib/review-age";
 import { diffDays, type TimedItem } from "@/lib/schedule";
-import { ACTION_ERROR, callTaskAction, formatDate, localDate } from "@/lib/tasks";
+import { ACTION_ERROR, callTaskAction, localDate } from "@/lib/tasks";
 import { mergeTimelineRows } from "@/lib/timeline";
-import { formatDurationVi, formatShortTaskDate } from "@/lib/ui-dates";
+import { formatDuration, formatShortTaskDate } from "@/lib/i18n/format";
+import { messagesFor } from "@/lib/i18n/messages";
+import type { Locale } from "@/lib/i18n/locale";
 
 function currentReviewDay(now = new Date()): string {
   return localDate(new Date(now.getTime() - 3 * 3_600_000));
@@ -102,6 +104,8 @@ function DueDateLabel({
   today: string;
   hideOverdueText?: boolean;
 }) {
+  const m = useMessages();
+  const locale = useLocale();
   if (!task.dueDate) return null;
   const late = task.dueDate < today;
   const ageDays = late ? diffDays(task.dueDate, today) : 0;
@@ -114,22 +118,22 @@ function DueDateLabel({
     >
       <FlagIcon />
       <span className="sr-only">
-        Hạn chót {formatDate(task.dueDate)}
-        {late && !hideOverdueText ? `, quá hạn ${ageDays} ngày` : ""}
+        {m.reviewFlow.dueDate(formatShortTaskDate(task.dueDate, today, locale), late && !hideOverdueText ? ageDays : 0)}
       </span>
-      <span aria-hidden="true">{formatShortTaskDate(task.dueDate, today)}</span>
+      <span aria-hidden="true">{formatShortTaskDate(task.dueDate, today, locale)}</span>
     </span>
   );
 }
 
-function decisionUndoText(decision: Decision, title: string, nextDay: string, today: string): string {
+function decisionUndoText(decision: Decision, title: string, nextDay: string, today: string, locale: Locale): string {
+  const m = messagesFor(locale);
   if (decision.to === "date") {
-    if (decision.date === nextDay) return `Đã chuyển sang ngày mai: ${title}`;
-    return `Đã chuyển sang ${formatShortTaskDate(decision.date, today)}: ${title}`;
+    if (decision.date === nextDay) return m.reviewFlow.movedToTomorrow(title);
+    return m.reviewFlow.movedToDate(formatShortTaskDate(decision.date, today, locale), title);
   }
-  if (decision.to === "inbox") return `Đã chuyển vào Inbox: ${title}`;
-  if (decision.to === "drop") return `Đã bỏ: ${title}`;
-  return `Đã đánh dấu xong: ${title}`;
+  if (decision.to === "inbox") return m.reviewFlow.movedToInbox(title);
+  if (decision.to === "drop") return m.reviewFlow.dropped(title);
+  return m.reviewFlow.markedDone(title);
 }
 
 function uniqueOverlaps(timed: TimedItem[]) {
@@ -160,6 +164,8 @@ export function ReviewFlow({
   actions: ReviewActions;
   initialNowMs: number;
 }) {
+  const m = useMessages();
+  const locale = useLocale();
   const router = useRouter();
   const { notify } = useUndo();
 
@@ -300,7 +306,7 @@ export function ReviewFlow({
           callTaskAction(() => actions.decideTask(task.id, decision), ACTION_ERROR.save),
         );
         if (raced.timedOut) {
-          setError({ message: TIMEOUT_ERROR, unauthenticated: false });
+          setError({ message: m.reviewContract.timeout, unauthenticated: false });
           return;
         }
         const result = raced.value;
@@ -317,18 +323,18 @@ export function ReviewFlow({
           return;
         }
 
-        const label = decisionUndoText(decision, task.title, review.nextDay, review.reviewDay);
+        const label = decisionUndoText(decision, task.title, review.nextDay, review.reviewDay, locale);
         focusAfterDecisionRef.current = true;
         setAnnouncement(
           nextTaskAfter
-            ? `${label}. Tiếp theo: ${nextTaskAfter.title}.`
-            : `${label}. Đã chốt xong các việc còn lại.`,
+            ? m.reviewFlow.nextTask(label, nextTaskAfter.title)
+            : m.reviewFlow.allReviewed(label),
         );
         updateDecidedIds((ids) => (ids.includes(task.id) ? ids : [...ids, task.id]));
         router.refresh();
 
         const undoToken = result.data.undo;
-        notify(withReminderWarning(label, result.reminderWarning), async () => {
+        notify(withReminderWarning(label, result.reminderWarning, m.actionAlert.reminderWarning), async () => {
           const undone = await callTaskAction(
             () => actions.undoDecision(undoToken),
             ACTION_ERROR.update,
@@ -339,7 +345,7 @@ export function ReviewFlow({
             });
             return;
           }
-          if (undone.reminderWarning) notify(REMINDER_WARNING_TEXT);
+          if (undone.reminderWarning) notify(m.actionAlert.reminderWarning);
           updateDecidedIds((ids) => ids.filter((id) => id !== task.id));
           router.refresh();
         });
@@ -363,7 +369,7 @@ export function ReviewFlow({
     }, 300);
   }
 
-  const age = current ? reviewAgeLabel(current, review.reviewDay) : null;
+  const age = current ? reviewAgeLabel(current, review.reviewDay, locale) : null;
 
   return (
     <div className={`mx-auto max-w-2xl space-y-5 ${tearing ? "review-tearing" : ""}`}>
@@ -376,7 +382,7 @@ export function ReviewFlow({
           <div className="flex items-start gap-2">
             <WarningIcon />
             <p className="font-semibold">
-              Đã sang ngày chốt mới (sau 03:00). Trang đang tải lại để cập nhật đúng danh sách.
+              {m.reviewFlow.newReviewDay}
             </p>
           </div>
         </div>
@@ -391,13 +397,13 @@ export function ReviewFlow({
                 tabIndex={-1}
                 className="text-2xl font-semibold tracking-tight text-ink focus:outline-none"
               >
-                Chốt ngày {formatShortTaskDate(review.reviewDay, review.reviewDay)}
+                {m.reviewFlow.heading(formatShortTaskDate(review.reviewDay, review.reviewDay, locale))}
               </h1>
               <p className="mt-0.5 text-sm text-muted">
-                Quyết định từng việc còn lại trước khi xếp ngày mai.
+                {m.reviewFlow.intro}
               </p>
             </div>
-            <span className="text-sm font-medium text-muted tabular-nums">Bước 1/2</span>
+            <span className="text-sm font-medium text-muted tabular-nums">{m.reviewFlow.firstStep}</span>
           </header>
 
           {error && (
@@ -412,7 +418,7 @@ export function ReviewFlow({
                     router.refresh();
                   }}
                 >
-                  Tải lại
+                  {m.reviewFlow.reload}
                 </button>
               )}
             </div>
@@ -422,9 +428,9 @@ export function ReviewFlow({
             <section className="rounded-xl border border-line bg-surface p-4 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2 text-sm text-muted tabular-nums">
                 <span>
-                  Việc {currentIndex} trên {effectiveTotal}
+                  {m.reviewFlow.position(currentIndex, effectiveTotal)}
                 </span>
-                <span>Còn {remainingCount} việc</span>
+                <span>{m.reviewFlow.remaining(remainingCount)}</span>
               </div>
 
               <h2
@@ -436,8 +442,8 @@ export function ReviewFlow({
               </h2>
 
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
-                {current.startTime ? <span>{current.startTime.slice(0, 5)}</span> : <span>Chưa xếp giờ</span>}
-                {current.durationMinutes ? <span>{formatDurationVi(current.durationMinutes)}</span> : null}
+                {current.startTime ? <span>{current.startTime.slice(0, 5)}</span> : <span>{m.reviewFlow.noScheduledTime}</span>}
+                {current.durationMinutes ? <span>{formatDuration(current.durationMinutes, locale)}</span> : null}
                 <DueDateLabel
                   task={current}
                   today={review.reviewDay}
@@ -453,7 +459,7 @@ export function ReviewFlow({
               <div
                 className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4"
                 role="group"
-                aria-label="Chọn hướng xử lý việc này"
+                aria-label={m.reviewFlow.chooseDecision}
               >
                 <button
                   type="button"
@@ -461,7 +467,7 @@ export function ReviewFlow({
                   aria-disabled={pending}
                   onClick={() => handleDecide(current, { to: "date", date: review.nextDay })}
                 >
-                  Ngày mai
+                  {m.reviewFlow.tomorrow}
                 </button>
                 <button
                   ref={pickerBtnRef}
@@ -472,7 +478,7 @@ export function ReviewFlow({
                     if (!pending) setPickerOpen(true);
                   }}
                 >
-                  Ngày khác
+                  {m.reviewFlow.anotherDay}
                 </button>
                 <button
                   type="button"
@@ -480,7 +486,7 @@ export function ReviewFlow({
                   aria-disabled={pending}
                   onClick={() => handleDecide(current, { to: "inbox" })}
                 >
-                  Inbox
+                  {m.labels.inbox}
                 </button>
                 <button
                   type="button"
@@ -488,7 +494,7 @@ export function ReviewFlow({
                   aria-disabled={pending}
                   onClick={() => handleDecide(current, { to: "drop" })}
                 >
-                  Bỏ
+                  {m.reviewFlow.drop}
                 </button>
                 <button
                   type="button"
@@ -496,13 +502,13 @@ export function ReviewFlow({
                   aria-disabled={pending}
                   onClick={() => handleDecide(current, { to: "done" })}
                 >
-                  Đã xong
+                  {m.reviewFlow.done}
                 </button>
               </div>
 
               {pending && (
                 <p role="status" className="mt-3 text-sm text-muted">
-                  Đang lưu…
+                  {m.reviewFlow.saving}
                 </p>
               )}
             </section>
@@ -513,17 +519,17 @@ export function ReviewFlow({
                 tabIndex={-1}
                 className="text-xl font-bold text-ink focus:outline-none"
               >
-                {effectiveTotal > 0 ? "Đã chốt xong các việc còn lại" : "Không còn việc cần chốt"}
+                {effectiveTotal > 0 ? m.reviewFlow.reviewed : m.reviewFlow.noneToReview}
               </h2>
               <p className="mt-1 text-sm text-muted">
-                Chuyển sang bước 2 để xem lịch và xếp giờ cho ngày mai.
+                {m.reviewFlow.continuePlanning}
               </p>
             </section>
           )}
 
           {pickerOpen && (
             <DatePickerDialog
-              title="Chọn ngày khác"
+              title={m.reviewFlow.chooseDate}
               value={review.nextDay}
               today={review.reviewDay}
               min={review.nextDay}
@@ -540,7 +546,7 @@ export function ReviewFlow({
                 if (!date) return;
                 if (date <= review.reviewDay) {
                   setError({
-                    message: "Hãy chọn ngày sau ngày đang chốt.",
+                    message: "reviewDateInvalid",
                     unauthenticated: false,
                   });
                   return;
@@ -561,10 +567,10 @@ export function ReviewFlow({
                 goToStep(2);
               }}
             >
-              Sang bước 2: Xếp ngày mai
+              {m.reviewFlow.planningTitle}
             </button>
             <Link className="button button-quiet min-h-11" href="/">
-              Về Hôm nay
+              {m.reviewFlow.backToToday}
             </Link>
           </div>
         </>
@@ -592,14 +598,14 @@ export function ReviewFlow({
                 tabIndex={-1}
                 className="text-2xl font-semibold tracking-tight text-ink focus:outline-none"
               >
-                Ngày mai, {formatShortTaskDate(review.nextDay, review.reviewDay)}
+                {m.common.tomorrow(formatShortTaskDate(review.nextDay, review.reviewDay, locale))}
               </h1>
               <p className="mt-0.5 text-sm text-muted">
-                Đã khép lại ngày {formatShortTaskDate(review.reviewDay, review.reviewDay)}.
+                {m.reviewFlow.closed(formatShortTaskDate(review.reviewDay, review.reviewDay, locale))}
               </p>
             </div>
             <Link className="button button-quiet" href="/">
-              Về Hôm nay
+              {m.reviewFlow.backToToday}
             </Link>
           </header>
           <DayView data={planning.day} initialNowMs={initialNowMs} />
@@ -644,6 +650,8 @@ function ReviewPlanning({
   onFinish: () => void;
   onCheckRollover: () => boolean;
 }) {
+  const m = useMessages();
+  const locale = useLocale();
   const router = useRouter();
   const { notify } = useUndo();
   const [error, setError] = useState<InlineError | null>(null);
@@ -671,7 +679,7 @@ function ReviewPlanning({
           ),
         );
         if (raced.timedOut) {
-          setError({ message: TIMEOUT_ERROR, unauthenticated: false });
+          setError({ message: m.reviewContract.timeout, unauthenticated: false });
           return;
         }
         const result = raced.value;
@@ -685,7 +693,7 @@ function ReviewPlanning({
         router.refresh();
         const undoToken = result.data.undo;
         notify(
-          withReminderWarning(`Đã thêm vào ngày mai: ${task.title}`, result.reminderWarning),
+          withReminderWarning(m.reviewFlow.addedToTomorrow(task.title), result.reminderWarning, m.actionAlert.reminderWarning),
           async () => {
             const undone = await callTaskAction(
               () => actions.undoDecision(undoToken),
@@ -696,7 +704,7 @@ function ReviewPlanning({
                 unauthenticated: undone.code === "unauthenticated",
               });
             } else {
-              if (undone.reminderWarning) notify(REMINDER_WARNING_TEXT);
+              if (undone.reminderWarning) notify(m.actionAlert.reminderWarning);
               router.refresh();
             }
           },
@@ -717,23 +725,23 @@ function ReviewPlanning({
             tabIndex={-1}
             className="text-2xl font-semibold tracking-tight text-ink focus:outline-none"
           >
-            Xếp ngày mai: {formatShortTaskDate(nextDay, reviewDay)}
+            {m.common.planTomorrow(formatShortTaskDate(nextDay, reviewDay, locale))}
           </h1>
           <p className="mt-0.5 text-sm text-muted">
-            Chọn việc từ Inbox và đặt giờ nếu cần.
+            {m.reviewFlow.planningHint}
           </p>
         </div>
-        <span className="text-sm font-medium text-muted tabular-nums">Bước 2/2</span>
+        <span className="text-sm font-medium text-muted tabular-nums">{m.reviewFlow.secondStep}</span>
       </header>
 
       {error && <ActionAlert error={error} />}
 
       <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-line bg-surface-2 px-4 py-3 text-sm">
         <strong className="text-ink tabular-nums">
-          Tổng đã xếp: {formatDurationVi(totalMinutes)}
+          {m.reviewFlow.scheduled(formatDuration(totalMinutes, locale))}
         </strong>
         <span className="text-muted tabular-nums">
-          {formatDurationVi(day.totals.durationMinutes)} việc và lịch, {formatDurationVi(day.totals.travelMinutes)} di chuyển
+          {m.reviewFlow.timeBreakdown(formatDuration(day.totals.durationMinutes, locale), formatDuration(day.totals.travelMinutes, locale))}
         </span>
       </div>
 
@@ -741,12 +749,12 @@ function ReviewPlanning({
         <div role="alert" className="rounded-xl border border-warn-line bg-warn-bg px-4 py-3 text-warn-ink">
           <div className="flex items-start gap-2">
             <WarningIcon />
-            <p className="text-sm font-bold">Cảnh báo trùng giờ (tính cả di chuyển)</p>
+            <p className="text-sm font-bold">{m.reviewFlow.overlapWarning}</p>
           </div>
           <ul className="mt-1 space-y-1 text-sm">
             {overlaps.map((ov, i) => (
               <li key={i} className="wrap-anywhere tabular-nums">
-                Từ {ov.start} đến {ov.end} ({ov.minutes} phút): &ldquo;{ov.a}&rdquo; chạm &ldquo;{ov.b}&rdquo;.
+                {m.common.overlap(ov.start, ov.end, ov.minutes, ov.a, ov.b)}
               </li>
             ))}
           </ul>
@@ -755,13 +763,13 @@ function ReviewPlanning({
 
       <section>
         <div className="bloc-heading-row">
-          <h2 className="bloc-heading">Lịch hẹn và việc có giờ</h2>
-          <span className="bloc-count">{day.timed.length} mục</span>
+          <h2 className="bloc-heading">{m.reviewFlow.timedItems}</h2>
+          <span className="bloc-count">{m.common.items(day.timed.length)}</span>
         </div>
 
         {timelineRows.length === 0 ? (
           <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">
-            Chưa có mục có giờ cho ngày mai.
+            {m.reviewFlow.noTimedItems}
           </p>
         ) : (
           <ol className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -773,7 +781,7 @@ function ReviewPlanning({
                     className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 border-b border-dashed border-line bg-bg/50 px-2 py-2 text-quiet sm:grid-cols-[84px_minmax(0,1fr)]"
                   >
                     <span className="text-sm font-medium tabular-nums">{row.gap.start}</span>
-                    <span className="text-sm font-medium">Trống {formatDurationVi(row.gap.minutes)}</span>
+                    <span className="text-sm font-medium">{m.reviewFlow.free(formatDuration(row.gap.minutes, locale))}</span>
                   </li>
                 );
               }
@@ -792,12 +800,12 @@ function ReviewPlanning({
                     <div className="text-base font-semibold leading-tight tabular-nums">
                       {item.leaveTime}
                       <span className="block text-xs font-normal text-muted">
-                        {item.leavesPreviousDay ? "hôm trước" : `${item.travelMinutes} phút`}
+                        {item.leavesPreviousDay ? m.reviewFlow.previousDay : m.reviewFlow.minutes(item.travelMinutes)}
                       </span>
                     </div>
                     <p className="wrap-anywhere text-sm font-semibold">
-                      Xuất phát: {item.title}
-                      {hasOverlap ? " (trùng giờ)" : ""}
+                      {m.reviewFlow.leave(item.title)}
+                      {hasOverlap ? ` ${m.reviewFlow.overlap}` : ""}
                     </p>
                   </li>
                 );
@@ -814,8 +822,7 @@ function ReviewPlanning({
                     <div className={`text-sm font-bold leading-snug tabular-nums ${hasOverlap ? "text-warn-ink" : "text-ink"}`}>
                       {item.startTime}
                       <span className="block text-xs font-normal text-muted">
-                        đến {item.endTime}
-                        {item.endsNextDay ? " (+1)" : ""}
+                        {m.reviewFlow.endsAt(item.endTime, item.endsNextDay)}
                       </span>
                     </div>
                     <div className="min-w-0">
@@ -823,9 +830,9 @@ function ReviewPlanning({
                       {item.kind === "event" && (item.event.repeatsWeekly || item.event.location) && (
                         <p className="mt-0.5 wrap-anywhere text-xs text-muted">
                           {item.event.repeatsWeekly && item.event.location
-                            ? `Lặp hằng tuần (${item.event.location})`
+                            ? m.reviewFlow.repeatsOn(item.event.location)
                             : item.event.repeatsWeekly
-                              ? "Lặp hằng tuần"
+                              ? m.reviewFlow.repeatsWeekly
                               : item.event.location}
                         </p>
                       )}
@@ -847,13 +854,13 @@ function ReviewPlanning({
 
       <section>
         <div className="bloc-heading-row">
-          <h2 className="bloc-heading">Việc chưa xếp giờ</h2>
-          <span className="bloc-count">{day.untimed.length} việc</span>
+          <h2 className="bloc-heading">{m.reviewFlow.untimedTasks}</h2>
+          <span className="bloc-count">{m.common.tasks(day.untimed.length)}</span>
         </div>
 
         {day.untimed.length === 0 ? (
           <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">
-            Chưa có việc không giờ cho ngày mai.
+            {m.reviewFlow.noUntimedTasks}
           </p>
         ) : (
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
@@ -863,7 +870,7 @@ function ReviewPlanning({
                   <div className="min-w-0">
                     <p className="wrap-anywhere font-medium text-ink">{task.title}</p><CategoryLabel categoryId={task.categoryId} />
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
-                      {task.durationMinutes ? <span>{formatDurationVi(task.durationMinutes)}</span> : null}
+                      {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
                       <DueDateLabel task={task} today={reviewDay} />
                     </div>
                   </div>
@@ -877,8 +884,8 @@ function ReviewPlanning({
 
       <section>
         <div className="bloc-heading-row">
-          <h2 className="bloc-heading">Thêm từ Inbox</h2>
-          <span className="bloc-count">{inbox.length} việc</span>
+          <h2 className="bloc-heading">{m.reviewFlow.addFromInbox}</h2>
+          <span className="bloc-count">{m.common.tasks(inbox.length)}</span>
         </div>
 
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
@@ -887,7 +894,7 @@ function ReviewPlanning({
               <div className="min-w-0">
                 <p className="wrap-anywhere text-ink">{task.title}</p><CategoryLabel categoryId={task.categoryId} />
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
-                  {task.durationMinutes ? <span>{formatDurationVi(task.durationMinutes)}</span> : null}
+                  {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
                   <DueDateLabel task={task} today={reviewDay} />
                 </div>
               </div>
@@ -897,22 +904,22 @@ function ReviewPlanning({
                 aria-disabled={pending}
                 onClick={() => addFromInbox(task)}
               >
-                Thêm
+                {m.reviewFlow.add}
               </button>
             </li>
           ))}
           {inbox.length === 0 && (
-            <li className="px-3 py-4 text-sm text-muted">Inbox đang trống.</li>
+            <li className="px-3 py-4 text-sm text-muted">{m.reviewFlow.emptyInbox}</li>
           )}
         </ul>
       </section>
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className="button button-primary" onClick={onFinish}>
-          Hoàn tất chốt ngày
+          {m.reviewFlow.finishReview}
         </button>
         <button type="button" className="button button-quiet" onClick={onBack}>
-          Quay lại bước 1
+          {m.reviewFlow.backToFirstStep}
         </button>
       </div>
     </>
@@ -928,6 +935,7 @@ function CompactTimeEditor({
   reviewDay: string;
   actions: ReviewActions;
 }) {
+  const m = useMessages();
   const router = useRouter();
   const { notify } = useUndo();
   const {
@@ -975,7 +983,7 @@ function CompactTimeEditor({
     if (!isCompleteTime(nextTime)) return;
     const effectiveDuration = nextTime && nextDuration === "" ? "30" : nextDuration;
     if (!isValidDuration(effectiveDuration, Boolean(nextTime))) {
-      setError({ message: "Thời lượng phải từ 1 đến 1440 phút.", unauthenticated: false });
+      setError({ message: "durationRange", unauthenticated: false });
       return;
     }
 
@@ -1001,7 +1009,7 @@ function CompactTimeEditor({
           callTaskAction(() => actions.updateTask(task.id, form), ACTION_ERROR.save),
         );
         if (raced.timedOut) {
-          setError({ message: TIMEOUT_ERROR, unauthenticated: false });
+          setError({ message: m.reviewContract.timeout, unauthenticated: false });
           return;
         }
         const result = raced.value;
@@ -1017,9 +1025,9 @@ function CompactTimeEditor({
         router.refresh();
 
         const label = nextTime
-          ? `Đã lưu giờ ${nextTime}: ${task.title}`
-          : `Đã xóa giờ: ${task.title}`;
-        notify(withReminderWarning(label, result.reminderWarning), async () => {
+          ? m.reviewFlow.timeSaved(nextTime, task.title)
+          : m.reviewFlow.timeCleared(task.title);
+        notify(withReminderWarning(label, result.reminderWarning, m.actionAlert.reminderWarning), async () => {
           const undoForm = new FormData();
           undoForm.set("plannedDate", baselineTask.plannedDate ?? "");
           undoForm.set("startTime", prevTime);
@@ -1033,7 +1041,7 @@ function CompactTimeEditor({
               unauthenticated: undone.code === "unauthenticated",
             });
           } else {
-            if (undone.reminderWarning) notify(REMINDER_WARNING_TEXT);
+            if (undone.reminderWarning) notify(m.actionAlert.reminderWarning);
             router.refresh();
           }
         });
@@ -1061,7 +1069,7 @@ function CompactTimeEditor({
         aria-expanded={open}
         onClick={() => (open ? saveValues(time, duration, true) : openEditor())}
       >
-        {open ? "Đóng chỉnh giờ" : task.startTime ? "Đổi giờ" : "Xếp giờ"}
+        {open ? m.reviewFlow.closeTimeEditor : task.startTime ? m.reviewFlow.changeTime : m.reviewFlow.scheduleTime}
       </button>
 
       {open && (
@@ -1070,7 +1078,7 @@ function CompactTimeEditor({
         >
           {error && <ActionAlert error={error} className="w-full" />}
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-ink">
-            Giờ bắt đầu
+            {m.reviewFlow.startTime}
             <input
               className="field min-w-0 w-full font-normal"
               type="time"
@@ -1083,7 +1091,7 @@ function CompactTimeEditor({
             />
           </label>
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-ink">
-            Thời lượng (phút)
+            {m.reviewFlow.duration}
             <input
               className="field min-w-0 w-full font-normal"
               type="number"
@@ -1104,7 +1112,7 @@ function CompactTimeEditor({
             aria-disabled={pending}
             onClick={() => saveValues(time, duration)}
           >
-            {pending ? "Đang lưu…" : "Lưu"}
+            {pending ? m.reviewFlow.saving : m.reviewFlow.save}
           </button>
         </div>
       )}

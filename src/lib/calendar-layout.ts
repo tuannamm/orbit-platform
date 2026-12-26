@@ -1,3 +1,5 @@
+import { calendarHeading as formatCalendarHeading } from "./i18n/format.ts";
+
 /** A timed item's occupied interval includes its travel time. */
 type TimedEntry = {
   id: string;
@@ -45,12 +47,7 @@ export function layoutCalendarItems<T extends TimedEntry>(items: T[], date: stri
   return blocks;
 }
 
-export function calendarHeading(from: string, to: string, today: string, view: "week" | "month") {
-  const [year, month, day] = from.split("-").map(Number);
-  const [endYear, endMonth, endDay] = to.split("-").map(Number);
-  const currentYear = Number(today.slice(0, 4));
-  const suffix = (value: number) => value === currentYear ? "" : `, ${value}`;
-  if (view === "month") return `Tháng ${month}${suffix(year)}`;
-  if (year === endYear && month === endMonth) return `${day} – ${endDay} tháng ${month}${suffix(year)}`;
-  return `${day} tháng ${month}${year !== endYear ? suffix(year) : ""} – ${endDay} tháng ${endMonth}${suffix(endYear)}`;
+// shortcut: retain the legacy default until calendar callers supply the account locale.
+export function calendarHeading(from: string, to: string, today: string, view: "week" | "month", locale: import("./i18n/locale.ts").Locale = "vi") {
+  return formatCalendarHeading(from, to, today, view, locale);
 }

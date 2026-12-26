@@ -1,12 +1,13 @@
 "use client";
+import { useMessages } from "@/lib/i18n/provider";
 import { useCategories } from "@/components/category-store";
 import type { Category } from "@/lib/categories";
 import type { ColorKey } from "@/lib/category-colors";
 
-export const CATEGORY_COLOR_NAMES: Record<ColorKey, string> = {
-  teal: "Xanh ngọc", blue: "Xanh dương", violet: "Tím", pink: "Hồng",
-  red: "Đỏ", orange: "Cam", yellow: "Vàng", slate: "Xám",
-};
+export function useCategoryColorNames(): Record<ColorKey, string> {
+  const m = useMessages();
+  return { teal: m.categoryLabel.teal, blue: m.categoryLabel.blue, violet: m.categoryLabel.violet, pink: m.categoryLabel.pink, red: m.categoryLabel.red, orange: m.labels.orange, yellow: m.categoryLabel.yellow, slate: m.categoryLabel.slate };
+}
 
 export function CategoryLabel({ category, categoryId }: { category?: Pick<Category, "name" | "color"> | null; categoryId?: string | null }) {
   const categories = useCategories();

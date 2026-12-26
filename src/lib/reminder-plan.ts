@@ -9,7 +9,9 @@ import {
   vietnamInstant,
 } from "./schedule.ts";
 import { localDate } from "./tasks.ts";
-import { formatDurationVi } from "./ui-dates.ts";
+import { formatDuration } from "./i18n/format.ts";
+import { messagesFor } from "./i18n/messages.ts";
+import type { Locale } from "./i18n/locale.ts";
 
 export const OPEN_PLAN_INTERVAL_MS = 3 * 3600000;
 
@@ -67,23 +69,24 @@ function shorten(value: string, limit: number) {
   return chars.length <= limit ? value : chars.slice(0, limit - 1).join("") + "…";
 }
 
-export function reminderText(message: ReminderMessage, entry: TimedEntry | null) {
-  if (message.kind === "review") return { title: "Chốt ngày và lên kế hoạch ngày mai", body: "", url: "/review" };
+export function reminderText(message: ReminderMessage, entry: TimedEntry | null, locale: Locale = "en") {
+  const m = messagesFor(locale).reminder;
+  if (message.kind === "review") return { title: m.review, body: "", url: "/review" };
 
   const item = entry?.kind === "task" ? entry.task : entry?.event;
   if (!item?.startTime || item.remindMinutes === null) throw Error("Missing reminder item");
   const start = normalizeTime(item.startTime);
   const travel = item.travelMinutes;
   const leave = formatMinutesOfDay(timeToMinutes(start) - travel).time;
-  const title = (travel ? "Đi lúc " + leave : start) + ": " + item.title;
+  const title = travel ? m.leaveTitle(leave, item.title) : m.title(start, item.title);
   const location = entry?.kind === "event" ? entry.event.location.trim() : "";
   const body = travel
-    ? `Hẹn ${start}, di chuyển ${formatDurationVi(travel)}.` + (location ? " " + location : "")
+    ? m.travel(start, formatDuration(travel, locale), location)
     : "";
   return { title: shorten(title, 80), body: shorten(body, 160), url: "/?date=" + message.date };
 }
 
-export function deliveryText(message: ReminderMessage, entry: TimedEntry | null, now: Date) {
+export function deliveryText(message: ReminderMessage, entry: TimedEntry | null, now: Date, locale: Locale = "en") {
   const scheduled = Date.parse(message.at);
   if (+now < scheduled) return null;
   let cutoff: Date;
@@ -98,5 +101,5 @@ export function deliveryText(message: ReminderMessage, entry: TimedEntry | null,
     if (now > cutoff) return null;
   }
   const ttl = Math.max(60, Math.ceil((+cutoff - +now) / 1000));
-  return { ...reminderText(message, entry), ttl };
+  return { ...reminderText(message, entry, locale), ttl };
 }

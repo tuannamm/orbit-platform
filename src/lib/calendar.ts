@@ -31,7 +31,7 @@ function item(date: string, row: Task | EventRow): CalendarItem {
 
 export async function getRange(userId: string, from: string, to: string): Promise<CalendarItem[]> {
   const span = diffDays(parseRequiredDate(from), parseRequiredDate(to));
-  if (span < 0 || span >= 42) throw new ValidationError("Khoảng ngày phải từ 1 đến 42 ngày.");
+  if (span < 0 || span >= 42) throw new ValidationError("dateRange");
   const displayDate = sql<string>`coalesce((${tasks.completedAt} at time zone ${TIME_ZONE})::date, ${tasks.plannedDate})`;
   const [taskRows, eventRows] = await Promise.all([
     db.select({ task: tasks, date: displayDate }).from(tasks)

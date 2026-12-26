@@ -1,7 +1,10 @@
+import { messagesFor } from "./i18n/messages.ts";
+import { vi } from "./i18n/vi.ts";
+import { resolveLocale, type Locale } from "./i18n/locale.ts";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { sendNotification } from "web-push";
 import { db } from "../db/index.ts";
-import { probes as p, pushSubscriptions as s } from "../db/schema.ts";
+import { probes as p, pushSubscriptions as s, userSettings } from "../db/schema.ts";
 
 export function allowed(endpoint: string) {
   if (!URL.canParse(endpoint)) return false;
@@ -58,7 +61,7 @@ export async function latest(userId: string) {
 }
 
 export function retryStatus(rows: (typeof p.$inferSelect)[]) {
-  if (!rows.some((row) => row.error === "Chưa xác nhận lịch" && !row.displayedAt)) return {};
+  if (!rows.some((row) => row.error === vi.push.scheduleUnconfirmed && !row.displayedAt)) return {};
   // The first probe is scheduled two minutes into the five-minute publishing window.
   const first = rows[0];
   const retryAt = +first.scheduledAt + (5 - 2) * 60000;
@@ -92,7 +95,7 @@ export async function startRun(
           runId,
           scheduledAt,
           endpoint,
-          error: "Chưa xác nhận lịch",
+          error: vi.push.scheduleUnconfirmed,
         })),
       )
       .returning();
@@ -119,11 +122,13 @@ export async function push(sub: Sub, id?: string, token?: string, reminder?: {
 }) {
   const origin = new URL(process.env.BETTER_AUTH_URL!);
   if (origin.protocol !== "https:" || !allowed(sub.endpoint)) throw Error("Invalid origin");
+  const [settings] = reminder ? [] : await db.select({ locale: userSettings.locale }).from(userSettings).where(eq(userSettings.userId, sub.userId));
+  const m = messagesFor(resolveLocale(settings?.locale)).push;
   const notification = reminder ? {
     title: reminder.title, body: reminder.body, tag: reminder.tag, navigate: origin.origin + reminder.url,
   } : {
     title: "Orbit",
-    body: id ? "Nhắc thử theo lịch" : "Thông báo thử",
+    body: id ? m.scheduledReminder : m.testNotification,
     navigate: origin.origin + "/settings",
     tag: id ?? "test",
     data: { id, token },
@@ -172,7 +177,7 @@ export async function deliver(id: string, transport = push) {
     .set(
       result === "ok"
         ? { pushedAt: new Date(), error: null }
-        : { error: result === "expired" ? "Đăng ký hết hạn" : "Gửi lỗi" },
+        : { error: result === "expired" ? vi.push.subscriptionExpired : vi.push.sendFailed },
     )
     .where(and(eq(p.id, id), isNull(p.pushedAt)));
   return result === "retry" ? 500 : 200;
@@ -190,14 +195,24 @@ export function uuid(value: unknown): value is string {
   return typeof value === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value);
 }
 
-export function verdict(rows: Pick<typeof p.$inferSelect, "scheduledAt" | "displayedAt" | "error">[]) {
+export function verdict(rows: Pick<typeof p.$inferSelect, "scheduledAt" | "displayedAt" | "error">[], locale: Locale = "vi") {
+  const m = messagesFor(locale).push;
   if (
     rows.some((r) =>
-      r.displayedAt ? +r.displayedAt - +r.scheduledAt > 120000 : r.error === "Đăng ký hết hạn",
+      r.displayedAt ? +r.displayedAt - +r.scheduledAt > 120000 : r.error === vi.push.subscriptionExpired,
     )
   )
-    return "Không đạt";
-  if (rows.length === 20 && rows.every((r) => r.displayedAt)) return "Số liệu đạt";
+    return m.failed;
+  if (rows.length === 20 && rows.every((r) => r.displayedAt)) return m.passed;
   const last = rows.at(-1);
-  return last && Date.now() > +last.scheduledAt + 120000 ? "Chưa rõ" : "Đang thử";
+  return last && Date.now() > +last.scheduledAt + 120000 ? m.unknown : m.testing;
+}
+
+// Persisted probe statuses remain readable by the previous release.
+export function probeErrorText(error: string, locale: Locale): string {
+  const m = messagesFor(locale).push;
+  if (error === vi.push.scheduleUnconfirmed) return m.scheduleUnconfirmed;
+  if (error === vi.push.subscriptionExpired) return m.subscriptionExpired;
+  if (error === vi.push.sendFailed) return m.sendFailed;
+  return error;
 }

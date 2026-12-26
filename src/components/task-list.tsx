@@ -1,3 +1,7 @@
+"use client";
+
+import { useMessages } from "@/lib/i18n/provider";
+
 import type { Task } from "@/db/schema";
 import { TaskItem } from "./task-item";
 
@@ -14,11 +18,12 @@ export function TaskList({
   empty?: string;
   countLabel?: string;
 }) {
+  const m = useMessages();
   return (
     <section>
       <div className="bloc-heading-row">
         <h2 className="bloc-heading">{title}</h2>
-        <span className="bloc-count">{countLabel ?? `${tasks.length} việc`}</span>
+        <span className="bloc-count">{countLabel ?? m.common.tasks(tasks.length)}</span>
       </div>
       {tasks.length === 0 ? (
         empty ? (

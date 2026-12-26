@@ -10,7 +10,7 @@ process.env.DATABASE_URL = url.href;
 const { db } = await import("../db/index.ts");
 const { getCategories, createCategoryActions, createDefaultCategories } = await import("./categories.ts");
 const { getRange } = await import("./calendar.ts");
-const { getOverview } = await import("./overview.ts");
+const { getOverview, topCategories } = await import("./overview.ts");
 const { createActions, getDay, getMonthCounts } = await import("./day.ts");
 const { createReviewActions } = await import("./review.ts");
 after(() => db.$client.end());
@@ -75,7 +75,7 @@ test("defaults, validation, duplicate names and concurrent limit", async t => {
   await createDefaultCategories(x.a);
   const defaults = await getCategories(x.a);
   assert.equal(defaults.length, 4);
-  for (const name of [" ", "x".repeat(41), " CÔNG TY "]) {
+  for (const name of [" ", "x".repeat(41), " WORK "]) {
     assert.equal((await x.addCategory(form({ name, color: "red" }))).ok, false);
   }
   assert.equal((await x.addCategory(form({ name: "x", color: "unknown" }))).ok, false);
@@ -112,11 +112,11 @@ test("Vietnam week, planned hours, travel, attention and volume", async t => {
   await db.insert(events).values(["2027-01-03","2027-01-04"].map(date => ({userId:a,title:"x",date,startTime:"02:00",travelMinutes:15})));
   const sun = await getOverview(a,new Date(+now-1));
   assert.equal(sun.week.from,"2026-12-28");
-  assert.deepEqual(sun.week.minutesByCategory,[{categoryId:null,minutes:60}]);
+  assert.deepEqual(sun.week.minutesByCategory,[{categoryId:null,doneMinutes:60,totalMinutes:60}]);
   const mon = await getOverview(a,now);
   assert.equal(mon.week.from,"2027-01-04");
   assert.equal(mon.week.doneTasks,1);
-  assert.deepEqual(mon.week.minutesByCategory,[{categoryId,minutes:45}]);
+  assert.deepEqual(mon.week.minutesByCategory,[{categoryId:null,doneMinutes:0,totalMinutes:60},{categoryId,doneMinutes:45,totalMinutes:45}]);
   assert.equal(mon.load[0].minutes,75);
   assert.equal(mon.upcoming.length,1);
   assert.equal(mon.attention.oldInboxCount,5000);
@@ -161,6 +161,50 @@ test("review and urgent undo leave categories intact", async t => {
   assert.deepEqual(data.tasks.map(task => task.categoryId), [categoryId, categoryId]);
   assert.ok((await x.undoUrgent(urgent.data.undo)).ok);
   assert.equal((await exportData(x.a)).tasks[0].categoryId, categoryId);
+});
+
+test("weekly time per category counts done and total once, by Vietnam week", async t => {
+  const { a, b } = await setup(t);
+  const { vietnamInstant } = await import("./schedule.ts");
+  const [work, side, learn, home] = await getCategories(a);
+  // Week of Monday 2027-01-04; now is Wednesday 10:00 in Vietnam.
+  const now = vietnamInstant("2027-01-06", 600);
+  const task = (categoryId: string | null, durationMinutes: number, rest: Partial<typeof tasks.$inferInsert>) =>
+    ({ userId: a, title: "x", categoryId, durationMinutes, ...rest });
+  await db.insert(tasks).values([
+    task(work.id, 1, { plannedDate: "2027-01-07" }),
+    task(work.id, 2, { plannedDate: "2027-01-10", startTime: "09:00", travelMinutes: 600 }),
+    task(work.id, 4, { completedAt: vietnamInstant("2027-01-05", 60) }),
+    task(work.id, 8, { plannedDate: "2026-12-30", startTime: "09:00", completedAt: vietnamInstant("2027-01-04", 0) }),
+    task(work.id, 16, { plannedDate: "2027-01-04", completedAt: vietnamInstant("2027-01-04", -1) }),
+    task(work.id, 32, { plannedDate: "2027-01-11" }),
+    task(work.id, 64, { plannedDate: "2027-01-07", deletedAt: now }),
+    task(null, 5, { plannedDate: "2027-01-10", completedAt: vietnamInstant("2027-01-05", 0) }),
+    { ...task(work.id, 128, { plannedDate: "2027-01-07" }), userId: b, categoryId: null },
+  ]);
+  const event = { userId: a, title: "x", travelMinutes: 30 };
+  const [weekly] = await db.insert(events).values([
+    { ...event, categoryId: side.id, date: "2026-12-28", startTime: "09:00", durationMinutes: 100, repeatsWeekly: true },
+    { ...event, categoryId: learn.id, date: "2027-01-06", startTime: "09:30", durationMinutes: 60 },
+    { ...event, categoryId: home.id, date: "2027-01-04", startTime: "09:00", durationMinutes: 50 },
+    { ...event, categoryId: home.id, date: "2027-01-10", startTime: "23:00", durationMinutes: 59 },
+    { ...event, categoryId: home.id, date: "2027-01-11", startTime: "00:00", durationMinutes: 500 },
+    { ...event, categoryId: home.id, date: "2027-01-03", startTime: "23:00", durationMinutes: 500 },
+  ]).returning({ id: events.id });
+  const byId = async () => Object.fromEntries((await getOverview(a, now)).week.minutesByCategory
+    .map(row => [row.categoryId ?? "none", [row.doneMinutes, row.totalMinutes]]));
+  const expected = { [work.id]: [12, 15], [side.id]: [100, 100], [learn.id]: [0, 60], [home.id]: [50, 109], none: [5, 5] };
+  assert.deepEqual(await byId(), expected);
+  assert.equal((await getOverview(a, now)).week.doneTasks, 3);
+  await db.insert(eventCancellations).values({ eventId: weekly.id, date: "2027-01-04" });
+  const after = { ...expected };
+  delete after[side.id];
+  assert.deepEqual(await byId(), after);
+
+  const rows = [1, 2, 3, 4, 5, 6, 7].map(n => ({ categoryId: String(n), doneMinutes: n, totalMinutes: n * 10 }));
+  const top = topCategories([{ categoryId: null, doneMinutes: 1, totalMinutes: 1 }, { categoryId: "empty", doneMinutes: 0, totalMinutes: 0 }, ...rows]);
+  assert.deepEqual(top.map(row => row.categoryId), ["7", "6", "5", "4", "3", "other", null]);
+  assert.deepEqual(top[5], { categoryId: "other", doneMinutes: 3, totalMinutes: 30 });
 });
 
 test("overview excludes ended appointments and caps the next seven days", async t => {
@@ -235,7 +279,7 @@ test("off-day completions retain edit data without occupying overview slots", as
   assert.equal(overview.doneToday, 2);
   assert.equal(overview.load[0].minutes, 40);
   assert.equal(overview.load[1].minutes, 0);
-  assert.deepEqual(overview.week.minutesByCategory, [{ categoryId: null, minutes: 60 }]);
+  assert.deepEqual(overview.week.minutesByCategory, [{ categoryId: null, doneMinutes: 60, totalMinutes: 60 }]);
   const rows = await getRange(a, "2027-01-04", "2027-01-04");
   const moved = rows.find(row => !row.startTime);
   assert.ok(moved?.kind === "task" && moved.done);
@@ -266,7 +310,7 @@ test("addCategory rejects a foreign id, malformed id and a duplicate name withou
   for (const input of [
     { id: foreign.id, name: "Private name", color: "blue" },
     { id: "invalid", name: "Invalid id", color: "blue" },
-    { id: crypto.randomUUID(), name: " công TY ", color: "blue" },
+    { id: crypto.randomUUID(), name: " work ", color: "blue" },
   ]) {
     const result = await x.addCategory(form(input));
     assert.equal(result.ok, false);

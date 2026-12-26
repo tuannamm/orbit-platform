@@ -1,17 +1,18 @@
 "use client";
 
+import { formatTime } from "@/lib/i18n/format";
+import { useMessages, useLocale } from "@/lib/i18n/provider";
+
 import { CategoryPicker } from "@/components/category-picker";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   ActionAlert,
   type InlineError,
-  REMINDER_WARNING_TEXT,
   withReminderWarning,
 } from "@/components/action-alert";
 import {
   raceWithTimeout,
-  TIMEOUT_ERROR,
   type UrgentActions,
   type UrgentInput,
   type UrgentPreview,
@@ -47,6 +48,8 @@ export function UrgentForm({
   actions: UrgentActions;
   onDone?: () => void;
 }) {
+  const m = useMessages();
+  const locale = useLocale();
   const router = useRouter();
   const { notify } = useUndo();
 
@@ -80,13 +83,13 @@ export function UrgentForm({
   function handlePreview() {
     if (inFlightRef.current) return;
     if (!title.trim()) {
-      setError({ message: "Tên việc không được để trống.", unauthenticated: false });
+      setError({ message: "titleRequired", unauthenticated: false });
       titleInputRef.current?.focus();
       return;
     }
     const mins = Number(duration);
     if (!Number.isInteger(mins) || mins < 1 || mins > 1440) {
-      setError({ message: "Thời lượng phải từ 1 đến 1440 phút.", unauthenticated: false });
+      setError({ message: "durationRange", unauthenticated: false });
       return;
     }
     inFlightRef.current = true;
@@ -98,7 +101,7 @@ export function UrgentForm({
           callTaskAction(() => actions.previewUrgent(mins), ACTION_ERROR.save),
         );
         if (raced.timedOut) {
-          setError({ message: TIMEOUT_ERROR, unauthenticated: false });
+          setError({ message: m.reviewContract.timeout, unauthenticated: false });
           return;
         }
         const result = raced.value;
@@ -118,7 +121,7 @@ export function UrgentForm({
   function handleSaveLater() {
     if (inFlightRef.current) return;
     if (!title.trim()) {
-      setError({ message: "Tên việc không được để trống.", unauthenticated: false });
+      setError({ message: "titleRequired", unauthenticated: false });
       titleInputRef.current?.focus();
       return;
     }
@@ -142,7 +145,7 @@ export function UrgentForm({
           laterDraftRef.current = draft;
           setUncertain(true);
           setError({
-            message: "Chưa nhận được kết quả. Hãy thử lại để kiểm tra việc đã lưu.",
+            message: m.urgentForm.noResult,
             unauthenticated: false,
           });
           return;
@@ -151,7 +154,7 @@ export function UrgentForm({
           laterDraftRef.current = draft;
           setUncertain(true);
           setError({
-            message: `${TIMEOUT_ERROR} Nhấn Thử lại để kiểm tra việc đã lưu.`,
+            message: m.urgentForm.timeoutRetry(m.reviewContract.timeout),
             unauthenticated: false,
           });
           return;
@@ -166,7 +169,7 @@ export function UrgentForm({
         laterDraftRef.current = null;
         setUncertain(false);
         notify(
-          withReminderWarning(`Đã cất vào Inbox: ${draft.title.trim()}`, result.reminderWarning),
+          withReminderWarning(m.urgentForm.savedToInbox(draft.title.trim()), result.reminderWarning, m.actionAlert.reminderWarning),
         );
         draftIdRef.current = "";
         setCategoryId(null);
@@ -206,7 +209,7 @@ export function UrgentForm({
           attemptedRef.current = input;
           setUncertain(true);
           setError({
-            message: "Chưa nhận được kết quả. Hãy thử lại để kiểm tra việc đã lưu.",
+            message: m.urgentForm.noResult,
             unauthenticated: false,
           });
           return;
@@ -215,7 +218,7 @@ export function UrgentForm({
           attemptedRef.current = input;
           setUncertain(true);
           setError({
-            message: `${TIMEOUT_ERROR} Nhấn Thử lại để kiểm tra việc đã lưu.`,
+            message: m.urgentForm.timeoutRetry(m.reviewContract.timeout),
             unauthenticated: false,
           });
           return;
@@ -225,7 +228,7 @@ export function UrgentForm({
           attemptedRef.current = null;
           setUncertain(false);
           // Rebuild preview when the underlying tasks changed on another device (F4).
-          if (result.code === "invalid" && result.error.includes("đã thay đổi")) {
+          if (result.code === "invalid" && ["taskChanged", "taskReload", "undoStale"].includes(result.error)) {
             setPreview(null);
             setChoices({});
           }
@@ -237,7 +240,7 @@ export function UrgentForm({
         if (result.data.undo) {
           const undoToken = result.data.undo;
           notify(
-            withReminderWarning(`Đã thêm việc gấp: ${input.title.trim()}`, result.reminderWarning),
+            withReminderWarning(m.urgentForm.added(input.title.trim()), result.reminderWarning, m.actionAlert.reminderWarning),
             async () => {
               const undone = await callTaskAction(
                 () => actions.undoUrgent(undoToken),
@@ -248,14 +251,14 @@ export function UrgentForm({
                   unauthenticated: undone.code === "unauthenticated",
                 });
               } else {
-                if (undone.reminderWarning) notify(REMINDER_WARNING_TEXT);
+                if (undone.reminderWarning) notify(m.actionAlert.reminderWarning);
                 router.refresh();
               }
             },
           );
         } else {
           notify(
-            withReminderWarning(`Đã lưu việc gấp: ${input.title.trim()}`, result.reminderWarning),
+            withReminderWarning(m.urgentForm.saved(input.title.trim()), result.reminderWarning, m.actionAlert.reminderWarning),
           );
         }
         draftIdRef.current = "";
@@ -279,7 +282,7 @@ export function UrgentForm({
         .map((item) => ({
           id: item.id,
           title: item.title,
-          time: item.startTime.slice(0, 5),
+          time: formatTime(item.startTime, locale),
         }))
     : [];
 
@@ -289,7 +292,7 @@ export function UrgentForm({
         .map((task) => ({
           id: task.id,
           title: task.title,
-          time: task.startTime?.slice(0, 5) ?? null,
+          time: task.startTime ? formatTime(task.startTime, locale) : null,
         }))
     : [];
 
@@ -311,13 +314,13 @@ export function UrgentForm({
         <div
           className="flex shrink-0 flex-wrap gap-1"
           role="group"
-          aria-label={`Chọn cách xử lý: ${task.title}`}
+          aria-label={m.urgentForm.chooseTaskAction(task.title)}
         >
           {(
             [
-              ["tomorrow", "Ngày mai"],
-              ["inbox", "Inbox"],
-              ["leave", "Giữ"],
+              ["tomorrow", m.urgentForm.tomorrow],
+              ["inbox", m.labels.inbox],
+              ["leave", m.urgentForm.keep],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -343,10 +346,10 @@ export function UrgentForm({
     <section className="mx-auto max-w-2xl space-y-4" aria-labelledby="urgent-title">
       <header className="border-b border-line pb-2">
         <h1 id="urgent-title" className="text-2xl font-semibold tracking-tight text-ink">
-          Việc gấp
+          {m.urgentForm.title}
         </h1>
         <p className="mt-0.5 text-sm text-muted">
-          Chọn làm ngay hoặc cất vào Inbox để xử lý buổi tối.
+          {m.urgentForm.intro}
         </p>
       </header>
 
@@ -355,12 +358,12 @@ export function UrgentForm({
 
       <div className="space-y-4 rounded-xl border border-line bg-surface p-3.5 sm:p-5">
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-          Việc vừa chen vào
+          {m.urgentForm.taskTitle}
           <input
             ref={titleInputRef}
             className="field font-normal"
             maxLength={TITLE_MAX}
-            placeholder="Ví dụ: Sửa slide báo cáo trước 15:00"
+            placeholder={m.urgentForm.titlePlaceholder}
             value={title}
             disabled={pending || uncertain}
             onChange={(e) => {
@@ -371,8 +374,8 @@ export function UrgentForm({
         </label>
 
         <fieldset className="flex flex-col gap-1.5" disabled={pending || uncertain}>
-          <legend className="text-sm font-semibold text-ink">Thời lượng ước tính (phút)</legend>
-          <div className="flex flex-wrap gap-1.5">
+          <legend className="text-sm font-semibold text-ink">{m.urgentForm.estimatedDuration}</legend>
+          <div className="grid grid-cols-4 gap-1.5">
             {DURATION_PRESETS.map((preset) => (
               <button
                 key={preset}
@@ -382,18 +385,18 @@ export function UrgentForm({
                   setDuration(String(preset));
                   setPreview(null);
                 }}
-                className={`min-h-11 cursor-pointer rounded border px-3 text-sm font-medium ${
+                className={`min-h-11 cursor-pointer rounded border px-1 text-sm font-medium ${
                   Number(duration) === preset
                     ? "border-accent bg-accent text-on-accent"
                     : "border-line bg-surface text-ink hover:bg-surface-2"
                 }`}
               >
-                {preset}p
+                {m.urgentForm.presetMinutes(preset)}
               </button>
             ))}
             <input
-              aria-label="Thời lượng tùy chỉnh (phút)"
-              className="field w-20 font-normal"
+              aria-label={m.urgentForm.customDuration}
+              className="field col-span-2 w-full font-normal"
               type="number"
               min="1"
               max="1440"
@@ -409,7 +412,7 @@ export function UrgentForm({
 
         {!preview && (
           <fieldset className="flex flex-col gap-2" disabled={pending || uncertain}>
-            <legend className="text-sm font-semibold text-ink">Bạn chọn hướng nào?</legend>
+            <legend className="text-sm font-semibold text-ink">{m.urgentForm.chooseMode}</legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label
                 className={`flex min-h-14 cursor-pointer items-start gap-3 rounded border p-3 ${
@@ -424,9 +427,9 @@ export function UrgentForm({
                   onChange={() => setMode("now")}
                 />
                 <span>
-                  <strong className="block text-sm text-ink">Làm ngay</strong>
+                  <strong className="block text-sm text-ink">{m.urgentForm.doNow}</strong>
                   <span className="block text-xs text-muted">
-                    Đưa vào hôm nay và chọn việc nhường chỗ nếu cần.
+                    {m.urgentForm.doNowHint}
                   </span>
                 </span>
               </label>
@@ -444,9 +447,9 @@ export function UrgentForm({
                   onChange={() => setMode("later")}
                 />
                 <span>
-                  <strong className="block text-sm text-ink">Để sau</strong>
+                  <strong className="block text-sm text-ink">{m.urgentForm.later}</strong>
                   <span className="block text-xs text-muted">
-                    Lưu thẳng vào Inbox cho buổi chốt ngày.
+                    {m.urgentForm.laterHint}
                   </span>
                 </span>
               </label>
@@ -463,7 +466,7 @@ export function UrgentForm({
                 disabled={pending}
                 onClick={handlePreview}
               >
-                {pending ? "Đang kiểm tra…" : "Xem việc bị ảnh hưởng"}
+                {pending ? m.urgentForm.checking : m.urgentForm.preview}
               </button>
             ) : (
               <button
@@ -472,7 +475,7 @@ export function UrgentForm({
                 disabled={pending}
                 onClick={handleSaveLater}
               >
-                {uncertain ? "Thử lại" : pending ? "Đang lưu…" : "Cất vào Inbox"}
+                {uncertain ? m.urgentForm.retry : pending ? m.urgentForm.saving : m.urgentForm.saveToInbox}
               </button>
             )}
           </div>
@@ -481,19 +484,19 @@ export function UrgentForm({
         {preview && (
           <div className="space-y-3 border-t border-line pt-3">
             <p className="text-xs text-muted tabular-nums sm:text-sm">
-              Dự kiến bắt đầu lúc <strong className="text-ink">{preview.startTime.slice(0, 5)}</strong>. Giờ bắt đầu thực tế lấy khi lưu.
+              {m.common.expectedStart(formatTime(preview.startTime, locale))}
             </p>
 
             {preview.events.length > 0 && (
               <section className="rounded-xl border border-warn-line bg-warn-bg p-2.5 text-warn-ink">
                 <div className="flex items-start gap-2">
                   <WarningIcon />
-                  <h2 className="text-xs font-bold sm:text-sm">Lịch hẹn trùng giờ (không dời)</h2>
+                  <h2 className="text-xs font-bold sm:text-sm">{m.urgentForm.overlappingAppointments}</h2>
                 </div>
                 <ul className="mt-1 space-y-0.5 text-xs tabular-nums sm:text-sm">
                   {preview.events.map((event) => (
                     <li key={event.id} className="wrap-anywhere">
-                      {event.startTime.slice(0, 5)} {event.title}
+                      {formatTime(event.startTime, locale)} {event.title}
                     </li>
                   ))}
                 </ul>
@@ -503,7 +506,7 @@ export function UrgentForm({
             {clashingTasks.length > 0 && (
               <fieldset disabled={pending || uncertain}>
                 <legend className="text-sm font-bold text-ink">
-                  Việc nào sẽ nhường chỗ?
+                  {m.urgentForm.chooseTasksToMove}
                 </legend>
                 <ul className="mt-1.5 divide-y divide-line border-t border-b border-line bg-bg">
                   {clashingTasks.map((task) => renderTaskRow(task, true))}
@@ -518,7 +521,7 @@ export function UrgentForm({
                 disabled={pending}
                 onClick={handleSaveNow}
               >
-                {uncertain ? "Thử lại" : pending ? "Đang lưu…" : "Lưu việc gấp"}
+                {uncertain ? m.urgentForm.retry : pending ? m.urgentForm.saving : m.urgentForm.save}
               </button>
               {!uncertain && (
                 <button
@@ -527,7 +530,7 @@ export function UrgentForm({
                   disabled={pending}
                   onClick={() => setPreview(null)}
                 >
-                  Quay lại
+                  {m.urgentForm.back}
                 </button>
               )}
             </div>
@@ -535,8 +538,8 @@ export function UrgentForm({
             {otherTasks.length > 0 && (
               <details className="rounded border border-line bg-bg px-3 py-1">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium text-muted hover:text-ink">
-                  <span>Dời thêm việc khác ({otherTasks.length})</span>
-                  <span className="text-xs text-quiet">Mở rộng</span>
+                  <span>{m.common.moreTasks(otherTasks.length)}</span>
+                  <span className="text-xs text-quiet">{m.urgentForm.expand}</span>
                 </summary>
                 <ul className="mb-2 divide-y divide-line border-t border-line bg-surface">
                   {otherTasks.map((task) => renderTaskRow(task, false))}

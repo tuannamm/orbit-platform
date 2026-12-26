@@ -329,3 +329,26 @@ for (const count of [10, 30]) test(`weekly quota and concurrency for ${count} ti
   assert.ok(peak <= 16);
   assert.deepEqual(totals, Array(7).fill((4 + 8) * (2 * count + 2) + 4));
 });
+
+test("delivery reads current account locale after scheduling and old writers retain locale", async t => {
+  const userId = crypto.randomUUID();
+  await db.insert(user).values({ id: userId, name: "Locale test", email: userId + "@example.test" });
+  t.after(() => db.delete(user).where(eq(user.id, userId)));
+  const endpoint = crypto.randomUUID();
+  await db.insert(pushSubscriptions).values({ userId, endpoint, auth: "a", p256dh: "p" });
+  const date = "2028-03-01";
+  const now = new Date("2028-03-01T15:30:00Z");
+  const message = { userId, kind: "review" as const, date, at: now.toISOString() };
+  await db.insert(userSettings).values({ userId, locale: "vi" });
+  // The previous release writes only its known settings columns.
+  await db.insert(userSettings).values({ userId, enabled: true, reviewTime: "22:30" })
+    .onConflictDoUpdate({ target: userSettings.userId, set: { enabled: true, reviewTime: "22:30" } });
+  const titles: string[] = [];
+  const transport = async (_device: unknown, payload: { title: string }) => { titles.push(payload.title); return 201; };
+  assert.equal(await deliverReminder(message, () => now, transport), 200);
+  assert.equal(titles[0], "Chốt ngày và lên kế hoạch ngày mai");
+  await db.update(userSettings).set({ locale: "en" }).where(eq(userSettings.userId, userId));
+  const next = new Date(+now + 86400000);
+  assert.equal(await deliverReminder({ ...message, date: "2028-03-02", at: next.toISOString() }, () => next, transport), 200);
+  assert.equal(titles[1], "Review today and plan tomorrow");
+});

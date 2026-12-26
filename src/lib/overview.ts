@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { tasks, type Task } from "../db/schema.ts";
 import { getRange, type CalendarItem } from "./calendar.ts";
@@ -6,11 +6,24 @@ import { getDay } from "./day.ts";
 import { addDays, timeToMinutes, vietnamInstant, type Next } from "./schedule.ts";
 import { localDate } from "./tasks.ts";
 
+export type CategoryTime = { categoryId: string | null; doneMinutes: number; totalMinutes: number };
+
+// Five largest categories, the rest summed as "other", and uncategorized always on its own row.
+export function topCategories(rows: CategoryTime[]): CategoryTime[] {
+  const sorted = rows.filter(row => row.totalMinutes > 0).sort((a, b) => b.totalMinutes - a.totalMinutes);
+  const named = sorted.filter(row => row.categoryId !== null);
+  const top = named.slice(0, 5);
+  if (named.length > 5) top.push(named.slice(5).reduce((sum, row) => ({ categoryId: "other",
+    doneMinutes: sum.doneMinutes + row.doneMinutes, totalMinutes: sum.totalMinutes + row.totalMinutes }),
+    { categoryId: "other", doneMinutes: 0, totalMinutes: 0 }));
+  return [...top, ...sorted.filter(row => row.categoryId === null)];
+}
+
 export type Overview = {
   today: string; next: Next | null; openToday: number; doneToday: number; overlapsToday: number;
   upcoming: CalendarItem[];
   load: { date: string; minutes: number; items: number }[];
-  week: { from: string; to: string; doneTasks: number; minutesByCategory: { categoryId: string | null; minutes: number }[] };
+  week: { from: string; to: string; doneTasks: number; minutesByCategory: CategoryTime[] };
   attention: { overdueCount: number; overdue: Task[]; oldInboxCount: number; oldInbox: Task[] };
 };
 
@@ -19,28 +32,31 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
   const from = addDays(today, -((new Date(today).getUTCDay() + 6) % 7));
   const to = addDays(from, 6);
   const active = and(eq(tasks.userId, userId), isNull(tasks.deletedAt));
-  const [day, items, completed, old] = await Promise.all([
+  const [day, items, old] = await Promise.all([
     getDay(userId, today, now),
     getRange(userId, from, addDays(today, 6)),
-    db.select({ categoryId: tasks.categoryId, startTime: tasks.startTime, duration: tasks.durationMinutes })
-      .from(tasks).where(and(active, gte(tasks.completedAt, vietnamInstant(from, 0)),
-        lt(tasks.completedAt, vietnamInstant(addDays(to, 1), 0)))),
     db.select({ task: tasks, total: sql<number>`count(*) over ()::int` }).from(tasks)
       .where(and(active, isNull(tasks.completedAt), isNull(tasks.plannedDate),
         lt(tasks.createdAt, new Date(now.getTime() - 7 * 86400000))))
       .orderBy(tasks.createdAt, tasks.id).limit(5),
   ]);
 
-  const minutes = new Map<string | null, number>();
-  function credit(id: string | null, duration: number) {
-    minutes.set(id, (minutes.get(id) ?? 0) + duration);
+  const byCategory = new Map<string | null, CategoryTime>();
+  function credit(categoryId: string | null, duration: number, done: boolean) {
+    const row = byCategory.get(categoryId) ?? { categoryId, doneMinutes: 0, totalMinutes: 0 };
+    row.totalMinutes += duration;
+    if (done) row.doneMinutes += duration;
+    byCategory.set(categoryId, row);
   }
-  for (const task of completed) {
-    if (task.startTime && task.duration) credit(task.categoryId, task.duration);
-  }
+  let doneTasks = 0;
   const load = Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, i), minutes: 0, items: 0 }));
   const upcoming: CalendarItem[] = [];
   for (const item of items) {
+    // A completed task's date is its completion day, so each item counts once, in one week.
+    if (item.kind === "task" && item.date <= to) {
+      if (item.done) doneTasks++;
+      if (item.task.durationMinutes) credit(item.categoryId, item.task.durationMinutes, item.done);
+    }
     if (!item.startTime || !item.durationMinutes) continue;
     const slot = load.find(slot => slot.date === item.date);
     if (slot) {
@@ -49,7 +65,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
     }
     if (item.kind === "event") {
       const ended = vietnamInstant(item.date, timeToMinutes(item.startTime) + item.durationMinutes) <= now;
-      if (item.date <= to && ended) credit(item.categoryId, item.durationMinutes);
+      if (item.date <= to) credit(item.categoryId, item.durationMinutes, ended);
       if (slot && !ended && upcoming.length < 10) upcoming.push(item);
     }
   }
@@ -58,8 +74,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
     openToday: day.untimed.length + day.timed.filter(item => item.kind === "task" && !item.done).length,
     doneToday: day.completed.length + day.timed.filter(item => item.done).length,
     overlapsToday: day.timed.filter(item => item.overlaps.length).length,
-    week: { from, to, doneTasks: completed.length,
-      minutesByCategory: Array.from(minutes, ([categoryId, minutes]) => ({ categoryId, minutes })) },
+    week: { from, to, doneTasks, minutesByCategory: [...byCategory.values()] },
     attention: {
       overdueCount: day.overdue.length, overdue: day.overdue.slice(0, 5),
       oldInboxCount: old[0]?.total ?? 0, oldInbox: old.map(row => row.task),

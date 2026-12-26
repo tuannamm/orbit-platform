@@ -1,3 +1,4 @@
+import { getMessages } from "@/lib/i18n/server";
 import { CategoryProvider } from "@/components/category-store";
 import { getCategories } from "@/lib/categories";
 import { AppRefresh } from "@/components/app-refresh";
@@ -15,6 +16,7 @@ export const maxDuration = 60;
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
+  const m = await getMessages();
   const today = localDate();
   const categories = await getCategories(user.id);
   return (
@@ -25,8 +27,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded focus:bg-accent focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-on-accent"
         >
-          Tới nội dung chính
-        </a>
+          {m.AppLayout.skipToContent}</a>
         <div data-user-id={user.id} className="flex min-h-dvh flex-col pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8">
           <TopNav />
           <ReminderRefresh />

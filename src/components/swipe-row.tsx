@@ -1,4 +1,6 @@
 "use client";
+
+import { useMessages } from "@/lib/i18n/provider";
 import { useEffect, useRef, useState } from "react";
 import { deleteEvent, deleteTask, restoreEvent, restoreTask } from "@/app/actions";
 import { ActionAlert, type InlineError } from "@/components/action-alert";
@@ -10,6 +12,7 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
   children: React.ReactNode; id: string; title: string; kind: "task" | "event" | "category"; onDelete?: () => Promise<ActionResult>;
   editing?: boolean; weekly?: boolean; onCancelOccurrence?: () => void; className?: string;
 }) {
+  const m = useMessages();
   const { notify } = useUndo();
   const { setDraftHidden } = useDraftStore();
   const row = useRef<HTMLLIElement>(null);
@@ -54,7 +57,7 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
         try { localStorage.setItem(`orbit:swipe-hint:${document.querySelector("[data-user-id]")?.getAttribute("data-user-id")}`, "1"); } catch { /* Storage may be unavailable. */ }
       }
       next?.focus();
-      notify(kind === "task" ? "Đã xóa việc." : "Đã xóa lịch hẹn.", async () => {
+      notify(kind === "task" ? m.swipeRow.taskDeleted : m.swipeRow.appointmentDeleted, async () => {
         const restored = await callTaskAction(() => kind === "task" ? restoreTask(id) : restoreEvent(id), ACTION_ERROR.save);
         if (restored.ok) setDraftHidden(`${kind}:${id}`, false);
         if (!restored.ok) notify(restored.error, undefined, { unauthenticated: restored.code === "unauthenticated" });
@@ -69,7 +72,7 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
   }}>
     <div aria-hidden="true" className="absolute inset-0 flex items-center justify-end gap-2 bg-danger px-5 text-surface">
       <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
-      {offset <= -threshold ? "Thả để xóa" : "Xóa"}
+      {offset <= -threshold ? m.swipeRow.releaseToDelete : m.swipeRow.delete}
     </div>
     <div className={`relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${editing ? "" : "[@media(hover:hover)]:pr-12"}`} style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined }}
       onClickCapture={event => { if (blockClick.current) { event.preventDefault(); event.stopPropagation(); blockClick.current = false; } }}
@@ -107,13 +110,13 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
       }}
       onPointerCancel={() => { blockClick.current = false; setDragging(false); gesture.current = null; setOffset(0); }}>
       {children}
-      {hint && editing && <p className="px-3 pb-3 text-sm text-muted">Kéo dòng này sang trái để xóa.</p>}
+      {hint && editing && <p className="px-3 pb-3 text-sm text-muted">{m.swipeRow.swipeHint}</p>}
       {/* Touch can synthesize hover before clicking on hybrid devices. */}
-      {!editing && <button type="button" aria-label={`${kind === "task" ? "Xóa việc" : kind === "category" ? "Xóa category" : "Xóa lịch hẹn"}: ${title}`} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType !== "touch") void remove(); }} className="absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:none)]:sr-only">
+      {!editing && <button type="button" aria-label={m.common.deleteItem(kind, title)} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType !== "touch") void remove(); }} className="absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:none)]:sr-only">
         <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
       </button>}
     </div>
-    {choices && <div className="relative flex flex-wrap gap-2 bg-surface p-3"><button className="button button-danger" type="button" onClick={() => { setChoices(false); onCancelOccurrence?.(); }}>Hủy buổi này</button><button className="button button-danger" type="button" onClick={() => void remove(true)}>Xóa cả chuỗi</button><button className="button" type="button" onClick={() => setChoices(false)}>Giữ lại</button></div>}
+    {choices && <div className="relative flex flex-wrap gap-2 bg-surface p-3"><button className="button button-danger" type="button" onClick={() => { setChoices(false); onCancelOccurrence?.(); }}>{m.swipeRow.cancelOccurrence}</button><button className="button button-danger" type="button" onClick={() => void remove(true)}>{m.swipeRow.deleteSeries}</button><button className="button" type="button" onClick={() => setChoices(false)}>{m.swipeRow.keep}</button></div>}
     {error && <div className="relative bg-surface p-3"><ActionAlert error={error}/></div>}
   </li>;
 }

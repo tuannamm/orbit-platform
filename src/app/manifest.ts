@@ -3,6 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Orbit",
+    lang: "en",
+    description: "Time, money, and knowledge in one place",
     short_name: "Orbit",
     start_url: "/",
     display: "standalone",

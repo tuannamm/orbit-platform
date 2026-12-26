@@ -163,11 +163,12 @@ export const probes = pgTable("reminder_probes", {
 
 export const userSettings = pgTable("user_settings", {
   userId: userId().primaryKey(),
+  locale: text("locale").$type<"en" | "vi">().notNull().default("en"),
   enabled: boolean("reminders_enabled").notNull().default(true),
   openClaimAt: timestamp("open_claim_at", { withTimezone: true }),
   lastOpenPlanAt: timestamp("last_open_plan_at", { withTimezone: true }),
   reviewTime: time("review_time").notNull().default("22:30"),
-});
+}, t => [check("user_settings_locale", sql`${t.locale} in ('en', 'vi')`)]);
 
 export const sentReminders = pgTable("sent_reminders", {
   userId: userId(),

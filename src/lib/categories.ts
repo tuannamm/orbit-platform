@@ -1,3 +1,5 @@
+import { messagesFor } from "./i18n/messages.ts";
+import type { Locale } from "./i18n/locale.ts";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { categories, events, tasks, user } from "../db/schema.ts";
@@ -14,12 +16,12 @@ export function getCategories(userId: string, client: Tx | typeof db = db): Prom
     .where(eq(categories.userId, userId)).orderBy(position, id);
 }
 
-export async function createDefaultCategories(userId: string) {
-  await db.insert(categories).values([
-    { userId, name: "Công ty", color: "blue", position: 0 },
-    { userId, name: "Dự án riêng", color: "teal", position: 1 },
-    { userId, name: "Học tập", color: "violet", position: 2 },
-    { userId, name: "Nhà cửa", color: "orange", position: 3 },
+export async function createDefaultCategories(userId: string, locale: Locale = "en", client: Tx | typeof db = db) {
+  await client.insert(categories).values([
+    { userId, name: messagesFor(locale).categories.work, color: "blue", position: 0 },
+    { userId, name: messagesFor(locale).categories.sideProjects, color: "teal", position: 1 },
+    { userId, name: messagesFor(locale).categories.learning, color: "violet", position: 2 },
+    { userId, name: messagesFor(locale).categories.home, color: "orange", position: 3 },
   ]).onConflictDoNothing();
 }
 
@@ -30,14 +32,14 @@ function own(userId: string, id: string) {
 export async function checkCategory(tx: Tx, userId: string, id?: string | null) {
   if (!id) return;
   const [row] = await tx.select({ id: categories.id }).from(categories).where(own(userId, id)).for("key share");
-  if (!row) throw new ValidationError("Không tìm thấy danh mục.");
+  if (!row) throw new ValidationError("categoryNotFound");
 }
 
 function fields(raw: unknown, color: unknown) {
   const name = typeof raw === "string" ? raw.trim().normalize() : "";
-  if (!name || [...name].length > CATEGORY_NAME_MAX) throw new ValidationError("Tên danh mục cần từ 1 đến 40 ký tự.");
+  if (!name || [...name].length > CATEGORY_NAME_MAX) throw new ValidationError("categoryNameLength");
   const key = COLOR_KEYS.find(key => key === color);
-  if (!key) throw new ValidationError("Màu không hợp lệ.");
+  if (!key) throw new ValidationError("colorInvalid");
   return { name, color: key };
 }
 
@@ -71,14 +73,14 @@ export function createCategoryActions(deps: {
   function find(rows: Category[], id: string) {
     const valid = parseCategoryId(id);
     const row = rows.find(row => row.id === valid);
-    if (!row) throw new ValidationError("Không tìm thấy danh mục.");
+    if (!row) throw new ValidationError("categoryNotFound");
     return row;
   }
 
   function validate(rows: Category[], name: string, editing?: string) {
-    if (!editing && rows.length >= CATEGORY_LIMIT) throw new ValidationError("Bạn có thể tạo tối đa 20 danh mục.");
+    if (!editing && rows.length >= CATEGORY_LIMIT) throw new ValidationError("categoryLimit");
     if (rows.some(row => row.id !== editing && row.name.toLowerCase() === name.toLowerCase())) {
-      throw new ValidationError("Tên danh mục đã có.");
+      throw new ValidationError("categoryDuplicate");
     }
   }
 
@@ -110,7 +112,7 @@ export function createCategoryActions(deps: {
     },
     moveCategory(id: string, direction: "up" | "down") {
       return change(async (tx, userId, rows) => {
-        if (direction !== "up" && direction !== "down") throw new ValidationError("Hướng không hợp lệ.");
+        if (direction !== "up" && direction !== "down") throw new ValidationError("directionInvalid");
         const row = find(rows, id);
         const adjacent = rows[rows.indexOf(row) + (direction === "up" ? -1 : 1)];
         if (adjacent) {
@@ -137,11 +139,11 @@ export function createCategoryActions(deps: {
     restoreCategory(undo: CategoryUndo) {
       return change(async (tx, userId, rows) => {
         if (undo?.userId !== userId || !parseCategoryId(undo.version)) {
-          throw new ValidationError("Không thể hoàn tác.");
+          throw new ValidationError("undoInvalid");
         }
         const id = parseCategoryId(undo.category?.id);
         const { name, color, position } = undo.category;
-        if (!id || !Number.isInteger(position) || position < 0 || position > 2147483646) throw new ValidationError("Không thể hoàn tác.");
+        if (!id || !Number.isInteger(position) || position < 0 || position > 2147483646) throw new ValidationError("undoInvalid");
         const values = fields(name, color);
         validate(rows, values.name);
         if (rows.some(row => row.position === position)) {

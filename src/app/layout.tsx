@@ -1,3 +1,5 @@
+import { getLocale } from "@/lib/i18n/server";
+import { MessagesProvider } from "@/lib/i18n/provider";
 import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
@@ -10,7 +12,7 @@ const vietnam = Be_Vietnam_Pro({
 
 export const metadata: Metadata = {
   title: "Orbit",
-  description: "Thời gian, tiền bạc và kiến thức ở một nơi",
+  description: "Time, money, and knowledge in one place",
   appleWebApp: { capable: true, title: "Orbit" },
   robots: { index: false },
 };
@@ -23,10 +25,11 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const locale = await getLocale();
   return (
-    <html lang="vi" className={`${vietnam.variable} antialiased`}>
-      <body className="min-h-dvh font-sans">{children}</body>
+    <html lang={locale} className={`${vietnam.variable} antialiased`}>
+      <body className="min-h-dvh font-sans"><MessagesProvider locale={locale}>{children}</MessagesProvider></body>
     </html>
   );
 }

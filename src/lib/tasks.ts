@@ -1,3 +1,5 @@
+import type { ErrorKey, ErrorParams } from "./i18n/errors.ts";
+export type { ErrorKey } from "./i18n/errors.ts";
 import type { Task } from "../db/schema.ts";
 
 // shortcut: one timezone for everyone, move to a user setting when other people can sign up.
@@ -24,22 +26,26 @@ export type ActionErrorCode = "invalid" | "unauthenticated" | "not_found" | "err
 
 export type ActionResult<T = undefined> =
   | ([T] extends [undefined] ? { ok: true; reminderWarning?: true } : { ok: true; data: T; reminderWarning?: true })
-  | { ok: false; code: ActionErrorCode; error: string };
+  | { ok: false; code: ActionErrorCode; error: ErrorKey; params?: ErrorParams };
 
 export const ACTION_ERROR = {
-  save: "Chưa lưu được. Kiểm tra kết nối rồi thử lại.",
-  update: "Chưa cập nhật được. Kiểm tra kết nối rồi thử lại.",
-  delete: "Chưa xóa được. Kiểm tra kết nối rồi thử lại.",
-  load: "Chưa tải được dữ liệu. Kiểm tra kết nối rồi thử lại.",
-  sessionExpired: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
-  sessionExpiredWithDraft: "Phiên đăng nhập đã hết hạn. Hãy sao chép nội dung rồi đăng nhập lại.",
-  notFound: "Không tìm thấy việc này.",
-  eventNotFound: "Không tìm thấy lịch hẹn này.",
+  save: "save",
+  update: "update",
+  delete: "delete",
+  load: "load",
+  sessionExpired: "sessionExpired",
+  sessionExpiredWithDraft: "sessionExpiredWithDraft",
+  notFound: "notFound",
+  eventNotFound: "eventNotFound",
 } as const;
 
 export class ValidationError extends Error {
-  constructor(message: string) {
-    super(message);
+  key: ErrorKey;
+  params?: ErrorParams;
+  constructor(key: ErrorKey, params?: ErrorParams) {
+    super(key);
+    this.key = key;
+    this.params = params;
     this.name = "ValidationError";
   }
 }
@@ -67,72 +73,72 @@ export function formatDate(date: string) {
 
 export function parseCategoryId(value: unknown): string | null {
   if (value === "" || value === null) return null;
-  if (typeof value !== "string" || !UUID_RE.test(value)) throw new ValidationError("Mã danh mục không hợp lệ.");
+  if (typeof value !== "string" || !UUID_RE.test(value)) throw new ValidationError("categoryIdInvalid");
   return value.toLowerCase();
 }
 
 export function parseTaskId(value: unknown): string {
   if (typeof value !== "string" || !UUID_RE.test(value)) {
-    throw new ValidationError("Mã việc không hợp lệ.");
+    throw new ValidationError("taskIdInvalid");
   }
   return value;
 }
 
 export function parseEventId(value: unknown): string {
   if (typeof value !== "string" || !UUID_RE.test(value)) {
-    throw new ValidationError("Mã lịch hẹn không hợp lệ.");
+    throw new ValidationError("eventIdInvalid");
   }
   return value;
 }
 
 export function parseDone(value: unknown): boolean {
   if (typeof value !== "boolean") {
-    throw new ValidationError("Trạng thái hoàn thành không hợp lệ.");
+    throw new ValidationError("doneInvalid");
   }
   return value;
 }
 
 export function parseFormData(value: unknown): FormData {
   if (!(value instanceof FormData)) {
-    throw new ValidationError("Dữ liệu gửi lên không hợp lệ.");
+    throw new ValidationError("formInvalid");
   }
   return value;
 }
 
 export function parseTitle(value: unknown): string {
   if (typeof value !== "string" || value.includes("\0")) {
-    throw new ValidationError("Tên việc không hợp lệ.");
+    throw new ValidationError("titleInvalid");
   }
   const title = value.trim();
-  if (!title) throw new ValidationError("Tên việc không được để trống.");
-  if (title.length > TITLE_MAX) throw new ValidationError(`Tên việc tối đa ${TITLE_MAX} ký tự.`);
+  if (!title) throw new ValidationError("titleRequired");
+  if (title.length > TITLE_MAX) throw new ValidationError("titleLength");
   return title;
 }
 
 export function parseEventTitle(value: unknown): string {
   if (typeof value !== "string" || value.includes("\0")) {
-    throw new ValidationError("Tên lịch hẹn không hợp lệ.");
+    throw new ValidationError("eventTitleInvalid");
   }
   const title = value.trim();
-  if (!title) throw new ValidationError("Tên lịch hẹn không được để trống.");
-  if (title.length > TITLE_MAX) throw new ValidationError(`Tên lịch hẹn tối đa ${TITLE_MAX} ký tự.`);
+  if (!title) throw new ValidationError("eventTitleRequired");
+  if (title.length > TITLE_MAX) throw new ValidationError("eventTitleLength");
   return title;
 }
 
 export function parseLocation(value: unknown): string {
   if (typeof value !== "string" || value.includes("\0")) {
-    throw new ValidationError("Địa điểm không hợp lệ.");
+    throw new ValidationError("locationInvalid");
   }
   const location = value.trim();
-  if (location.length > LOCATION_MAX) throw new ValidationError(`Địa điểm tối đa ${LOCATION_MAX} ký tự.`);
+  if (location.length > LOCATION_MAX) throw new ValidationError("locationLength");
   return location;
 }
 
 export function parseNotes(value: unknown): string {
   if (typeof value !== "string" || value.includes("\0")) {
-    throw new ValidationError("Ghi chú không hợp lệ.");
+    throw new ValidationError("notesInvalid");
   }
-  if (value.length > NOTES_MAX) throw new ValidationError("Ghi chú tối đa 10.000 ký tự.");
+  if (value.length > NOTES_MAX) throw new ValidationError("notesLength");
   return value;
 }
 
@@ -142,12 +148,12 @@ export function parseDate(value: unknown): string | null {
     const date = new Date(`${value}T00:00:00Z`);
     if (!Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)) return value;
   }
-  throw new ValidationError("Ngày không hợp lệ.");
+  throw new ValidationError("dateInvalid");
 }
 
 export function parseRequiredDate(value: unknown): string {
   const date = parseDate(value);
-  if (!date) throw new ValidationError("Ngày không được để trống.");
+  if (!date) throw new ValidationError("dateRequired");
   return date;
 }
 
@@ -155,7 +161,7 @@ export function parseMonth(value: unknown): string {
   if (typeof value === "string" && MONTH_RE.test(value) && !value.startsWith("0000-")) {
     return value;
   }
-  throw new ValidationError("Tháng không hợp lệ.");
+  throw new ValidationError("monthInvalid");
 }
 
 export function parseTime(value: unknown): string | null {
@@ -164,51 +170,51 @@ export function parseTime(value: unknown): string | null {
     const match = TIME_RE.exec(value);
     if (match) return `${match[1]}:${match[2]}`;
   }
-  throw new ValidationError("Giờ không hợp lệ.");
+  throw new ValidationError("timeInvalid");
 }
 
 export function parseRequiredTime(value: unknown): string {
   const parsed = parseTime(value);
-  if (!parsed) throw new ValidationError("Giờ bắt đầu không được để trống.");
+  if (!parsed) throw new ValidationError("timeRequired");
   return parsed;
 }
 
-function parseBoundedInt(value: unknown, min: number, max: number, label: string): number {
+function parseBoundedInt(value: unknown, min: number, max: number, label: "duration" | "travel" | "remind"): number {
   if (typeof value !== "string" || !INTEGER_RE.test(value)) {
-    throw new ValidationError(`${label} không hợp lệ.`);
+    throw new ValidationError(`${label}Invalid`);
   }
   const num = Number(value);
   if (!Number.isSafeInteger(num) || num < min || num > max) {
-    throw new ValidationError(`${label} phải từ ${min} đến ${max} phút.`);
+    throw new ValidationError(`${label}Range`);
   }
   return num;
 }
 
 export function parseDuration(value: unknown): number | null {
   if (value === "") return null;
-  return parseBoundedInt(value, DURATION_MIN, DURATION_MAX, "Thời lượng");
+  return parseBoundedInt(value, DURATION_MIN, DURATION_MAX, "duration");
 }
 
 export function parseRequiredDuration(value: unknown): number {
   const parsed = parseDuration(value);
-  if (parsed === null) throw new ValidationError("Thời lượng không được để trống.");
+  if (parsed === null) throw new ValidationError("durationRequired");
   return parsed;
 }
 
 export function parseTravel(value: unknown): number {
   if (value === "") return 0;
-  return parseBoundedInt(value, TRAVEL_MIN, TRAVEL_MAX, "Thời gian di chuyển");
+  return parseBoundedInt(value, TRAVEL_MIN, TRAVEL_MAX, "travel");
 }
 
 export function parseRemind(value: unknown): number | null {
   if (value === "") return null;
-  return parseBoundedInt(value, REMIND_MIN, REMIND_MAX, "Nhắc trước");
+  return parseBoundedInt(value, REMIND_MIN, REMIND_MAX, "remind");
 }
 
 export function parseFormBoolean(value: unknown): boolean {
   if (value === "true") return true;
   if (value === "" || value === "false") return false;
-  throw new ValidationError("Tùy chọn lặp lại không hợp lệ.");
+  throw new ValidationError("repeatInvalid");
 }
 
 export type TaskValues = {
@@ -243,10 +249,10 @@ export type EventPatch = Partial<EventValues>;
 function validateTaskTiming(values: Pick<TaskValues, "plannedDate" | "startTime" | "durationMinutes">) {
   if (values.startTime !== null) {
     if (values.plannedDate === null) {
-      throw new ValidationError("Cần chọn ngày làm khi đặt giờ cho việc.");
+      throw new ValidationError("plannedDateRequired");
     }
     if (values.durationMinutes === null) {
-      throw new ValidationError("Cần nhập thời lượng khi đặt giờ cho việc.");
+      throw new ValidationError("timedDurationRequired");
     }
   }
 }
@@ -254,10 +260,10 @@ function validateTaskTiming(values: Pick<TaskValues, "plannedDate" | "startTime"
 function validateEventRepeat(values: Pick<EventValues, "date" | "repeatsWeekly" | "repeatUntil">) {
   if (values.repeatUntil !== null) {
     if (!values.repeatsWeekly) {
-      throw new ValidationError("Chỉ đặt ngày kết thúc lặp khi lịch hẹn lặp hằng tuần.");
+      throw new ValidationError("repeatRequiresWeekly");
     }
     if (values.repeatUntil < values.date) {
-      throw new ValidationError("Ngày kết thúc lặp không được trước ngày bắt đầu.");
+      throw new ValidationError("repeatEndInvalid");
     }
   }
 }
@@ -299,13 +305,13 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
   if (data.has("remindMinutes")) patch.remindMinutes = parseRemind(data.get("remindMinutes"));
 
   if (Object.keys(patch).length === 0) {
-    throw new ValidationError("Không có dữ liệu cần cập nhật.");
+    throw new ValidationError("patchEmpty");
   }
   if (patch.plannedDate === null && patch.startTime !== undefined && patch.startTime !== null) {
-    throw new ValidationError("Cần chọn ngày làm khi đặt giờ cho việc.");
+    throw new ValidationError("plannedDateRequired");
   }
   if (patch.startTime !== undefined && patch.startTime !== null && patch.durationMinutes === null) {
-    throw new ValidationError("Cần nhập thời lượng khi đặt giờ cho việc.");
+    throw new ValidationError("timedDurationRequired");
   }
   return patch;
 }
@@ -369,10 +375,10 @@ export function parseUpdateEventForm(form: unknown): EventPatch {
   if (data.has("repeatUntil")) patch.repeatUntil = parseDate(data.get("repeatUntil"));
 
   if (Object.keys(patch).length === 0) {
-    throw new ValidationError("Không có dữ liệu cần cập nhật.");
+    throw new ValidationError("patchEmpty");
   }
   if (patch.repeatsWeekly === false && patch.repeatUntil !== undefined && patch.repeatUntil !== null) {
-    throw new ValidationError("Chỉ đặt ngày kết thúc lặp khi lịch hẹn lặp hằng tuần.");
+    throw new ValidationError("repeatRequiresWeekly");
   }
   return patch;
 }
@@ -408,15 +414,15 @@ async function executeAction<TUser, TInput, TResult>(options: {
   getUser: () => Promise<TUser | null | undefined>;
   execute: (user: TUser, input: TInput) => Promise<ActionResult<TResult>>;
   onError?: (error: unknown) => void;
-  fallbackError: string;
-  sessionError?: string;
+  fallbackError: ErrorKey;
+  sessionError?: ErrorKey;
 }): Promise<ActionResult<TResult>> {
   const sessionError = options.sessionError ?? ACTION_ERROR.sessionExpired;
   let input: TInput;
   try {
     input = options.parse();
   } catch (error) {
-    if (error instanceof ValidationError) return { ok: false, code: "invalid", error: error.message };
+    if (error instanceof ValidationError) return { ok: false, code: "invalid", error: error.key, ...(error.params && { params: error.params }) };
     options.onError?.(error);
     return { ok: false, code: "error", error: options.fallbackError };
   }
@@ -434,7 +440,7 @@ async function executeAction<TUser, TInput, TResult>(options: {
   try {
     return await options.execute(user, input);
   } catch (error) {
-    if (error instanceof ValidationError) return { ok: false, code: "invalid", error: error.message };
+    if (error instanceof ValidationError) return { ok: false, code: "invalid", error: error.key, ...(error.params && { params: error.params }) };
     options.onError?.(error);
     return { ok: false, code: "error", error: options.fallbackError };
   }
@@ -446,9 +452,9 @@ export async function runTaskAction<TUser, TInput>(options: {
   mutate: (user: TUser, input: TInput) => Promise<boolean>;
   onSuccess?: () => void;
   onError?: (error: unknown) => void;
-  fallbackError: string;
-  sessionError?: string;
-  notFoundError?: string;
+  fallbackError: ErrorKey;
+  sessionError?: ErrorKey;
+  notFoundError?: ErrorKey;
 }): Promise<ActionResult> {
   return executeAction({
     parse: options.parse,
@@ -472,8 +478,8 @@ export async function runDataAction<TUser, TInput, TData>(options: {
   getUser: () => Promise<TUser | null | undefined>;
   run: (user: TUser, input: TInput) => Promise<TData>;
   onError?: (error: unknown) => void;
-  fallbackError: string;
-  sessionError?: string;
+  fallbackError: ErrorKey;
+  sessionError?: ErrorKey;
 }): Promise<ActionResult<TData>> {
   return executeAction({
     parse: options.parse,
@@ -490,7 +496,7 @@ export async function runDataAction<TUser, TInput, TData>(options: {
 
 export async function callTaskAction<T = undefined>(
   call: () => Promise<ActionResult<T>>,
-  fallback: string,
+  fallback: ErrorKey,
 ): Promise<ActionResult<T>> {
   try {
     const result = await call();

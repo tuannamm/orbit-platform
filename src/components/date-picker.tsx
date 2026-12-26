@@ -1,21 +1,19 @@
 "use client";
 
+import { useLocale, useMessages } from "@/lib/i18n/provider";
+
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { localDate } from "@/lib/tasks";
 import {
   addDaysIso,
   buildMonthGrid,
-  DATE_PICKER_WEEKDAYS,
-  formatCompactDate,
-  formatFullDateAria,
-  formatMonthLabel,
-  formatShortTaskDate,
-  WEEKDAYS_SHORT_VI,
   monthKeyFromDate,
   nextMondayIso,
   parseIsoDate,
   shiftMonthKey,
 } from "@/lib/ui-dates";
+
+import { formatCompactDate, formatFullDateAria, formatMonthLabel } from "@/lib/i18n/format";
 
 type LoadCountsFn = (month: string) => Promise<Record<string, number> | null>;
 
@@ -44,6 +42,8 @@ export function DatePickerField({
   allowClear = true,
   loadCounts,
 }: DatePickerFieldProps) {
+  const m = useMessages();
+  const locale = useLocale();
   const autoId = useId();
   const fieldId = id ?? autoId;
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -61,7 +61,7 @@ export function DatePickerField({
         ref={triggerRef}
         id={fieldId}
         type="button"
-        aria-label={value ? `${label}: ${formatFullDateAria(value, today)}` : `${label}: Chưa chọn`}
+        aria-label={value ? `${label}: ${formatFullDateAria(value, today, undefined, undefined, locale)}` : m.datePicker.notSelectedLabel(label)}
         onClick={() => setOpen(true)}
         className="field flex flex-1 cursor-pointer items-center justify-between gap-[8px] px-[8px] text-left hover:bg-surface-2"
       >
@@ -70,7 +70,7 @@ export function DatePickerField({
             !value ? "font-normal text-quiet" : isSunday ? "font-semibold text-sunday" : "font-semibold text-ink"
           }`}
         >
-          {value ? `${WEEKDAYS_SHORT_VI[parseIsoDate(value).dayOfWeek]}, ${formatShortTaskDate(value, localDate() || today)}` : "Chưa chọn"}
+          {value ? formatCompactDate(value, locale, localDate() || today) : m.datePicker.notSelected}
         </span>
         <svg
           className="date-field-icon size-[16px] shrink-0 text-muted"
@@ -134,6 +134,8 @@ export function DatePickerDialog({
   onSelect,
   onClose,
 }: DatePickerDialogProps) {
+  const m = useMessages();
+  const locale = useLocale();
   const titleId = useId();
   const monthLabelId = useId();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -262,10 +264,10 @@ export function DatePickerDialog({
 
   const cells = buildMonthGrid(monthKey, liveToday);
   const quickChoices = [
-    { label: "Hôm nay", iso: liveToday },
-    { label: "Ngày mai", iso: addDaysIso(liveToday, 1) },
-    { label: "Thứ Hai tới", iso: nextMondayIso(liveToday) },
-    ...(allowClear ? [{ label: "Bỏ ngày", iso: null }] : []),
+    { label: m.datePicker.today, iso: liveToday },
+    { label: m.datePicker.tomorrow, iso: addDaysIso(liveToday, 1) },
+    { label: m.datePicker.nextMonday, iso: nextMondayIso(liveToday) },
+    ...(allowClear ? [{ label: m.datePicker.clear, iso: null }] : []),
   ].filter((choice) => !min || choice.iso === null || choice.iso >= min);
 
   const countsUnavailable = !loadCounts || countsState === "error";
@@ -289,7 +291,8 @@ export function DatePickerDialog({
             {title}
           </h2>
           <button type="button" className="button button-quiet px-3" onClick={onClose}>
-            Đóng
+
+            {m.datePicker.close}
           </button>
         </div>
 
@@ -303,7 +306,7 @@ export function DatePickerDialog({
             >
               <span className="text-sm font-semibold text-ink">{choice.label}</span>
               <span className="text-xs text-muted tabular-nums">
-                {choice.iso ? formatCompactDate(choice.iso) : "Không đặt ngày"}
+                {choice.iso ? formatCompactDate(choice.iso, locale, liveToday) : m.datePicker.noDate}
               </span>
             </button>
           ))}
@@ -313,7 +316,7 @@ export function DatePickerDialog({
           <button
             type="button"
             className="flex size-11 cursor-pointer items-center justify-center rounded border border-line bg-surface text-ink hover:bg-surface-2"
-            aria-label="Tháng trước"
+            aria-label={m.datePicker.previousMonth}
             onClick={() => shiftMonth(-1)}
           >
             <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
@@ -321,12 +324,12 @@ export function DatePickerDialog({
             </svg>
           </button>
           <div id={monthLabelId} className="text-base font-bold text-ink tabular-nums">
-            {formatMonthLabel(monthKey)}
+            {formatMonthLabel(monthKey, locale)}
           </div>
           <button
             type="button"
             className="flex size-11 cursor-pointer items-center justify-center rounded border border-line bg-surface text-ink hover:bg-surface-2"
-            aria-label="Tháng sau"
+            aria-label={m.datePicker.nextMonth}
             onClick={() => shiftMonth(1)}
           >
             <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
@@ -336,7 +339,7 @@ export function DatePickerDialog({
         </div>
 
         <div className="mb-1 grid grid-cols-7 gap-0.5" aria-hidden="true">
-          {DATE_PICKER_WEEKDAYS.map((wd, idx) => (
+          {m.dates.pickerWeekdays.map((wd, idx) => (
             <div
               key={wd}
               className={`py-1 text-center text-xs font-semibold ${
@@ -369,7 +372,7 @@ export function DatePickerDialog({
                   : cell.isSunday
                     ? "text-sunday hover:bg-surface-2"
                     : "text-ink hover:bg-surface-2";
-            const baseAria = formatFullDateAria(cell.iso, liveToday, rawCount, countsUnavailable);
+            const baseAria = formatFullDateAria(cell.iso, liveToday, rawCount, countsUnavailable, locale);
 
             return (
               <button
@@ -380,7 +383,7 @@ export function DatePickerDialog({
                 aria-disabled={isDisabled || undefined}
                 aria-pressed={isDisabled ? undefined : selected}
                 aria-current={cell.isToday ? "date" : undefined}
-                aria-label={isDisabled ? `${baseAria}, không khả dụng` : baseAria}
+                aria-label={isDisabled ? m.datePicker.unavailable(baseAria) : baseAria}
                 onClick={() => {
                   if (!isDisabled) onSelect(cell.iso);
                 }}
@@ -408,8 +411,8 @@ export function DatePickerDialog({
 
         <p className="mt-3 text-xs text-muted">
           {countsState === "error"
-            ? "Không tải được số lượng việc theo ngày, bạn vẫn chọn ngày bình thường."
-            : "Số nhỏ dưới ngày là số việc và lịch đã xếp. Viền đậm là hôm nay, nền đậm là ngày đang chọn."}
+            ? m.datePicker.countsFailed
+            : m.datePicker.help}
         </p>
       </div>
     </dialog>

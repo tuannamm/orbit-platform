@@ -1,5 +1,8 @@
 "use client";
 
+import { useMessages, useLocale } from "@/lib/i18n/provider";
+
+import { TravelSelect } from "@/components/travel-select";
 import { SwipeRow } from "@/components/swipe-row";
 import { CategoryPicker } from "@/components/category-picker";
 import { CategoryLabel } from "@/components/category-label";
@@ -8,7 +11,6 @@ import { setTaskDone, updateTask } from "@/app/actions";
 import {
   ActionAlert,
   type InlineError,
-  REMINDER_WARNING_TEXT,
   withReminderWarning,
 } from "@/components/action-alert";
 import { DatePickerField } from "@/components/date-picker";
@@ -17,6 +19,7 @@ import {
   taskDraftKey,
   useDraftStore,
 } from "@/components/draft-store";
+import { useCloseOnOutside } from "@/components/use-close-on-outside";
 import { useUndo } from "@/components/undo-toast";
 import type { Task } from "@/db/schema";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
@@ -25,12 +28,11 @@ import {
   ACTION_ERROR,
   type ActionResult,
   callTaskAction,
-  formatDate,
   localDate,
   NOTES_MAX,
   TITLE_MAX,
 } from "@/lib/tasks";
-import { formatDayMonth, formatDurationVi, formatShortTaskDate } from "@/lib/ui-dates";
+import { formatDayMonth, formatDuration, formatShortTaskDate, formatTime } from "@/lib/i18n/format";
 
 type TaskError = InlineError & { source: "row" | "form" };
 
@@ -66,6 +68,8 @@ export function TaskEditorForm({
   onCancel?: () => void;
   inlineTitle?: boolean;
 }) {
+  const m = useMessages();
+  const locale = useLocale();
   const { notify } = useUndo();
   const {
     drafts,
@@ -88,6 +92,7 @@ export function TaskEditorForm({
 
   const [error, setError] = useState<InlineError | null>(null);
   const [pending, startTransition] = useTransition();
+  const formRef = useCloseOnOutside();
 
   useEffect(() => {
     if (!stored) openTask(task, today);
@@ -143,8 +148,9 @@ export function TaskEditorForm({
         closeDraft(key);
         notify(
           withReminderWarning(
-            `Đã lưu "${fields.title.trim() || task.title}".`,
+            m.taskItem.saved(fields.title.trim() || task.title),
             result.reminderWarning,
+            m.actionAlert.reminderWarning,
           ),
         );
         onSaved?.();
@@ -162,6 +168,7 @@ export function TaskEditorForm({
 
   return (
     <form
+      ref={formRef}
       data-editor-open="true"
       className="flex flex-col gap-4 border-t border-line bg-bg px-3 py-4 sm:px-4"
       noValidate
@@ -173,15 +180,14 @@ export function TaskEditorForm({
           role="status"
           className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink"
         >
-          Ngày làm ({formatDayMonth(fields.plannedDate)}) đang sau hạn chót (
-          {formatDayMonth(fields.dueDate)}). Bạn vẫn có thể lưu.
+          {m.common.plannedAfterDue(formatDayMonth(fields.plannedDate, locale), formatDayMonth(fields.dueDate, locale))}
         </p>
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-4">
           {!inlineTitle && <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-            Tên việc
+            {m.taskItem.title}
             <input
               className="field font-normal"
               name="title"
@@ -195,7 +201,7 @@ export function TaskEditorForm({
           </label>}
 
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-semibold text-ink">
-            Làm hôm nay
+            {m.taskItem.doToday}
             <span className="relative inline-flex h-7 w-12 shrink-0 items-center">
               <input type="checkbox" role="switch" className="peer sr-only" checked={fields.plannedDate === liveToday} onChange={(event) => setTaskToday(task.id, localDate(), event.target.checked)} />
               <span aria-hidden="true" className="h-7 w-12 rounded-full border border-line bg-surface-2 peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent" />
@@ -204,27 +210,24 @@ export function TaskEditorForm({
           </label>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-2">
-              <DatePickerField
-                name="plannedDate"
-                label="Ngày làm"
-                title="Chọn ngày làm"
-                value={fields.plannedDate}
-                today={today}
-                loadCounts={loadMonthCountsClient}
-                onChange={(next) =>
-                  updateTaskDraft(task.id, {
-                    plannedDate: next,
-                    startTime: next ? fields.startTime : "",
-                  })
-                }
-              />
-
-            </div>
+            <DatePickerField
+              name="plannedDate"
+              label={m.taskItem.plannedDay}
+              title={m.taskItem.choosePlannedDay}
+              value={fields.plannedDate}
+              today={today}
+              loadCounts={loadMonthCountsClient}
+              onChange={(next) =>
+                updateTaskDraft(task.id, {
+                  plannedDate: next,
+                  startTime: next ? fields.startTime : "",
+                })
+              }
+            />
             <DatePickerField
               name="dueDate"
-              label="Hạn chót"
-              title="Chọn hạn chót"
+              label={m.taskItem.dueDate}
+              title={m.taskItem.chooseDueDate}
               value={fields.dueDate}
               today={today}
               loadCounts={loadMonthCountsClient}
@@ -234,7 +237,7 @@ export function TaskEditorForm({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-              Giờ bắt đầu
+              {m.taskItem.startTime}
               <input
                 className="field font-normal"
                 name="startTime"
@@ -253,7 +256,7 @@ export function TaskEditorForm({
               />
             </label>
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-              Thời lượng
+              {m.taskItem.duration}
               <select
                 className="field font-normal"
                 name="durationMinutes"
@@ -262,39 +265,24 @@ export function TaskEditorForm({
                   updateTaskDraft(task.id, { durationMinutes: event.target.value })
                 }
               >
-                <option value="">Không đặt</option>
-                <option value="15">15 phút</option>
-                <option value="30">30 phút</option>
-                <option value="45">45 phút</option>
-                <option value="60">60 phút</option>
-                <option value="90">90 phút</option>
-                <option value="120">2 giờ</option>
-                <option value="180">3 giờ</option>
+                <option value="">{m.taskItem.notSet}</option>
+                <option value="15">{m.taskItem.quarterHour}</option>
+                <option value="30">{m.taskItem.halfHour}</option>
+                <option value="45">{m.taskItem.threeQuarterHour}</option>
+                <option value="60">{m.taskItem.oneHour}</option>
+                <option value="90">{m.taskItem.hourAndHalf}</option>
+                <option value="120">{m.taskItem.twoHours}</option>
+                <option value="180">{m.taskItem.threeHours}</option>
               </select>
             </label>
           </div>
         </div>
 
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
+            <TravelSelect value={fields.travelMinutes} stored={baseline.travelMinutes} onChange={(travelMinutes) => updateTaskDraft(task.id, { travelMinutes })} />
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-              Di chuyển (phút)
-              <input
-                className="field font-normal"
-                name="travelMinutes"
-                type="number"
-                min={0}
-                max={720}
-                step={5}
-                inputMode="numeric"
-                value={fields.travelMinutes}
-                onChange={(event) =>
-                  updateTaskDraft(task.id, { travelMinutes: event.target.value })
-                }
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-              Nhắc trước (phút)
+              {m.taskItem.remindBefore}
               <input
                 className="field font-normal"
                 name="remindMinutes"
@@ -303,21 +291,17 @@ export function TaskEditorForm({
                 max={1440}
                 step={5}
                 inputMode="numeric"
-                placeholder="Không nhắc"
-                aria-describedby={`task-remind-hint-${task.id}`}
+                placeholder={m.taskItem.noReminder}
                 value={fields.remindMinutes}
                 onChange={(event) =>
                   updateTaskDraft(task.id, { remindMinutes: event.target.value })
                 }
               />
-              <span id={`task-remind-hint-${task.id}`} className="text-xs font-normal text-muted">
-                Để trống là không nhắc.
-              </span>
             </label>
           </div>
 
           <label className="flex flex-1 flex-col gap-1 text-sm font-semibold text-ink">
-            Ghi chú
+            {m.taskItem.notes}
             <textarea
               className="field min-h-28 flex-1 font-normal"
               name="notes"
@@ -337,7 +321,7 @@ export function TaskEditorForm({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="button button-primary" disabled={pending}>
-            Lưu thay đổi
+            {m.taskItem.saveChanges}
           </button>
           {onCancel && !inlineTitle && (
             <button
@@ -349,7 +333,7 @@ export function TaskEditorForm({
                 onCancel();
               }}
             >
-              Đóng
+              {m.taskItem.close}
             </button>
           )}
         </div>
@@ -359,6 +343,8 @@ export function TaskEditorForm({
 }
 
 export function TaskItem({ task, today }: { task: Task; today: string }) {
+  const m = useMessages();
+  const locale = useLocale();
   const { notify } = useUndo();
   const { drafts, openTask, closeDraft, registerMounted, updateTaskDraft } = useDraftStore();
   const openButtonRef = useRef<HTMLButtonElement>(null);
@@ -390,7 +376,7 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
           unauthenticated: result.code === "unauthenticated",
         });
       } else if (result.reminderWarning) {
-        notify(REMINDER_WARNING_TEXT);
+        notify(m.actionAlert.reminderWarning);
       }
     });
   }
@@ -402,7 +388,7 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
           <input
             type="checkbox"
             className="size-[20px] accent-accent"
-            aria-label={`Xong: ${task.title}`}
+            aria-label={m.taskItem.doneLabel(task.title)}
             checked={done}
             disabled={pending}
             onChange={() => handleRowAction(() => setTaskDone(task.id, !done))}
@@ -410,8 +396,8 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
         </label>
         {editing && drafts[key]?.kind === "task" ? (
           <div className="flex min-w-0 flex-1 items-start gap-2">
-            <textarea autoFocus aria-label="Tên việc" name="title" rows={1} maxLength={TITLE_MAX} value={drafts[key].fields.title} onChange={(event) => updateTaskDraft(task.id, { title: event.target.value })} className="touch-pan-y min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-medium text-ink [field-sizing:content]" />
-            <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label="Đóng" onClick={closeEditor}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
+            <textarea autoFocus aria-label={m.taskItem.title} name="title" rows={1} maxLength={TITLE_MAX} value={drafts[key].fields.title} onChange={(event) => updateTaskDraft(task.id, { title: event.target.value })} className="touch-pan-y min-h-11 min-w-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-base font-medium text-ink [field-sizing:content]" />
+            <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={m.taskItem.close} onClick={closeEditor}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
           </div>
         ) : (
         <button ref={openButtonRef} type="button" className="min-h-11 min-w-0 flex-1 cursor-pointer py-1.5 text-left" aria-expanded={false} onClick={() => { setError(null); openTask(task, today); }}>
@@ -423,21 +409,20 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
               {task.plannedDate && task.plannedDate !== today && (
                 <span>
-                  <span className="sr-only">Ngày làm {formatDate(task.plannedDate)}</span>
-                  <span aria-hidden="true">{formatShortTaskDate(task.plannedDate, today)}</span>
+                  <span className="sr-only">{m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale))}</span>
+                  <span aria-hidden="true">{formatShortTaskDate(task.plannedDate, today, locale)}</span>
                 </span>
               )}
               <CategoryLabel categoryId={task.categoryId} />
-              {task.startTime && <span>{task.startTime.slice(0, 5)}</span>}
-              {task.durationMinutes ? <span>{formatDurationVi(task.durationMinutes)}</span> : null}
+              {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
+              {task.durationMinutes ? <span>{formatDuration(task.durationMinutes, locale)}</span> : null}
               {task.dueDate && (
                 <span className={`inline-flex items-center gap-1 ${late ? "font-semibold text-warn-ink" : ""}`}>
                   <FlagIcon />
                   <span className="sr-only">
-                    Hạn chót {formatDate(task.dueDate)}
-                    {late ? ", quá hạn" : ""}
+                    {m.taskItem.dueLabel(formatShortTaskDate(task.dueDate, today, locale), late)}
                   </span>
-                  <span aria-hidden="true">{formatShortTaskDate(task.dueDate, today)}</span>
+                  <span aria-hidden="true">{formatShortTaskDate(task.dueDate, today, locale)}</span>
                 </span>
               )}
             </span>

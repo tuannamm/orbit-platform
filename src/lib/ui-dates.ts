@@ -1,15 +1,10 @@
-export const WEEKDAYS_SHORT_VI = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"] as const;
-export const WEEKDAYS_FULL_VI = [
-  "Chủ Nhật",
-  "Thứ Hai",
-  "Thứ Ba",
-  "Thứ Tư",
-  "Thứ Năm",
-  "Thứ Sáu",
-  "Thứ Bảy",
-] as const;
+import * as format from "./i18n/format.ts";
+import { vi } from "./i18n/vi.ts";
+import type { Locale } from "./i18n/locale.ts";
 
-export const DATE_PICKER_WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
+export const WEEKDAYS_SHORT_VI = vi.dates.weekdaysShort;
+export const WEEKDAYS_FULL_VI = vi.dates.weekdaysFull;
+export const DATE_PICKER_WEEKDAYS = vi.dates.pickerWeekdays;
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_RE = /^(\d{4})-(\d{2})$/;
@@ -66,48 +61,15 @@ export function shiftMonthKey(monthKey: string, delta: number): string {
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-export function formatMonthLabel(monthKey: string): string {
-  const [y, m] = monthKey.split("-").map(Number);
-  return `Tháng ${m}, ${y}`;
-}
-
+// shortcut: legacy callers default to Vietnamese until each screen passes its account locale.
+export function formatMonthLabel(month: string, locale: Locale = "vi") { return format.formatMonthLabel(month, locale); }
 /** Compact label for date fields so 390px inputs never wrap: "T6, 25/12/2026". */
-export function formatCompactDate(iso: string | null): string {
-  if (!iso || !isValidIsoDate(iso)) return "Chưa chọn";
-  const { year, month, day, dayOfWeek } = parseIsoDate(iso);
-  return `${WEEKDAYS_SHORT_VI[dayOfWeek]}, ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
-}
-
+export function formatCompactDate(iso: string | null, locale: Locale = "vi", today?: string) { return format.formatCompactDate(iso, locale, today); }
 /** Day/month only, e.g. "25/12". */
-export function formatDayMonth(iso: string): string {
-  if (!isValidIsoDate(iso)) return "";
-  const { month, day } = parseIsoDate(iso);
-  return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
-}
-
+export function formatDayMonth(iso: string, locale: Locale = "vi") { return format.formatDayMonth(iso, locale); }
 /** Quiet date label: "26/12" for the current Vietnam year, "02/01/2027" otherwise. */
-export function formatShortTaskDate(iso: string, today: string): string {
-  if (!isValidIsoDate(iso)) return "";
-  const { year, month, day } = parseIsoDate(iso);
-  const currentYear = Number(today.slice(0, 4));
-  const dm = `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
-  return year === currentYear ? dm : `${dm}/${year}`;
-}
-
-export function formatFullDateAria(
-  iso: string,
-  today: string,
-  count?: number,
-  countsUnavailable?: boolean,
-): string {
-  const { year, month, day, dayOfWeek } = parseIsoDate(iso);
-  const parts = [`${WEEKDAYS_FULL_VI[dayOfWeek]}, ngày ${day} tháng ${month} năm ${year}`];
-  if (iso === today) parts.push("hôm nay");
-  if (!countsUnavailable && typeof count === "number") {
-    parts.push(count > 0 ? `${count} mục đã xếp` : "chưa có mục nào");
-  }
-  return parts.join(", ");
-}
+export function formatShortTaskDate(iso: string, today: string, locale: Locale = "vi") { return format.formatShortTaskDate(iso, today, locale); }
+export function formatFullDateAria(iso: string, today: string, count?: number, countsUnavailable?: boolean, locale: Locale = "vi") { return format.formatFullDateAria(iso, today, count, countsUnavailable, locale); }
 
 export type CalendarCell = {
   iso: string;
@@ -137,24 +99,14 @@ export function buildMonthGrid(monthKey: string, today: string): CalendarCell[] 
   return cells;
 }
 
-export function formatDurationVi(minutes: number): string {
-  if (minutes <= 0) return "0 phút";
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h === 0) return `${m} phút`;
-  if (m === 0) return `${h} giờ`;
-  return `${h} giờ ${m} phút`;
-}
+export function formatDurationVi(minutes: number) { return format.formatDuration(minutes, "vi"); }
+export function formatCountdownVi(target: string, now: number, until: "leave" | "start") { return format.formatCountdown(target, now, until, "vi"); }
 
-export function formatCountdownVi(targetIsoInstant: string, nowMs: number, until: "leave" | "start"): string {
-  const diffMs = Date.parse(targetIsoInstant) - nowMs;
-  if (Number.isNaN(diffMs)) return "";
-  const diffMin = Math.ceil(diffMs / 60_000);
-  if (diffMin <= 0) return until === "leave" ? "Đến giờ xuất phát" : "Đang đến giờ";
-  if (diffMin < 60) return `Còn ${diffMin} phút`;
-  const h = Math.floor(diffMin / 60);
-  const m = diffMin % 60;
-  return m === 0 ? `Còn ${h} giờ` : `Còn ${h} giờ ${m} phút`;
+const TRAVEL_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 120, 150, 180];
+
+// Values outside the list (the stored one, and the one selected now) stay selectable in sorted place.
+export function travelOptions(...values: string[]): number[] {
+  return [...new Set([...TRAVEL_OPTIONS, ...values.map(Number)])].sort((a, b) => a - b);
 }
 
 export function computeLeaveTime(startTime: string, travelMinutes: number): { time: string; previousDay: boolean } | null {

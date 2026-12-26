@@ -36,6 +36,13 @@
       "when": 1798214445476,
       "tag": "0004_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798220000000,
+      "tag": "0005_locale",
+      "breakpoints": true
     }
   ]
 }

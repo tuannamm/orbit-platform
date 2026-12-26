@@ -1,5 +1,9 @@
 "use server";
 
+import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { LOCALE_COOKIE, isLocale } from "@/lib/i18n/locale";
+import { getUser } from "@/lib/session";
 import { eq } from "drizzle-orm";
 import { db, redactFailure } from "@/db";
 import { pushSubscriptions, userSettings } from "@/db/schema";
@@ -9,6 +13,17 @@ import { ensureDaily, publish } from "@/lib/qstash";
 
 import { settingsFor, scheduleUser, planOnOpen } from "@/lib/reminders";
 import { parseRequiredTime } from "@/lib/tasks";
+import { createClearDataActions } from "@/lib/clear-data";
+
+const clearDataActions = createClearDataActions({ getUser, revalidate: () => revalidatePath("/", "layout") });
+
+export async function clearDataCounts() {
+  return clearDataActions.counts();
+}
+
+export async function clearAllData() {
+  return clearDataActions.clear();
+}
 
 export async function registerPush(data: PushSubscriptionJSON): Promise<{ reminderWarning?: true }> {
   const { id: userId } = await requireUser();
@@ -24,7 +39,7 @@ export async function registerPush(data: PushSubscriptionJSON): Promise<{ remind
     typeof auth !== "string" ||
     !/^[\w-]{22}$/.test(auth)
   )
-    throw Error("Invalid subscription");
+    throw Error("subscriptionInvalid");
   const [known] = await db.select({ userId: pushSubscriptions.userId }).from(pushSubscriptions)
     .where(eq(pushSubscriptions.endpoint, endpoint)).catch(redactFailure);
   const rows = await db
@@ -37,7 +52,7 @@ export async function registerPush(data: PushSubscriptionJSON): Promise<{ remind
     })
     .returning()
     .catch(redactFailure);
-  if (!rows.length) throw Error("Device already registered");
+  if (!rows.length) throw Error("deviceRegistered");
   return known ? {} : scheduleUser(userId, new Date());
 }
 
@@ -74,11 +89,29 @@ export async function checkDailySchedule() {
 
 export async function saveReminderSettings(enabled: boolean, time: string) {
   const { id: userId } = await requireUser();
-  if (typeof enabled !== "boolean") throw Error("Invalid switch");
+  if (typeof enabled !== "boolean") throw Error("switchInvalid");
   const reviewTime = parseRequiredTime(time);
   const old = await settingsFor(userId).catch(redactFailure);
   await db.insert(userSettings).values({ userId, enabled, reviewTime })
     .onConflictDoUpdate({ target: userSettings.userId, set: { enabled, reviewTime } }).catch(redactFailure);
   if (!enabled || (old.enabled && old.reviewTime === reviewTime)) return {};
   return scheduleUser(userId, new Date(), old.enabled ? { kind: "review" } : undefined);
+}
+
+export async function setLocale(value: unknown): Promise<import("@/lib/tasks").ActionResult> {
+  if (!isLocale(value)) return { ok: false, code: "invalid", error: "localeInvalid" };
+  try {
+    const user = await getUser();
+    if (user) {
+      await db.insert(userSettings).values({ userId: user.id, locale: value })
+        .onConflictDoUpdate({ target: userSettings.userId, set: { locale: value } });
+    }
+    (await cookies()).set(LOCALE_COOKIE, value, {
+      path: "/", maxAge: 31536000, sameSite: "lax", secure: process.env.NODE_ENV === "production",
+    });
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch {
+    return { ok: false, code: "error", error: "save" };
+  }
 }

@@ -545,10 +545,10 @@ export function createActions(deps: {
               .for("update");
             if (!event) return false;
             if (!event.repeatsWeekly) {
-              throw new ValidationError("Chỉ hủy từng buổi với lịch hẹn lặp hằng tuần.");
+              throw new ValidationError("cancelRequiresWeekly");
             }
             if (!occursOnDate(event, input.date)) {
-              throw new ValidationError("Ngày này không thuộc chuỗi lịch hẹn.");
+              throw new ValidationError("occurrenceInvalid");
             }
             await tx
               .insert(eventCancellations)

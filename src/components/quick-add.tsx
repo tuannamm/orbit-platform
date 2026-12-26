@@ -1,5 +1,7 @@
 "use client";
 
+import { useMessages, useLocale } from "@/lib/i18n/provider";
+
 import { CategoryPicker } from "@/components/category-picker";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { addTask } from "@/app/actions";
@@ -14,33 +16,31 @@ import { usePathname } from "next/navigation";
 import { useDraftStore } from "@/components/draft-store";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
 import { ACTION_ERROR, callTaskAction, localDate, TITLE_MAX } from "@/lib/tasks";
-import {
-  formatDurationVi,
-  formatShortTaskDate,
-  parseIsoDate,
-  WEEKDAYS_SHORT_VI,
-} from "@/lib/ui-dates";
+import { formatCompactDate, formatDuration, formatTime } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/locale";
 
 function formatQuickSummary(
   plannedDate: string | null,
   startTime: string,
   durationMinutes: string,
   today: string,
+  locale: Locale,
 ): string {
   const parts: string[] = [];
   if (plannedDate) {
-    const parsed = parseIsoDate(plannedDate);
-    parts.push(`${WEEKDAYS_SHORT_VI[parsed.dayOfWeek]}, ${formatShortTaskDate(plannedDate, today)}`);
+    parts.push(formatCompactDate(plannedDate, locale, today));
   }
-  if (startTime) parts.push(startTime);
+  if (startTime) parts.push(formatTime(startTime, locale));
   if (durationMinutes) {
     const num = Number(durationMinutes);
-    if (Number.isFinite(num) && num > 0) parts.push(formatDurationVi(num));
+    if (Number.isFinite(num) && num > 0) parts.push(formatDuration(num, locale));
   }
   return parts.join(", ");
 }
 
 export function QuickAdd({ today }: { today: string }) {
+  const m = useMessages();
+  const locale = useLocale();
   const { acquireFlight, releaseFlight } = useDraftStore();
   const { notify } = useUndo();
   const pathname = usePathname();
@@ -62,7 +62,7 @@ export function QuickAdd({ today }: { today: string }) {
 
   const hasSchedule = Boolean(plannedDate || startTime || durationMinutes);
   const summaryText = hasSchedule
-    ? formatQuickSummary(plannedDate, startTime, durationMinutes, today)
+    ? formatQuickSummary(plannedDate, startTime, durationMinutes, today, locale)
     : "";
 
   function clearSchedule() {
@@ -108,7 +108,7 @@ export function QuickAdd({ today }: { today: string }) {
         if (cur.startTime === submitted.startTime) setStartTime("");
         if (cur.durationMinutes === submitted.durationMinutes) setDurationMinutes("");
         if (detailsUnchanged) setExpanded(false);
-        notify(withReminderWarning(submitted.plannedDate ? "Đã thêm việc." : "Đã lưu vào Inbox.", result.reminderWarning));
+        notify(withReminderWarning(submitted.plannedDate ? m.quickAdd.taskAdded : m.quickAdd.savedToInbox, result.reminderWarning, m.actionAlert.reminderWarning));
       } finally {
         releaseFlight("quick-add");
       }
@@ -124,8 +124,8 @@ export function QuickAdd({ today }: { today: string }) {
           <input
             className="field pr-12"
             name="title"
-            aria-label="Ghi nhanh việc mới"
-            placeholder="Ghi nhanh việc mới vào Inbox"
+            aria-label={m.quickAdd.titleLabel}
+            placeholder={m.quickAdd.titlePlaceholder}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             maxLength={TITLE_MAX}
@@ -134,7 +134,7 @@ export function QuickAdd({ today }: { today: string }) {
           />
           <button
             type="button"
-            aria-label="Thêm ngày và giờ"
+            aria-label={m.quickAdd.addDateTime}
             aria-expanded={expanded}
             onClick={() => setExpanded((v) => !v)}
             className={`absolute top-0 right-0 flex size-11 cursor-pointer items-center justify-center rounded-lg transition-colors hover:text-ink ${
@@ -159,7 +159,7 @@ export function QuickAdd({ today }: { today: string }) {
           </button>
         </div>
         <button type="submit" className="button button-primary" disabled={pending}>
-          Lưu
+          {m.quickAdd.save}
         </button>
       </div>
 
@@ -171,7 +171,7 @@ export function QuickAdd({ today }: { today: string }) {
             className="inline-flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
             onClick={clearSchedule}
           >
-            Xóa ngày giờ
+            {m.quickAdd.clearDateTime}
           </button>
         </div>
       )}
@@ -180,8 +180,8 @@ export function QuickAdd({ today }: { today: string }) {
         <div className="grid gap-3 rounded-xl border border-line bg-surface p-3 sm:grid-cols-3">
           <DatePickerField
             name="plannedDate"
-            label="Ngày làm"
-            title="Chọn ngày làm"
+            label={m.quickAdd.plannedDay}
+            title={m.quickAdd.choosePlannedDay}
             value={plannedDate}
             today={today}
             loadCounts={loadMonthCountsClient}
@@ -191,7 +191,7 @@ export function QuickAdd({ today }: { today: string }) {
             }}
           />
           <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-            Giờ bắt đầu
+            {m.quickAdd.startTime}
             <input
               className="field font-normal"
               name="startTime"
@@ -206,20 +206,20 @@ export function QuickAdd({ today }: { today: string }) {
             />
           </label>
           <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-            Thời lượng ước tính
+            {m.quickAdd.estimatedDuration}
             <select
               className="field font-normal"
               name="durationMinutes"
               value={durationMinutes}
               onChange={(event) => setDurationMinutes(event.target.value)}
             >
-              <option value="">Không đặt</option>
-              <option value="15">15 phút</option>
-              <option value="30">30 phút</option>
-              <option value="45">45 phút</option>
-              <option value="60">60 phút</option>
-              <option value="90">90 phút</option>
-              <option value="120">2 giờ</option>
+              <option value="">{m.quickAdd.notSet}</option>
+              <option value="15">{m.quickAdd.quarterHour}</option>
+              <option value="30">{m.quickAdd.halfHour}</option>
+              <option value="45">{m.quickAdd.threeQuarterHour}</option>
+              <option value="60">{m.quickAdd.oneHour}</option>
+              <option value="90">{m.quickAdd.hourAndHalf}</option>
+              <option value="120">{m.quickAdd.twoHours}</option>
             </select>
           </label>
         </div>

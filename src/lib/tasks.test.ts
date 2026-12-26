@@ -81,11 +81,11 @@ test("parseTitle trims and rejects blank, null-byte, non-string, or oversized ti
   assert.equal(parseTitle("  Mua sữa "), "Mua sữa");
   assert.throws(
     () => parseTitle(""),
-    (error) => error instanceof ValidationError && error.message === "Tên việc không được để trống.",
+    (error) => error instanceof ValidationError && error.message === "titleRequired",
   );
   assert.throws(
     () => parseTitle("   "),
-    (error) => error instanceof ValidationError && error.message === "Tên việc không được để trống.",
+    (error) => error instanceof ValidationError && error.message === "titleRequired",
   );
   for (const bad of ["a".repeat(TITLE_MAX + 1), "abc\0def", null, 123]) {
     assert.throws(() => parseTitle(bad), ValidationError);
@@ -461,13 +461,13 @@ test("runDataAction returns typed data on success and redacts errors", async () 
 
   const invalid = await runDataAction({
     parse: () => {
-      throw new ValidationError("Tháng không hợp lệ.");
+      throw new ValidationError("monthInvalid");
     },
     getUser: async () => ({ id: "u1" }),
     run: async () => ({}),
     fallbackError: ACTION_ERROR.load,
   });
-  assert.deepEqual(invalid, { ok: false, code: "invalid", error: "Tháng không hợp lệ." });
+  assert.deepEqual(invalid, { ok: false, code: "invalid", error: "monthInvalid" });
 
   const unauth = await runDataAction({
     parse: () => "2026-12",
@@ -494,7 +494,7 @@ test("runTaskAction handles validation, auth, database, not-found, and success p
     let calls = 0;
     const result = await runTaskAction({
       parse: () => {
-        throw new ValidationError("Tên việc không được để trống.");
+        throw new ValidationError("titleRequired");
       },
       getUser: async () => {
         calls++;
@@ -509,7 +509,7 @@ test("runTaskAction handles validation, auth, database, not-found, and success p
       },
       fallbackError: ACTION_ERROR.save,
     });
-    assert.deepEqual(result, { ok: false, code: "invalid", error: "Tên việc không được để trống." });
+    assert.deepEqual(result, { ok: false, code: "invalid", error: "titleRequired" });
     assert.equal(calls, 0);
   }
 
@@ -639,7 +639,7 @@ test("runTaskAction handles validation, auth, database, not-found, and success p
 
 test("callTaskAction returns valid results and catches rejected promises safely", async () => {
   assert.deepEqual(await callTaskAction(async () => ({ ok: true }), ACTION_ERROR.save), { ok: true });
-  const invalid = { ok: false as const, code: "invalid" as const, error: "Lỗi" };
+  const invalid = { ok: false as const, code: "invalid" as const, error: "dataInvalid" as const };
   assert.deepEqual(await callTaskAction(async () => invalid, ACTION_ERROR.save), invalid);
   const failed = await callTaskAction(async () => {
     throw new Error("Failed to fetch internal stack");

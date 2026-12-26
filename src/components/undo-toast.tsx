@@ -1,5 +1,8 @@
 "use client";
 
+import { useMessages } from "@/lib/i18n/provider";
+import { isErrorKey } from "@/lib/i18n/errors";
+
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 type UndoItem = {
@@ -35,6 +38,7 @@ export function useUndo() {
 const UNDO_TIMEOUT_MS = 8000;
 
 export function UndoProvider({ children }: { children: React.ReactNode }) {
+  const m = useMessages();
   const [items, setItems] = useState<UndoItem[]>([]);
   const [spacerHeight, setSpacerHeight] = useState(0);
   const timersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
@@ -125,6 +129,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
       <div
         ref={stackRef}
         role="status"
+        data-keep-editors=""
         aria-live="polite"
         className={
           items.length > 0
@@ -138,12 +143,12 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
             className={`pointer-events-auto flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 shadow-lg ${item.warning ? "border-warn-line bg-warn-bg text-warn-ink" : "border-line bg-surface text-ink"}`}
           >
             <span className="min-w-0 flex-1 wrap-anywhere text-sm font-medium">
-              {item.message}
+              {isErrorKey(item.message) ? m.errors[item.message] : item.message}
               {item.unauthenticated && (
                 <>
                   {" "}
                   <a href="/login" target="_blank" rel="noopener noreferrer" className="underline">
-                    Đăng nhập ở tab mới
+                    {m.undoToast.signInNewTab}
                   </a>
                 </>
               )}
@@ -155,12 +160,12 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
                 disabled={item.busy}
                 onClick={() => handleUndo(item)}
               >
-                Hoàn tác
+                {m.undoToast.undo}
               </button>
             )}
             <button
               type="button"
-              aria-label="Đóng thông báo"
+              aria-label={m.undoToast.dismiss}
               className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:text-ink"
               onClick={() => remove(item.id)}
             >

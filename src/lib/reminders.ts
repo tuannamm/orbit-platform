@@ -1,3 +1,4 @@
+import { resolveLocale } from "./i18n/locale.ts";
 import { and, between, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import {
@@ -18,8 +19,8 @@ type Target = { kind: "task"; id: string } | { kind: "event"; id: string; date?:
   | { kind: "tasks"; ids: string[] } | { kind: "review" };
 
 export async function settingsFor(userId: string) {
-  const [row] = await db.select({ enabled: userSettings.enabled, reviewTime: userSettings.reviewTime }).from(userSettings).where(eq(userSettings.userId, userId));
-  return { enabled: row?.enabled ?? true, reviewTime: row?.reviewTime.slice(0, 5) ?? "22:30" };
+  const [row] = await db.select({ enabled: userSettings.enabled, reviewTime: userSettings.reviewTime, locale: userSettings.locale }).from(userSettings).where(eq(userSettings.userId, userId));
+  return { locale: resolveLocale(row?.locale), enabled: row?.enabled ?? true, reviewTime: row?.reviewTime.slice(0, 5) ?? "22:30" };
 }
 
 async function entriesFor(
@@ -202,7 +203,7 @@ export async function deliverReminder(
     .leftJoin(sentReminders, and(eq(sentReminders.userId, userId), eq(sentReminders.key, key),
       eq(sentReminders.endpoint, pushSubscriptions.endpoint)))
     .where(and(eq(pushSubscriptions.userId, userId), isNull(sentReminders.key)));
-  const text = deliveryText(message, entry, clock());
+  const text = deliveryText(message, entry, clock(), settings.locale);
   if (!text) return 200;
   const results = await Promise.allSettled(devices.map(async ({sub}) => {
     const { endpoint } = sub;

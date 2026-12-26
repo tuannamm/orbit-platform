@@ -1,11 +1,13 @@
 "use client";
 
+import { useMessages } from "@/lib/i18n/provider";
+
 import { useId, useRef, useState, useTransition } from "react";
 import { addCategory, updateCategory, moveCategory, deleteCategory, restoreCategory } from "@/app/actions";
 import { ActionAlert, type InlineError } from "@/components/action-alert";
 import { SwipeRow } from "@/components/swipe-row";
 import { CategoryFields } from "@/components/category-fields";
-import { CATEGORY_COLOR_NAMES } from "@/components/category-label";
+import { useCategoryColorNames } from "@/components/category-label";
 import { useUndo } from "@/components/undo-toast";
 import { CATEGORY_LIMIT, type ColorKey } from "@/lib/category-colors";
 import type { Category, CategoryUndo } from "@/lib/categories";
@@ -13,6 +15,8 @@ import { ACTION_ERROR, callTaskAction, type ActionResult } from "@/lib/tasks";
 
 
 export function CategoryManager({ categories }: { categories: Category[] }) {
+  const m = useMessages();
+  const colorNames = useCategoryColorNames();
   const { notify } = useUndo();
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
@@ -66,13 +70,13 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
       ? updateCategory(editing.id, form)
       : addCategory(form).then(result => result.ok ? { ok: true } : result);
     run(save, () => {
-      notify(editing ? "Đã cập nhật category." : "Đã thêm category.");
+      notify(editing ? m.categoryManager.updated : m.categoryManager.added);
       reset();
     });
   }
 
   function offerUndo(undo: CategoryUndo) {
-    notify("Đã xóa category. Các việc và lịch hẹn vẫn được giữ lại.", () => offerRestore(undo));
+    notify(m.categoryManager.deleted, () => offerRestore(undo));
   }
 
   async function offerRestore(undo: CategoryUndo) {
@@ -82,17 +86,17 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
       notify(result.error, () => offerRestore(undo), { unauthenticated: result.code === "unauthenticated" });
     } else {
       setError(null);
-      notify("Đã khôi phục category.");
+      notify(m.categoryManager.restored);
     }
   }
 
   return (
-    <section id="categories" aria-labelledby={headingId} className="min-w-0 space-y-4">
+    <section aria-labelledby={headingId} className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={headingId} ref={heading} tabIndex={-1} className="bloc-heading">Category</h2>
+        <h2 id={headingId} ref={heading} tabIndex={-1} className="bloc-heading">{m.categoryManager.title}</h2>
         <span className="text-sm text-muted">{categories.length}/{CATEGORY_LIMIT}</span>
       </div>
-      {categories.length === 0 ? <p className="text-sm text-muted">Chưa có category. Bạn vẫn có thể thêm việc và lịch hẹn.</p> : (
+      {categories.length === 0 ? <p className="text-sm text-muted">{m.categoryManager.empty}</p> : (
         <ul className="divide-y divide-line">
           {categories.map(category => (
             <SwipeRow key={category.id} id={category.id} title={category.name} kind="category" onDelete={async () => {
@@ -108,26 +112,26 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
                 requestAnimationFrame(() => { editor.current?.scrollIntoView({ block: "nearest" }); editor.current?.querySelector("input")?.focus(); });
               }}>
                 <span aria-hidden="true" className="size-2 shrink-0 rounded-sm" style={{ backgroundColor: `var(--cat-${category.color})` }} />
-                <span className="wrap-anywhere">{category.name}</span><span className="sr-only">, {CATEGORY_COLOR_NAMES[category.color]}</span>
+                <span className="wrap-anywhere">{category.name}</span><span className="sr-only">, {colorNames[category.color]}</span>
               </button>
             </SwipeRow>
           ))}
         </ul>
       )}
-      {!opened && <button type="button" className="button" onClick={() => { reset(); setOpened(true); requestAnimationFrame(() => editor.current?.querySelector("input")?.focus()); }}>Thêm category</button>}
-      {opened && <form ref={editor} onSubmit={submit} className="space-y-3 border-t border-line pt-4" aria-label={editing ? "Sửa category" : "Thêm category"}>
-        <h3 className="font-medium">{editing ? "Sửa category" : "Thêm category"}</h3>
+      {!opened && <button type="button" className="button" onClick={() => { reset(); setOpened(true); requestAnimationFrame(() => editor.current?.querySelector("input")?.focus()); }}>{m.categoryManager.add}</button>}
+      {opened && <form ref={editor} onSubmit={submit} className="space-y-3 border-t border-line pt-4" aria-label={editing ? m.categoryManager.edit : m.categoryManager.add}>
+        <h3 className="font-medium">{editing ? m.categoryManager.edit : m.categoryManager.add}</h3>
         <CategoryFields name={name} color={color} onName={setName} onColor={setColor} disabled={pending} />
         {error && <ActionAlert error={error} />}
-        {categories.length >= CATEGORY_LIMIT && !editing && <p className="text-sm text-muted">Đã đủ 20 category. Bạn có thể sửa hoặc xóa một category.</p>}
+        {categories.length >= CATEGORY_LIMIT && !editing && <p className="text-sm text-muted">{m.categoryManager.limitReached}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="button button-primary" disabled={pending || (!editing && categories.length >= CATEGORY_LIMIT)}>{pending ? "Đang lưu…" : editing ? "Lưu category" : "Thêm category"}</button>
-          <button type="button" className="button" disabled={pending} onClick={reset}>Đóng</button>
+          <button type="submit" className="button button-primary" disabled={pending || (!editing && categories.length >= CATEGORY_LIMIT)}>{pending ? m.categoryManager.saving : editing ? m.categoryManager.save : m.categoryManager.add}</button>
+          <button type="button" className="button" disabled={pending} onClick={reset}>{m.categoryManager.close}</button>
         </div>
         {editing && <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-          <button type="button" className="button" disabled={pending || categories[0]?.id === editing.id} onClick={() => run(() => moveCategory(editing.id, "up"), () => notify("Đã đổi thứ tự category."))}>Đưa lên</button>
-          <button type="button" className="button" disabled={pending || categories.at(-1)?.id === editing.id} onClick={() => run(() => moveCategory(editing.id, "down"), () => notify("Đã đổi thứ tự category."))}>Đưa xuống</button>
-          <button type="button" className="button text-danger" disabled={pending} onClick={() => run(() => deleteCategory(editing.id), data => { reset(); offerUndo(data.undo); })}>Xóa category</button>
+          <button type="button" className="button" disabled={pending || categories[0]?.id === editing.id} onClick={() => run(() => moveCategory(editing.id, "up"), () => notify(m.categoryManager.reordered))}>{m.categoryManager.moveUp}</button>
+          <button type="button" className="button" disabled={pending || categories.at(-1)?.id === editing.id} onClick={() => run(() => moveCategory(editing.id, "down"), () => notify(m.categoryManager.reordered))}>{m.categoryManager.moveDown}</button>
+          <button type="button" className="button text-danger" disabled={pending} onClick={() => run(() => deleteCategory(editing.id), data => { reset(); offerUndo(data.undo); })}>{m.categoryManager.delete}</button>
         </div>}
       </form>}
     </section>

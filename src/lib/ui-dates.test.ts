@@ -4,6 +4,7 @@ import {
   addDaysIso,
   buildMonthGrid,
   computeLeaveTime,
+  travelOptions,
   formatCompactDate,
   formatCountdownVi,
   formatDurationVi,
@@ -48,8 +49,8 @@ describe("ui-dates", () => {
   });
 
   it("formats compact labels, aria labels, and month shifts", () => {
-    assert.equal(formatCompactDate("2026-12-25"), "T6, 25/12/2026");
-    assert.equal(formatCompactDate("2026-12-27"), "CN, 27/12/2026");
+    assert.equal(formatCompactDate("2026-12-25", "vi", "2025-12-25"), "T6, 25/12/2026");
+    assert.equal(formatCompactDate("2026-12-27", "vi", "2025-12-25"), "CN, 27/12/2026");
     assert.equal(formatCompactDate(null), "Chưa chọn");
     assert.equal(formatShortTaskDate("2026-12-26", "2026-12-25"), "26/12");
     assert.equal(formatShortTaskDate("2027-01-02", "2026-12-25"), "02/01/2027");
@@ -85,4 +86,15 @@ describe("ui-dates", () => {
     assert.deepEqual(computeLeaveTime("00:15", 30), { time: "23:45", previousDay: true });
     assert.equal(computeLeaveTime("09:30", 0), null);
   });
+});
+
+  it("travel options keep an unlisted stored value in its sorted place", () => {
+  const base = travelOptions("0");
+  assert.deepEqual(base, [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 120, 150, 180]);
+  assert.deepEqual(travelOptions("45"), base);
+  assert.deepEqual(travelOptions(""), base);
+  assert.ok(travelOptions("23", "180").includes(23));
+  assert.deepEqual(travelOptions("23").slice(4, 7), [20, 23, 25]);
+  assert.equal(travelOptions("240").at(-1), 240);
+  assert.equal(base.length, 18);
 });

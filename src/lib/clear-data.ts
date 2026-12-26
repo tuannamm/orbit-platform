@@ -1,0 +1,52 @@
+import { and, count, eq, isNull } from "drizzle-orm";
+import { db } from "../db/index.ts";
+import { categories, events, tasks, user, userSettings } from "../db/schema.ts";
+import { createDefaultCategories } from "./categories.ts";
+import { resolveLocale } from "./i18n/locale.ts";
+import { formatLogError, runDataAction } from "./tasks.ts";
+
+export function createClearDataActions(deps: {
+  getUser: () => Promise<{ id: string } | null | undefined>;
+  revalidate: () => void;
+}) {
+  const common = {
+    parse: () => undefined,
+    getUser: deps.getUser,
+    onError: (error: unknown) => console.error(formatLogError("clearData", error)),
+  };
+  return {
+    counts() {
+      return runDataAction({
+        ...common,
+        fallbackError: "load",
+        run: async ({ id }) => {
+          const [[taskCount], [eventCount]] = await Promise.all([
+            db.select({ value: count() }).from(tasks).where(and(eq(tasks.userId, id), isNull(tasks.deletedAt))),
+            db.select({ value: count() }).from(events).where(and(eq(events.userId, id), isNull(events.deletedAt))),
+          ]);
+          return { tasks: taskCount.value, appointments: eventCount.value };
+        },
+      });
+    },
+    clear() {
+      return runDataAction({
+        ...common,
+        fallbackError: "clearDataFailed",
+        run: async ({ id }) => {
+          await db.transaction(async tx => {
+            // Match category writes: lock the account, then categories, before item rows.
+            await tx.select({ id: user.id }).from(user).where(eq(user.id, id)).for("update");
+            await tx.select({ id: categories.id }).from(categories).where(eq(categories.userId, id)).for("update");
+            const [settings] = await tx.select({ locale: userSettings.locale }).from(userSettings).where(eq(userSettings.userId, id));
+            await tx.delete(tasks).where(eq(tasks.userId, id));
+            // Event cancellations are removed by the existing foreign-key cascade.
+            await tx.delete(events).where(eq(events.userId, id));
+            await tx.delete(categories).where(eq(categories.userId, id));
+            await createDefaultCategories(id, resolveLocale(settings?.locale), tx);
+          });
+          deps.revalidate();
+        },
+      });
+    },
+  };
+}

@@ -12,3 +12,14 @@ export function readDecidedIds(key: string): string[] {
     return [];
   }
 }
+
+export function clearReviewDecisions(userId: string): void {
+  try {
+    const prefix = `orbit:review:decided:${userId}:`;
+    for (const key of Object.keys(window.sessionStorage)) {
+      if (key.startsWith(prefix)) window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Storage may be unavailable; the full reload still clears in-memory state.
+  }
+}

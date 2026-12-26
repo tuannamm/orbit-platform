@@ -1,11 +1,14 @@
 "use client";
 
+import { useMessages } from "@/lib/i18n/provider";
+
 import { useEffect, useRef, useState } from "react";
 import { ACTION_TIMEOUT_MS } from "@/components/review-contract";
 
 type ExportError = "expired" | "failed" | "timeout" | "shareFailed";
 
 export function ExportButton() {
+  const m = useMessages();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ExportError | null>(null);
   const [prepared, setPrepared] = useState<File | null>(null);
@@ -91,20 +94,20 @@ export function ExportButton() {
     <div className="overflow-hidden rounded-xl border border-line bg-surface">
       <div className="flex flex-wrap gap-2 p-4">
         <button type="button" className="button" disabled={busy} onClick={download}>
-          {busy ? "Đang tải dữ liệu…" : "Tải dữ liệu của tôi"}
+          {busy ? m.exportButton.downloading : m.exportButton.download}
         </button>
-        {prepared && <button type="button" className="button" disabled={busy} onClick={async () => { setBusy(true); try { await share(prepared); } finally { setBusy(false); } }}>Lưu tệp</button>}
+        {prepared && <button type="button" className="button" disabled={busy} onClick={async () => { setBusy(true); try { await share(prepared); } finally { setBusy(false); } }}>{m.exportButton.saveFile}</button>}
       </div>
-      {busy && <p role="status" className="border-b border-line px-4 py-3 text-sm text-muted">Đang chuẩn bị tệp dữ liệu…</p>}
-      {prepared && <p role="status" className="border-b border-line px-4 py-3 text-sm text-muted">Tệp đã sẵn sàng. Nhấn Lưu tệp để tiếp tục.</p>}
+      {busy && <p role="status" className="border-b border-line px-4 py-3 text-sm text-muted">{m.exportButton.preparing}</p>}
+      {prepared && <p role="status" className="border-b border-line px-4 py-3 text-sm text-muted">{m.exportButton.ready}</p>}
       {error && <p role="alert" className="border-b border-line px-4 py-3 text-sm text-danger">
         {error === "expired"
-          ? <>Phiên đăng nhập đã hết hạn. <a className="underline" href="/login">Đăng nhập lại</a>.</>
+          ? <>{m.exportButton.sessionExpired} <a className="underline" href="/login">{m.exportButton.signIn}</a>.</>
           : error === "shareFailed"
-            ? "Không thể chia sẻ tệp. Hãy thử lại."
+            ? m.exportButton.shareFailed
             : error === "timeout"
-              ? "Kết nối quá lâu. Hãy kiểm tra mạng và thử lại."
-              : "Không thể tải dữ liệu. Hãy kiểm tra kết nối và thử lại."}
+              ? m.exportButton.timeout
+              : m.exportButton.downloadFailed}
       </p>}
     </div>
   );

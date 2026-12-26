@@ -36,7 +36,6 @@ export type UrgentActions = {
 };
 
 export const ACTION_TIMEOUT_MS = 10_000;
-export const TIMEOUT_ERROR = "Kết nối quá lâu. Hãy kiểm tra mạng và thử lại.";
 
 export type TimeoutResult<T> =
   | { timedOut: false; value: T }

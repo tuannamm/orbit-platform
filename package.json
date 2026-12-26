@@ -12,7 +12,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
-    "user:create": "node --env-file-if-exists=.env.local scripts/create-user.ts"
+    "user:create": "node --env-file-if-exists=.env.local scripts/create-user.ts",
+    "check:i18n": "node scripts/check-i18n.ts"
   },
   "dependencies": {
     "@neon/config": "^1.19.0",

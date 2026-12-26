@@ -1,8 +1,14 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
+import { browserLocale } from "@/lib/i18n/provider";
+import { messagesFor } from "@/lib/i18n/messages";
+
 export default function GlobalError() {
+  const locale = useSyncExternalStore(() => () => {}, browserLocale, () => "en" as const);
+  const m = messagesFor(locale);
   return (
-    <html lang="vi">
+    <html lang={locale}>
       <head>
         <style>{`
           :root {
@@ -63,13 +69,11 @@ export default function GlobalError() {
       </head>
       <body>
         <main>
-          <h1>Chưa tải được Orbit</h1>
+          <h1>{m.globalError.title}</h1>
           <p role="alert">
-            Máy chủ hoặc cơ sở dữ liệu tạm thời không phản hồi. Hãy đợi một chút rồi thử lại.
-          </p>
+            {m.globalError.unavailableHint}</p>
           <button type="button" onClick={() => window.location.reload()}>
-            Thử lại
-          </button>
+            {m.globalError.retry}</button>
         </main>
       </body>
     </html>

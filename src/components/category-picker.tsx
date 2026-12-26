@@ -1,11 +1,13 @@
 "use client";
 
+import { useMessages } from "@/lib/i18n/provider";
+
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useCategories } from "@/components/category-store";
 import { addCategory } from "@/app/actions";
 import { ActionAlert, type InlineError } from "@/components/action-alert";
 import { CategoryFields } from "@/components/category-fields";
-import { CATEGORY_COLOR_NAMES } from "@/components/category-label";
+import { useCategoryColorNames } from "@/components/category-label";
 import { useUndo } from "@/components/undo-toast";
 import type { Category } from "@/lib/categories";
 import { CATEGORY_LIMIT, COLOR_KEYS, type ColorKey } from "@/lib/category-colors";
@@ -17,6 +19,8 @@ export function CategoryPicker({ categories: suppliedCategories, value, onChange
   onChange: (value: string | null) => void;
   disabled?: boolean;
 }) {
+  const m = useMessages();
+  const colorNames = useCategoryColorNames();
   const sharedCategories = useCategories();
   const categories = suppliedCategories ?? sharedCategories;
   const id = useId();
@@ -74,7 +78,7 @@ export function CategoryPicker({ categories: suppliedCategories, value, onChange
         setAdding(false);
         setName("");
         draftId.current = "";
-        notify("Đã thêm category.");
+        notify(m.categoryPicker.added);
         restoreFocus.current = true;
       } finally {
         flight.current = false;
@@ -84,7 +88,7 @@ export function CategoryPicker({ categories: suppliedCategories, value, onChange
 
   return (
     <div className="min-w-0 space-y-2">
-      <label htmlFor={id} className="block text-sm font-medium">Category</label>
+      <label htmlFor={id} className="block text-sm font-medium">{m.labels.category}</label>
       <div className="flex min-w-0 items-center gap-2">
         {selected && <span aria-hidden="true" className="size-3 shrink-0 rounded-sm" style={{ backgroundColor: `var(--cat-${selected.color})` }} />}
         <select ref={picker} id={id} name="categoryId" className="field min-w-0" value={value ?? ""} disabled={disabled || pending} onChange={event => {
@@ -93,33 +97,30 @@ export function CategoryPicker({ categories: suppliedCategories, value, onChange
             open();
           } else onChange(event.target.value || null);
         }}>
-          <option value="">Không có category</option>
-          {value && !selected && <option value={value}>Category không còn tồn tại</option>}
-          {options.map(category => <option key={category.id} value={category.id}>{category.name} ({CATEGORY_COLOR_NAMES[category.color]})</option>)}
-          <option value="add-category">Thêm category</option>
+          <option value="">{m.categoryPicker.none}</option>
+          {value && !selected && <option value={value}>{m.categoryPicker.missing}</option>}
+          {options.map(category => <option key={category.id} value={category.id}>{category.name} ({colorNames[category.color]})</option>)}
+          <option value="add-category">{m.categoryPicker.add}</option>
         </select>
       </div>
       {adding && (
-        <div ref={fields} className="space-y-3 border-y border-line py-3" onKeyDown={event => {
+        <div ref={fields} data-unsaved={name.trim() ? "" : undefined} className="space-y-3 border-y border-line py-3" onKeyDown={event => {
           if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
             event.preventDefault();
             event.stopPropagation();
             save();
           }
         }}>
-          <h3 className="text-sm font-medium">Thêm category</h3>
+          <h3 className="text-sm font-medium">{m.categoryPicker.add}</h3>
           <CategoryFields name={name} color={color} onName={setName} onColor={setColor} disabled={disabled || pending} />
           {error && <ActionAlert error={error} />}
-          {categories.length >= CATEGORY_LIMIT && <p className="text-sm text-muted">Đã đủ 20 category. Hãy quản lý category để xóa hoặc sửa.</p>}
+          {categories.length >= CATEGORY_LIMIT && <p className="text-sm text-muted">{m.categoryPicker.limitReached}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="button button-primary" disabled={disabled || pending || categories.length >= CATEGORY_LIMIT} onClick={save}>{pending ? "Đang lưu…" : "Thêm category"}</button>
-            <button type="button" className="button" disabled={pending} onClick={() => { setAdding(false); picker.current?.focus(); }}>Hủy</button>
+            <button type="button" className="button button-primary" disabled={disabled || pending || categories.length >= CATEGORY_LIMIT} onClick={save}>{pending ? m.categoryPicker.saving : m.categoryPicker.add}</button>
+            <button type="button" className="button" disabled={pending} onClick={() => { setAdding(false); picker.current?.focus(); }}>{m.categoryPicker.cancel}</button>
           </div>
         </div>
       )}
-      <a href="/settings#categories" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm text-accent underline underline-offset-4">
-        Quản lý category<span className="sr-only"> (mở tab mới, giữ bản nháp ở tab này)</span>
-      </a>
     </div>
   );
 }

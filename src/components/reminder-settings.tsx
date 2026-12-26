@@ -1,5 +1,8 @@
 "use client";
 
+import { formatTime } from "@/lib/i18n/format";
+import { useLocale, useMessages } from "@/lib/i18n/provider";
+
 import { useUndo } from "@/components/undo-toast";
 import { usePathname } from "next/navigation";
 
@@ -11,8 +14,7 @@ import {
   saveReminderSettings,
 } from "@/app/(app)/settings/actions";
 import { OPEN_PLAN_INTERVAL_MS } from "@/lib/reminder-plan";
-import { REMINDER_WARNING_TEXT } from "@/components/action-alert";
-import { raceWithTimeout, TIMEOUT_ERROR } from "@/components/review-contract";
+import { raceWithTimeout } from "@/components/review-contract";
 
 const HEALTH_EVENT = "orbit:reminder-health";
 
@@ -89,6 +91,7 @@ async function refreshHealth(): Promise<boolean> {
 }
 
 export function ReminderRefresh() {
+  const m = useMessages();
   const { notify, dismiss } = useUndo();
   const pathname = usePathname();
   const warningRef = useRef<number | null>(null);
@@ -105,7 +108,7 @@ export function ReminderRefresh() {
       warningRef.current = null;
       if (detail.state === "warning" && pathname !== "/settings") {
         warningRef.current = notify(
-          "Không xác nhận được lịch nhắc. Kiểm tra kết nối rồi thử lại trong Cài đặt.",
+          m.reminderSettings.scheduleUnconfirmed,
           undefined,
           { warning: true },
         );
@@ -121,12 +124,14 @@ export function ReminderRefresh() {
       window.removeEventListener(HEALTH_EVENT, onHealth);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [pathname, notify, dismiss]);
+  }, [pathname, notify, dismiss, m]);
 
   return null;
 }
 
 export function ReminderSettings({ publicKey }: { publicKey: string }) {
+  const locale = useLocale();
+  const m = useMessages();
   const { notify } = useUndo();
   const [saved, setSaved] = useState<{ enabled: boolean; reviewTime: string } | null>(null);
   const [draftTime, setDraftTime] = useState("");
@@ -214,17 +219,17 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
       );
       if (raced.timedOut) {
         setSaved(prev);
-        setStatusMessage({ kind: "error", text: TIMEOUT_ERROR });
+        setStatusMessage({ kind: "error", text: m.reviewContract.timeout });
         return;
       }
       const result = raced.value;
-      if (result?.reminderWarning) setStatusMessage({ kind: "warn", text: REMINDER_WARNING_TEXT });
-      else notify(nextEnabled ? "Đã bật nhắc nhở." : "Đã tắt nhắc nhở.");
+      if (result?.reminderWarning) setStatusMessage({ kind: "warn", text: m.actionAlert.reminderWarning });
+      else notify(nextEnabled ? m.reminderSettings.enabled : m.reminderSettings.disabled);
     } catch {
       setSaved(prev);
       setStatusMessage({
         kind: "error",
-        text: "Chưa lưu được. Đã giữ nguyên lựa chọn trước đó.",
+        text: m.reminderSettings.saveFailed,
       });
     } finally {
       inFlightRef.current = false;
@@ -249,17 +254,17 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
         saveReminderSettings(saved.enabled, nextTime),
       );
       if (raced.timedOut) {
-        setStatusMessage({ kind: "error", text: TIMEOUT_ERROR });
+        setStatusMessage({ kind: "error", text: m.reviewContract.timeout });
         return;
       }
       const result = raced.value;
       setSaved({ ...saved, reviewTime: nextTime });
-      if (result?.reminderWarning) setStatusMessage({ kind: "warn", text: REMINDER_WARNING_TEXT });
-      else notify(`Đã lưu giờ chốt ngày ${nextTime}.`);
+      if (result?.reminderWarning) setStatusMessage({ kind: "warn", text: m.actionAlert.reminderWarning });
+      else notify(m.reminderSettings.reviewTimeSaved(formatTime(nextTime, locale)));
     } catch {
       setStatusMessage({
         kind: "error",
-        text: "Chưa lưu được giờ chốt ngày. Giá trị đang nhập vẫn được giữ để thử lại.",
+        text: m.reminderSettings.reviewTimeFailed,
       });
     } finally {
       inFlightRef.current = false;
@@ -282,7 +287,7 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
         setDeviceStatus("unsupported");
         setStatusMessage({
           kind: "error",
-          text: "Thiết bị hoặc máy chủ chưa hỗ trợ thông báo.",
+          text: m.reminderSettings.unsupported,
         });
         return;
       }
@@ -290,7 +295,7 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
         setDeviceStatus("no-permission");
         setStatusMessage({
           kind: "error",
-          text: "Hãy cho phép thông báo trong cài đặt thiết bị.",
+          text: m.reminderSettings.permissionHint,
         });
         return;
       }
@@ -300,7 +305,7 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
         setDeviceStatus("unsupported");
         setStatusMessage({
           kind: "error",
-          text: "Thiết bị hoặc máy chủ chưa hỗ trợ thông báo.",
+          text: m.reminderSettings.unsupported,
         });
         return;
       }
@@ -312,12 +317,12 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
         }));
       const result = await registerPush(sub.toJSON());
       setDeviceStatus("ready");
-      if (result?.reminderWarning) setStatusMessage({ kind: "warn", text: REMINDER_WARNING_TEXT });
-      else notify("Đã bật thông báo trên thiết bị này.");
+      if (result?.reminderWarning) setStatusMessage({ kind: "warn", text: m.actionAlert.reminderWarning });
+      else notify(m.reminderSettings.deviceEnabled);
     } catch {
       setStatusMessage({
         kind: "error",
-        text: "Máy chủ không xử lý được yêu cầu. Kiểm tra kết nối và quyền thông báo rồi thử lại.",
+        text: m.reminderSettings.requestFailed,
       });
     } finally {
       inFlightRef.current = false;
@@ -332,15 +337,15 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
       <section className="space-y-2" aria-labelledby="reminder-heading">
         <div className="bloc-heading-row">
           <h2 id="reminder-heading" className="bloc-heading">
-            Nhắc nhở
+            {m.reminderSettings.title}
           </h2>
         </div>
         <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
           <p role="alert" className="text-sm text-danger">
-            Không tải được cài đặt nhắc nhở.
+            {m.reminderSettings.loadFailed}
           </p>
           <button type="button" className="button button-quiet" onClick={() => void loadSettings()}>
-            Thử lại
+            {m.reminderSettings.retry}
           </button>
         </div>
       </section>
@@ -352,11 +357,11 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
       <section className="space-y-2" aria-labelledby="reminder-heading">
         <div className="bloc-heading-row">
           <h2 id="reminder-heading" className="bloc-heading">
-            Nhắc nhở
+            {m.reminderSettings.title}
           </h2>
         </div>
         <p role="status" className="border-t border-b border-line bg-surface p-4 text-sm text-muted">
-          Đang tải cài đặt nhắc nhở…
+          {m.reminderSettings.loading}
         </p>
       </section>
     );
@@ -366,30 +371,30 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
     needsInstall
       ? {
           kind: "install" as const,
-          text: "Trong Safari, nhấn Chia sẻ, chọn Thêm vào Màn hình chính, rồi mở Orbit từ biểu tượng mới để bật thông báo.",
+          text: m.reminderSettings.safariHint,
         }
       : deviceStatus === "no-permission"
         ? {
             kind: "warn" as const,
-            text: "Thiết bị này chưa cho phép thông báo.",
+            text: m.reminderSettings.permissionDenied,
             canEnable: true,
           }
         : deviceStatus === "no-subscription"
           ? {
               kind: "warn" as const,
-              text: "Thiết bị này chưa đăng ký nhận thông báo.",
+              text: m.reminderSettings.deviceUnregistered,
               canEnable: true,
             }
           : deviceStatus === "unsupported"
             ? {
                 kind: "warn" as const,
-                text: "Thiết bị hoặc trình duyệt này chưa hỗ trợ thông báo đẩy.",
+                text: m.reminderSettings.pushUnsupported,
                 canEnable: false,
               }
             : deviceStatus === "error"
               ? {
                   kind: "warn" as const,
-                  text: "Không kiểm tra được đăng ký thông báo trên thiết bị này.",
+                  text: m.reminderSettings.deviceCheckFailed,
                   canEnable: false,
                 }
               : null;
@@ -398,20 +403,20 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
     <section className="space-y-2" aria-labelledby="reminder-heading">
       <div className="bloc-heading-row">
         <h2 id="reminder-heading" className="bloc-heading">
-          Nhắc nhở
+          {m.reminderSettings.title}
         </h2>
-        {saving && <span className="text-xs font-medium text-muted">Đang lưu…</span>}
+        {saving && <span className="text-xs font-medium text-muted">{m.reminderSettings.saving}</span>}
       </div>
 
       <div className="rounded-xl border border-line bg-surface">
         <div className="divide-y divide-line">
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4 px-4 py-3">
             <span className="min-w-0">
-              <span className="block text-sm font-semibold text-ink">Nhắc nhở</span>
+              <span className="block text-sm font-semibold text-ink">{m.reminderSettings.title}</span>
               <span className="block text-xs text-muted">
                 {saved.enabled
-                  ? "Gửi lời nhắc việc, lịch hẹn và chốt ngày trên mọi thiết bị đã bật."
-                  : "Đang tắt. Giờ nhắc của từng mục vẫn được giữ."}
+                  ? m.reminderSettings.enabledHint
+                  : m.reminderSettings.disabledHint}
               </span>
             </span>
             <span className="relative inline-flex shrink-0 items-center">
@@ -443,15 +448,15 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
             }`}
           >
             <span className="min-w-0">
-              <span className="block text-sm font-semibold text-ink">Nhắc chốt ngày</span>
+              <span className="block text-sm font-semibold text-ink">{m.reminderSettings.dailyReview}</span>
               <span className="block text-xs text-muted">
-                Giờ Việt Nam, hằng ngày. Tự lưu khi rời ô hoặc nhấn Enter.
+                {m.reminderSettings.vietnamTimeHint}
               </span>
             </span>
             <input
               type="time"
               required
-              aria-label="Nhắc chốt ngày"
+              aria-label={m.reminderSettings.dailyReview}
               className="field w-32 font-normal"
               value={draftTime}
               onChange={(e) => {
@@ -494,7 +499,7 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
                 disabled={busy}
                 onClick={() => void enableOnThisDevice()}
               >
-                {enablingDevice ? "Đang bật…" : "Bật thông báo trên thiết bị này"}
+                {enablingDevice ? m.reminderSettings.enabling : m.reminderSettings.enableDevice}
               </button>
             )}
           </div>
@@ -502,16 +507,16 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-sm">
           {healthStatus === "checking" ? (
-            <span className="text-muted">Đang kiểm tra lịch nhắc mỗi 6 giờ…</span>
+            <span className="text-muted">{m.reminderSettings.checkingSchedule}</span>
           ) : healthStatus === "ok" ? (
             <span className="text-ok-ink">
               {deviceStatus === "ready" && !needsInstall
-                ? "Lịch nhắc mỗi 6 giờ đang hoạt động. Thiết bị này đã sẵn sàng."
-                : "Lịch nhắc mỗi 6 giờ đang hoạt động."}
+                ? m.reminderSettings.scheduleReadyDevice
+                : m.reminderSettings.scheduleReady}
             </span>
           ) : (
             <span className="text-warn-ink">
-              Không xác nhận được lịch nhắc. Hãy kiểm tra kết nối mạng (hoặc cấu hình máy chủ QStash) rồi nhấn Thử lại.
+              {m.reminderSettings.scheduleFailed}
             </span>
           )}
           <button
@@ -520,7 +525,7 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
             disabled={healthStatus === "checking"}
             onClick={() => void recheckHealth(true)}
           >
-            Thử lại
+            {m.reminderSettings.retry}
           </button>
         </div>
       </div>

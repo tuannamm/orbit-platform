@@ -58,7 +58,7 @@ export async function getPlanning(userId: string, now = new Date()) {
   return { day, inbox };
 }
 
-function invalid(message = "Dữ liệu không hợp lệ."): never {
+function invalid(message: import("./i18n/errors.ts").ErrorKey = "dataInvalid"): never {
   throw new ValidationError(message);
 }
 
@@ -109,7 +109,7 @@ async function change(tx: Tx, row: Task, decision: Decision, at: Date): Promise<
   return { id: row.id, version: updated.version, before };
 }
 
-const stale = "Việc đã thay đổi. Không thể hoàn tác.";
+const stale = "undoStale";
 async function restore(tx: Tx, userId: string, { id, before, version: expected }: TaskUndo) {
   const [restored] = await tx.update(tasks).set({
     plannedDate: before.plannedDate, startTime: before.startTime, completedAt: null, deletedAt: null,
@@ -197,7 +197,7 @@ async function saveUrgent(userId: string, input: UrgentInput, at: Date): Promise
     const displaced: TaskUndo[] = [];
     for (const item of input.displaced) {
       const row = await lock(tx, userId, item.id);
-      if (!row || !eligible(row)) invalid("Việc đã thay đổi. Hãy kiểm tra lại danh sách.");
+      if (!row || !eligible(row)) invalid("taskChanged");
       displaced.push(await change(tx, row, item.to === "inbox" ? { to: "inbox" }
         : { to: "date", date: addDays(today, 1) }, at));
     }
@@ -224,13 +224,13 @@ export function createReviewActions(deps: {
         run: async (user, taskId) => {
           const at = now();
           const day = reviewDay(at);
-          if (decision.to === "date" && decision.date <= day) invalid("Chọn ngày sau ngày đang chốt.");
+          if (decision.to === "date" && decision.date <= day) invalid("reviewDateInvalid");
           const undo = await db.transaction(async tx => {
             const row = await lock(tx, user.id, taskId);
             const effective = row?.plannedDate ?? row?.dueDate;
             const fromInbox = decision.to === "date" && decision.date === addDays(day, 1) && row?.plannedDate === null;
             if (!row || row.deletedAt || row.completedAt || (!fromInbox && (!effective || effective > day))) {
-              invalid("Việc đã thay đổi. Hãy tải lại.");
+              invalid("taskReload");
             }
             const result = await change(tx, row, decision, at);
             if (decision.to === "drop") await purge(tx, user.id, at);
