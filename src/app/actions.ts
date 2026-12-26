@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createCategoryActions, type Category, type CategoryUndo } from "@/lib/categories";
 export type { CategoryUndo } from "@/lib/categories";
-import { getProject, createProjectActions, type OpenTaskChoice, type ProjectUndo } from "@/lib/projects";
+import { getCalendarTask, getProject, createProjectActions, type OpenTaskChoice, type ProjectUndo } from "@/lib/projects";
 import { createSeriesActions, type SeriesApply, type SeriesStopUndo } from "@/lib/series";
 export type { SeriesApply, SeriesStopUndo } from "@/lib/series";
 import { createChecklistActions, type ChecklistDirection, type ChecklistUndo } from "@/lib/checklist";
@@ -102,6 +102,11 @@ export async function restoreCategory(undo: CategoryUndo) {
 }
 
 const projectActions = createProjectActions(deps);
+
+export async function calendarTask(projectId: string, taskId: string) {
+  const user = await getUser();
+  return user ? getCalendarTask(user.id, projectId, taskId) : null;
+}
 
 export async function calendarTasks(projectId: string) {
   const user = await getUser();

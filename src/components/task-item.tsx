@@ -19,7 +19,7 @@ import { SwipeRow } from "@/components/swipe-row";
 import { CategoryPicker } from "@/components/category-picker";
 import { CategoryLabel } from "@/components/category-label";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { applySeriesChanges, restoreSeries, setTaskDone, updateTask, type SeriesApply, type SeriesStopUndo } from "@/app/actions";
+import { addTask, applySeriesChanges, restoreSeries, setTaskDone, updateTask, type SeriesApply, type SeriesStopUndo } from "@/app/actions";
 import {
   ActionAlert,
   type InlineError,
@@ -44,6 +44,7 @@ import {
   callTaskAction,
   localDate,
   NOTES_MAX,
+  TITLE_MAX,
 } from "@/lib/tasks";
 import { formatDayMonth, formatHours, formatShortTaskDate, formatTime } from "@/lib/i18n/format";
 
@@ -112,6 +113,7 @@ export function TaskEditorForm({
   today,
   onSaved,
   onCancel,
+  creating = false,
   inlineTitle = false,
 }: {
   task: Task;
@@ -119,6 +121,7 @@ export function TaskEditorForm({
   onSaved?: () => void;
   onDeleted?: () => void;
   onCancel?: () => void;
+  creating?: boolean;
   inlineTitle?: boolean;
 }) {
   const m = useMessages();
@@ -169,7 +172,7 @@ export function TaskEditorForm({
     if (!await flushChecklist(task.id)) { releaseFlight(key); return; }
     const changedEntries = taskDraftUpdate(baselineTask, fields);
     const unchanged = changedEntries.length === 0 || (baselineTask.durationMinutes === null && changedEntries.length === 1 && changedEntries[0][0] === "durationMinutes" && changedEntries[0][1] === "");
-    if (unchanged) {
+    if (!creating && unchanged) {
       releaseFlight(key);
       closeDraft(key);
       onSaved?.();
@@ -187,11 +190,18 @@ export function TaskEditorForm({
       form.set(fieldKey, value);
     }
 
+    if (creating) {
+      form.set("id", task.id);
+      form.set("title", fields.title);
+      form.set("plannedDate", fields.plannedDate ?? "");
+      form.set("startTime", fields.startTime);
+      form.set("durationMinutes", fields.durationMinutes);
+    }
     setError(null);
     startTransition(async () => {
       try {
         const result = await callTaskAction(
-          () => updateTask(task.id, form),
+          () => creating ? addTask(form) : updateTask(task.id, form),
           ACTION_ERROR.save,
         );
         if (!result.ok) {
@@ -204,6 +214,11 @@ export function TaskEditorForm({
           return;
         }
         closeDraft(key);
+        if (creating) {
+          notifyTaskUpdate(notify, m, m.quickAdd.taskAdded, result);
+          onSaved?.();
+          return;
+        }
         const previousQuadrant = taskPriority(baselineTask, liveToday).quadrant;
         const nextQuadrant = taskPriority({ important: fields.important, urgent: fields.urgent, dueDate: fields.dueDate }, liveToday).quadrant;
         const savedMessage =
@@ -230,7 +245,10 @@ export function TaskEditorForm({
       noValidate
       onSubmit={handleSave}
     >
-      {!inlineTitle && <ItemTitle open value={fields.title} savedValue={baselineTask.title} label={m.taskItem.title} onChange={title => updateTaskDraft(task.id, { title })} titleErrorVersion={stored?.titleErrorVersion} />}
+      {creating ? <input className="field" name="title" maxLength={TITLE_MAX} required disabled={pending}
+        aria-label={m.taskItem.title} placeholder={m.taskItem.title} value={fields.title}
+        onChange={event => updateTaskDraft(task.id, { title: event.target.value })} />
+        : !inlineTitle && <ItemTitle open value={fields.title} savedValue={baselineTask.title} label={m.taskItem.title} onChange={title => updateTaskDraft(task.id, { title })} titleErrorVersion={stored?.titleErrorVersion} />}
       <div className="grid grid-cols-2 gap-3">
         <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
           {m.editor.importance}
@@ -362,10 +380,11 @@ export function TaskEditorForm({
               />
             </label>
           </div>
+          {creating ? <p className="text-sm text-muted">{m.calendarView.afterCreate}</p> :
           <div className="flex flex-col gap-1.5 has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:grid has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:grid-cols-2 has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:items-center has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:gap-3">
             <ChecklistEditor taskId={task.id} initialItems={task.checklist} />
             <TaskFilesEditor taskId={task.id} initialCount={task.fileCount} />
-          </div>
+          </div>}
           <div className="grid grid-cols-2 items-start gap-3">
             <DatePickerField
               name="dueDate"
@@ -395,6 +414,7 @@ export function TaskEditorForm({
       <div className="flex flex-wrap items-center justify-end gap-2">
         {onCancel && !inlineTitle && (
           <button
+            data-close-task=""
             type="button"
             className="button button-quiet"
             disabled={pending}
@@ -408,7 +428,7 @@ export function TaskEditorForm({
           </button>
         )}
         <button type="submit" className="button button-primary" disabled={pending}>
-          {m.taskItem.saveChanges}
+          {creating ? m.calendarView.createTask : m.taskItem.saveChanges}
         </button>
       </div>
     </form>

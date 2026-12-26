@@ -9,7 +9,7 @@ const url = new URL(process.env.TEST_DATABASE_URL!);
 if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || url.search || url.hash) throw Error("Local database required");
 process.env.DATABASE_URL = url.href;
 const { db } = await import("../db/index.ts");
-const { createProjectActions, getProject, getProjects } = await import("./projects.ts");
+const { createProjectActions, getCalendarTask, getProject, getProjects } = await import("./projects.ts");
 const { createActions, getDay } = await import("./day.ts");
 const { createReviewActions, getPlanning, getReview } = await import("./review.ts");
 const { createDefaultCategories, createCategoryActions, getCategories } = await import("./categories.ts");
@@ -350,6 +350,10 @@ test("overview separates regular projects and scheduling preserves task identity
     { title: "Lesson", chapter: "Start", seconds: 79 },
   ]) })));
   const lesson = (await getProject(x.a, project.id))!.nextTask!;
+  assert.equal((await getCalendarTask(x.a, project.id, lesson.id))?.videoSeconds, 79);
+  assert.equal(await getCalendarTask(x.b, project.id, lesson.id), null);
+  assert.equal(await getCalendarTask(x.a, x.id, lesson.id), null);
+  assert.equal(await getCalendarTask(x.a, x.id, first), null);
   for (const id of [next, lesson.id]) {
     assert((await x.updateTask(id, form({ plannedDate: today, startTime: "09:00" }))).ok);
     assert((await x.updateTask(id, form({ plannedDate: "2026-12-21" }))).ok);
