@@ -88,6 +88,15 @@ export const en = {
     title: "Overview",
     loading: "Loading overview…",
   },
+  AppProjectsError: {
+    title: "Could not load projects",
+    connectionHint: "Could not fetch data. Check your connection and try again.",
+    retry: "Try again",
+  },
+  AppProjectsLoading: {
+    title: "Projects",
+    loading: "Loading projects…",
+  },
   AppSettingsPage: {
     backToToday: "← Back to Today",
     title: "Settings",
@@ -293,9 +302,12 @@ export const en = {
   },
   nav: {
     overview: "Overview",
+    overviewShort: "Overview",
     calendar: "Calendar",
     today: "Today",
+    projects: "Projects",
     review: "Review",
+    reviewShort: "Review",
     mainNavigation: "Main navigation",
     settings: "Settings",
     urgent: "Urgent",

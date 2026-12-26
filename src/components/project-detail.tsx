@@ -227,7 +227,7 @@ export function ProjectDetailView({
           action === "finish" ? m.projects.finished : m.projects.deleted,
         );
         if (action === "delete") {
-          router.push("/inbox?tab=projects");
+          router.push("/projects");
         } else {
           router.refresh();
         }
@@ -398,7 +398,7 @@ export function ProjectDetailView({
     <div className="mx-auto max-w-2xl space-y-2.5 pt-0 min-[960px]:space-y-4">
       <div className="hidden sm:flex items-center justify-between gap-2">
         <Link
-          href="/inbox?tab=projects"
+          href="/projects"
           className="inline-flex min-h-11 items-center gap-1 rounded-lg pr-3 text-sm font-medium text-muted hover:text-ink"
         >
           <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
@@ -411,7 +411,7 @@ export function ProjectDetailView({
       <header className="rounded-xl border border-line bg-surface px-2.5 py-2 sm:px-3.5 sm:py-3">
         <div className="flex items-start justify-between gap-1">
           <Link
-            href="/inbox?tab=projects"
+            href="/projects"
             aria-label={m.projects.backToList}
             className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink sm:hidden"
           >

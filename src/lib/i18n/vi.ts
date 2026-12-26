@@ -90,6 +90,15 @@ export const vi: Messages = {
     title: "Tổng quan",
     loading: "Đang tải tổng quan…",
   },
+  AppProjectsError: {
+    title: "Chưa tải được dự án",
+    connectionHint: "Không lấy được dữ liệu. Hãy kiểm tra kết nối rồi thử lại.",
+    retry: "Thử lại",
+  },
+  AppProjectsLoading: {
+    title: "Dự án",
+    loading: "Đang tải dự án…",
+  },
   AppSettingsPage: {
     backToToday: "← Về Hôm nay",
     title: "Cài đặt",
@@ -295,9 +304,12 @@ export const vi: Messages = {
   },
   nav: {
     overview: "Tổng quan",
+    overviewShort: "T.quan",
     calendar: "Lịch",
     today: "Hôm nay",
+    projects: "Dự án",
     review: "Chốt ngày",
+    reviewShort: "Chốt",
     mainNavigation: "Điều hướng chính",
     settings: "Cài đặt",
     urgent: "Việc gấp",

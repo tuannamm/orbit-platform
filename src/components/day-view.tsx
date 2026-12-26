@@ -34,7 +34,7 @@ import {
   parseIsoDate,
 } from "@/lib/ui-dates";
 
-import { formatCountdown, formatDuration, formatDayHeading, formatTime } from "@/lib/i18n/format";
+import { formatCompactDate, formatCountdown, formatDateCompact, formatDuration, formatFullDateAria, formatTime } from "@/lib/i18n/format";
 
 function uniqueOverlaps(timed: TimedItem[]) {
   const seen = new Set<string>();
@@ -335,30 +335,40 @@ export function DayView({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,0.82fr)_minmax(0,1.38fr)] lg:items-start lg:gap-10">
       {/* Left: Calm day header, next moment card, quiet total and actions */}
       <section className="space-y-3 lg:sticky lg:top-6">
-        <header className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1
-              className={`text-2xl font-semibold tracking-tight sm:text-3xl ${
+        <header className="flex items-center justify-between gap-1.5 min-[360px]:gap-2">
+          <h1
+            aria-label={formatFullDateAria(data.date, data.today, undefined, true, locale)}
+            className="flex min-w-0 items-baseline gap-x-1.5 overflow-hidden whitespace-nowrap min-[360px]:gap-x-2"
+          >
+            <span
+              className={`text-xl font-semibold tracking-tight min-[390px]:text-2xl ${
                 isSunday && !isToday ? "text-sunday" : "text-ink"
               }`}
             >
-              {isToday ? m.dayView.today : m.dates.weekdaysFull[parsed.dayOfWeek]}
-            </h1>
-            <p className="mt-0.5 text-sm text-muted tabular-nums">
+              {isToday ? (
+                m.dayView.today
+              ) : (
+                <>
+                  <span className="min-[360px]:hidden">{m.dates.weekdaysShort[parsed.dayOfWeek]}</span>
+                  <span className="hidden min-[360px]:inline">{m.dates.weekdaysFull[parsed.dayOfWeek]}</span>
+                </>
+              )}
+            </span>
+            <span className="text-xs font-normal text-muted tabular-nums min-[360px]:text-sm">
               {isToday ? (
                 <>
                   <span className={isSunday ? "text-sunday" : undefined}>
-                    {m.dates.weekdaysFull[parsed.dayOfWeek]}
+                    {m.dates.weekdaysShort[parsed.dayOfWeek]}
                   </span>
-                  {`, ${formatDayHeading(data.date, data.today, locale)}`}
+                  {formatCompactDate(data.date, locale, data.today).slice(m.dates.weekdaysShort[parsed.dayOfWeek].length)}
                 </>
               ) : (
-                formatDayHeading(data.date, data.today, locale)
+                formatDateCompact(data.date, data.today, locale)
               )}
-            </p>
-          </div>
+            </span>
+          </h1>
 
-          <div className="flex shrink-0 items-center gap-0.5">
+          <div className="flex shrink-0 items-center">
             <Link
               href={prevHref}
               aria-label={m.dayView.previousDay}

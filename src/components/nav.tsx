@@ -23,6 +23,15 @@ const links = [
     ),
   },
   {
+    href: "/projects",
+    label: "projects" as const,
+    icon: (
+      <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+      </svg>
+    ),
+  },
+  {
     href: "/inbox",
     label: "inbox" as const,
     icon: (
@@ -44,6 +53,10 @@ const links = [
   },
 
 ];
+
+function isNavActive(path: string, href: string) {
+  return href === "/projects" ? path === "/projects" || path.startsWith("/projects/") : path === href;
+}
 
 export function TopNav() {
   const m = useMessages();
@@ -79,7 +92,7 @@ export function TopNav() {
               <Link
                 key={href}
                 href={href}
-                aria-current={path === href ? "page" : undefined}
+                aria-current={isNavActive(path, href) ? "page" : undefined}
                 className="flex min-h-11 items-center rounded px-3 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-medium aria-[current=page]:text-ink"
               >
                 {label === "inbox" ? "Inbox" : m.nav[label]}
@@ -142,18 +155,32 @@ export function BottomNav() {
       aria-label={m.nav.mobileNavigation}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <div className="mx-auto flex max-w-lg overflow-x-auto px-1 py-1">
-        {links.map(({ href, label, icon }) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={path === href ? "page" : undefined}
-            className="flex min-h-14 min-w-max flex-1 flex-col items-center justify-center gap-0.5 rounded px-1 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-medium aria-[current=page]:text-ink"
-          >
-            {icon}
-            <span className="whitespace-nowrap text-center leading-tight">{label === "inbox" ? "Inbox" : m.nav[label]}</span>
-          </Link>
-        ))}
+      <div className="mx-auto grid max-w-lg grid-cols-6 px-0.5 py-1">
+        {links.map(({ href, label, icon }) => {
+          const fullLabel = label === "inbox" ? "Inbox" : m.nav[label];
+          const shortLabel = label === "overview" ? m.nav.overviewShort : label === "review" ? m.nav.reviewShort : fullLabel;
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={isNavActive(path, href) ? "page" : undefined}
+              aria-label={shortLabel !== fullLabel ? fullLabel : undefined}
+              className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded px-0.5 text-[11px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-surface-2 aria-[current=page]:font-medium aria-[current=page]:text-ink"
+            >
+              {icon}
+              <span className="whitespace-nowrap text-center leading-tight tracking-[-0.02em] min-[360px]:tracking-normal">
+                {shortLabel !== fullLabel ? (
+                  <>
+                    <span className="min-[360px]:hidden">{shortLabel}</span>
+                    <span className="hidden min-[360px]:inline">{fullLabel}</span>
+                  </>
+                ) : (
+                  fullLabel
+                )}
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </nav>
   );

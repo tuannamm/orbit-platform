@@ -161,30 +161,24 @@ export function ProjectList({
 
   return (
     <div className="space-y-3">
+      <header className="flex items-center justify-between gap-3 border-b border-line pb-3">
+        <h1 className="min-w-0 text-2xl font-bold tracking-tight text-ink">{m.projects.tab}</h1>
+        <button
+          type="button"
+          className="button button-primary shrink-0 px-3 text-sm"
+          onClick={() => setFormOpen(true)}
+        >
+          {m.projects.newProject}
+        </button>
+      </header>
       {projects.length === 0 ? (
-        <div className="flex flex-col items-start gap-3 rounded-xl border border-line bg-surface px-4 py-5">
+        <div className="rounded-xl border border-line bg-surface px-4 py-5">
           <p className="text-sm text-muted">{m.projects.empty}</p>
-          <button
-            type="button"
-            className="button button-primary"
-            onClick={() => setFormOpen(true)}
-          >
-            {m.projects.newProject}
-          </button>
         </div>
       ) : (
         <>
           <section>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-muted">{m.projects.activeSection}</h2>
-              <button
-                type="button"
-                className="button button-primary px-3 text-sm"
-                onClick={() => setFormOpen(true)}
-              >
-                {m.projects.newProject}
-              </button>
-            </div>
+            <h2 className="mb-1.5 text-sm font-semibold text-muted">{m.projects.activeSection}</h2>
             {active.length === 0 ? (
               <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
                 {m.projects.noActive}

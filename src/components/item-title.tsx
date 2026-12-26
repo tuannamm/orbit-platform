@@ -40,15 +40,6 @@ export function ItemTitle({
       if (!el) return;
       el.focus({ preventScroll: true });
       el.setSelectionRange(el.value.length, el.value.length);
-      if (openedByTap.current) {
-        const expected = el.value;
-        const frame = requestAnimationFrame(() => {
-          if (input.current === el && document.activeElement === el && el.value === expected && el.selectionStart === 0 && el.selectionEnd === el.value.length) {
-            el.setSelectionRange(el.value.length, el.value.length);
-          }
-        });
-        return () => cancelAnimationFrame(frame);
-      }
     } else {
       button.current?.focus({ preventScroll: true });
     }
@@ -76,8 +67,23 @@ export function ItemTitle({
       rows={1}
       maxLength={TITLE_MAX}
       value={value}
-      onChange={event => onChange(event.target.value)}
+      onChange={event => {
+        openedByTap.current = false;
+        onChange(event.target.value);
+      }}
+      onPointerDown={() => { openedByTap.current = false; }}
+      onBlur={() => { openedByTap.current = false; }}
+      onSelect={event => {
+        // Guard against the browser's delayed double-tap select-all right after opening from a tap.
+        const el = event.currentTarget;
+        if (!openedByTap.current || el.value.length === 0) return;
+        if (el.selectionStart === 0 && el.selectionEnd === el.value.length) {
+          openedByTap.current = false;
+          el.setSelectionRange(el.value.length, el.value.length);
+        }
+      }}
       onKeyDown={event => {
+        openedByTap.current = false;
         if (event.nativeEvent.isComposing || (event.key !== "Escape" && event.key !== "Enter")) return;
         event.preventDefault();
         event.stopPropagation();
@@ -91,6 +97,7 @@ export function ItemTitle({
       aria-expanded={open}
       aria-label={open ? m.itemTitle.rename(value) : undefined}
       className="min-h-11 w-full min-w-0 touch-manipulation cursor-pointer select-none py-1.5 text-left"
+      onMouseDown={event => { if (event.detail >= 2) event.preventDefault(); }}
       onDoubleClick={event => event.preventDefault()}
       onClick={event => {
         if (open && event.detail === 0) { startRename(); return; }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMessages } from "@/lib/i18n/provider";
+import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { isErrorKey } from "@/lib/i18n/errors";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -39,6 +39,8 @@ const UNDO_TIMEOUT_MS = 8000;
 
 export function UndoProvider({ children }: { children: React.ReactNode }) {
   const m = useMessages();
+  const locale = useLocale();
+  const prevLocaleRef = useRef(locale);
   const [items, setItems] = useState<UndoItem[]>([]);
   const [spacerHeight, setSpacerHeight] = useState(0);
   const timersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
@@ -99,6 +101,26 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
       timers.clear();
     };
   }, []);
+
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return;
+    prevLocaleRef.current = locale;
+    // Close non-undo toasts on language switch so stale-language text disappears; undoable toasts stay.
+    queueMicrotask(() => {
+      setItems((prev) => {
+        const next = prev.filter((item) => {
+          if (item.onUndo) return true;
+          const timer = timersRef.current.get(item.id);
+          if (timer) {
+            clearTimeout(timer);
+            timersRef.current.delete(item.id);
+          }
+          return false;
+        });
+        return next.length === prev.length ? prev : next;
+      });
+    });
+  }, [locale]);
 
   async function handleUndo(item: UndoItem) {
     if (!item.onUndo || item.busy || undoInFlightRef.current.has(item.id)) return;
