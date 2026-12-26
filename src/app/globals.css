@@ -244,10 +244,14 @@ input[type="checkbox"]:not([role="switch"]):checked::after {
   .app-main:has(> .day-workspace) { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
   .day-workspace { flex: 1; min-height: 0; overflow: hidden; grid-template-rows: minmax(0, 1fr); }
   .day-workspace > .day-column { height: 100%; position: static; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); scroll-padding-block: 64px calc(24px + var(--toast-space, 0px)); padding-bottom: max(24px, var(--toast-space, 0px)); }
-  .day-workspace > .day-column::-webkit-scrollbar { width: 7px; }
-  .day-workspace > .day-column::-webkit-scrollbar-track { background: var(--surface); }
-  .day-workspace > .day-column::-webkit-scrollbar-thumb { background: var(--muted); border: 2px solid var(--surface); border-radius: 8px; }
+  .day-workspace > .day-agenda { overflow: hidden; scrollbar-gutter: auto; padding-bottom: 0; }
+  .day-workspace .day-agenda-body { overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); scroll-padding-block: 48px calc(24px + var(--toast-space, 0px)); padding-bottom: max(24px, var(--toast-space, 0px)); }
+  .day-workspace > .day-column::-webkit-scrollbar, .day-workspace .day-agenda-body::-webkit-scrollbar { width: 7px; }
+  .day-workspace > .day-column::-webkit-scrollbar-track, .day-workspace .day-agenda-body::-webkit-scrollbar-track { background: var(--surface); }
+  .day-workspace > .day-column::-webkit-scrollbar-thumb, .day-workspace .day-agenda-body::-webkit-scrollbar-thumb { background: var(--muted); border: 2px solid var(--surface); border-radius: 8px; }
   .day-workspace .day-schedule-heading, .day-workspace .day-agenda .bloc-heading-row { position: sticky; top: 0; z-index: 10; background: var(--bg); padding-block: 8px; }
+  .day-workspace #day-panel-schedule [data-timed-item] [data-item-title] { padding-block: 4px; }
+  .day-workspace #day-panel-schedule [data-timed-item] > div:first-child { padding-top: 4px; }
   .app-shell:has(.day-workspace) [data-bottom-nav], body:has(.day-workspace) [data-toast-spacer] { display: none; }
   .app-shell:has(.day-workspace) > header nav { display: flex; }
 }
@@ -255,7 +259,7 @@ input[type="checkbox"]:not([role="switch"]):checked::after {
 @media (min-width: 960px) {
   body:has(.day-workspace) [role="status"][data-keep-editors] { right: 24px; left: auto; bottom: 24px; width: 400px; max-width: calc(100vw - 48px); }
   @supports selector(::-webkit-scrollbar) {
-    .day-workspace > .day-column { scrollbar-width: auto; scrollbar-color: auto; }
+    .day-workspace > .day-column, .day-workspace .day-agenda-body { scrollbar-width: auto; scrollbar-color: auto; }
   }
 }
 

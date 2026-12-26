@@ -1,11 +1,11 @@
 import type { DayData } from "./schedule.ts";
 
 export type DayTab = "overview" | "schedule" | "tasks" | "done";
-export function dayTabs(isToday: boolean): DayTab[] {
-  return isToday ? ["overview", "schedule", "tasks", "done"] : ["schedule", "tasks", "done"];
+export function dayTabs(isToday: boolean, desktop = false): DayTab[] {
+  return isToday && !desktop ? ["overview", "schedule", "tasks", "done"] : ["schedule", "tasks", "done"];
 }
-export function resolveDayTab(value: string | null, isToday: boolean, datedLink = false): DayTab {
-  return dayTabs(isToday).includes(value as DayTab) ? value as DayTab : isToday && !datedLink ? "overview" : "schedule";
+export function resolveDayTab(value: string | null, isToday: boolean, datedLink = false, desktop = false): DayTab {
+  return dayTabs(isToday, desktop).includes(value as DayTab) ? value as DayTab : isToday && !datedLink && !desktop ? "overview" : "schedule";
 }
 export function dayTabContents(data: DayData) {
   const schedule = data.timed.filter(item => !item.done);

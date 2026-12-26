@@ -261,6 +261,7 @@ export const vi: Messages = {
     scheduled: (duration: string, travel: string | null) => `Đã xếp ${duration}${travel ? `, gồm ${travel} di chuyển` : ""}`,
     freeTime: (duration: string) => `Trống ${duration}`,
     leaveItem: (title: string, overlap: boolean) => `Xuất phát: ${title}${overlap ? " (trùng giờ)" : ""}`,
+    leaveWord: "Đi",
     repeatsWeekly: "Lặp hằng tuần",
     until: "đến",
     taskTitle: "Tên việc",

@@ -11,9 +11,16 @@ const data = (): DayData => ({ date: "2026-12-26", today: "2026-12-26", timed: [
 test("tab defaults preserve valid selections and date links open Schedule", () => {
   assert.deepEqual(dayTabs(true), ["overview", "schedule", "tasks", "done"]);
   assert.deepEqual(dayTabs(false), ["schedule", "tasks", "done"]);
+  assert.deepEqual(dayTabs(true, true), ["schedule", "tasks", "done"]);
+  assert.deepEqual(dayTabs(false, true), ["schedule", "tasks", "done"]);
   assert.equal(resolveDayTab(null, true), "overview");
   assert.equal(resolveDayTab(null, true, true), "schedule");
   assert.equal(resolveDayTab("overview", false), "schedule");
+  assert.equal(resolveDayTab("overview", true, false, true), "schedule");
+  assert.equal(resolveDayTab(null, true, false, true), "schedule");
+  assert.equal(resolveDayTab("tasks", true, false, true), "tasks");
+  assert.equal(resolveDayTab("done", false, false, true), "done");
+  assert.equal(resolveDayTab("bad", true, false, true), "schedule");
   assert.equal(resolveDayTab("done", false), "done");
   assert.equal(resolveDayTab("tasks", true), "tasks");
   assert.equal(resolveDayTab("bad", true), "overview");

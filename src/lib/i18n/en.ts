@@ -259,6 +259,7 @@ export const en = {
     scheduled: (duration: string, travel: string | null) => `Scheduled ${duration}${travel ? `, including ${travel} travel` : ""}`,
     freeTime: (duration: string) => `Free ${duration}`,
     leaveItem: (title: string, overlap: boolean) => `Leave: ${title}${overlap ? " (overlap)" : ""}`,
+    leaveWord: "Leave",
     repeatsWeekly: "Repeats weekly",
     until: "until",
     taskTitle: "Task title",

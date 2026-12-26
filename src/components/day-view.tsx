@@ -21,6 +21,7 @@ import { MatrixView } from "./matrix-view";
 import { QUADRANTS } from "@/lib/matrix";
 import type { Task } from "@/db/schema";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
 import {
   ActionAlert,
@@ -78,7 +79,7 @@ function TimedItemRow({
   const hasChecklist = item.kind === "task" && (item.task.checklist?.length ?? 0) > 0;
   const hasProject = item.kind === "task" && Boolean(item.task.projectName);
   const metadata = (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted min-[960px]:gap-y-0">
               {taskRepeats && <RepeatMark />}
               {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
               {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
@@ -103,6 +104,16 @@ function TimedItemRow({
                 </span>
               ) : null}
               {item.kind === "event" && item.event.location && <span className="wrap-anywhere">· {item.event.location}</span>}
+              {item.leaveTime && (
+                <span className="hidden w-full text-xs text-muted tabular-nums min-[960px]:block">
+                  {m.dayView.leaveWord}{" "}
+                  <span className={`font-semibold ${hasOverlap ? "text-warn-ink" : "text-accent"}`}>
+                    {formatTime(item.leaveTime, locale)}
+                  </span>
+                  {" · "}
+                  {item.leavesPreviousDay ? m.dayView.previousDayLabel : formatDuration(item.travelMinutes, locale)}
+                </span>
+              )}
             </div>
   );
 
@@ -123,7 +134,7 @@ function TimedItemRow({
     <SwipeRow overlap={hasOverlap} editing={isEditing} id={item.id} title={item.title} kind={item.kind} weekly={item.kind === "event" && Boolean(item.event.repeatsWeekly)} onCancelOccurrence={() => onCancelOccurrence(item.id, item.title)} className="border-b border-line last:border-b-0">
       <div
         data-timed-item={`${item.kind}:${item.id}`}
-        className={`grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-3 px-2 py-2 sm:grid-cols-[84px_minmax(0,1fr)] ${
+        className={`grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-3 px-2 py-2 sm:grid-cols-[84px_minmax(0,1fr)] min-[960px]:py-0.5 ${
           hasOverlap ? "bg-warn-bg" : ""
         }`}
       >
@@ -336,6 +347,7 @@ export function DayView({
   const showOverview = isToday;
   const hasSelectedQuadrant = showOverview && (requestedQuadrant === "unsorted" || QUADRANTS.some(key => key === requestedQuadrant));
   const [matrixListTarget, setMatrixListTarget] = useState<HTMLDivElement | null>(null);
+  const [desktopTabsTarget, setDesktopTabsTarget] = useState<HTMLDivElement | null>(null);
   const previousDay = useRef(data.date);
   useEffect(() => {
     if (previousDay.current === data.date) return;
@@ -349,8 +361,9 @@ export function DayView({
   const parsed = parseIsoDate(data.date);
   const isSunday = parsed.dayOfWeek === 0;
   const contents = dayTabContents(data);
-  const tabs = dayTabs(isToday);
-  const tab = resolveDayTab(params.get("tab"), isToday, params.has("date"));
+  const tabs = dayTabs(isToday, desktop);
+  const rawTab = resolveDayTab(params.get("tab"), isToday, params.has("date"), false);
+  const tab = resolveDayTab(params.get("tab"), isToday, params.has("date"), desktop);
   const overlaps = uniqueOverlaps(contents.schedule);
   const rows = mergeTimelineRows(contents.schedule, data.gaps);
   const saveDrafts = useSaveDrafts(data.today, setRowError);
@@ -369,24 +382,49 @@ export function DayView({
     previousLocations.current = { date: data.date, locations };
   }, [data, tab, notify, m, contents.schedule, contents.tasks, contents.done]);
   const tabFlight = useRef(false);
-  const visible = (name: DayTab) => tab === name ? "" : "hidden min-[960px]:block";
-  const hrefForDate = (date: string) => `/?date=${date}&tab=${resolveDayTab(tab, date === data.today)}`;
+  const panelClass = (name: DayTab) =>
+    name === "overview"
+      ? rawTab === "overview" ? "" : "hidden min-[960px]:block"
+      : hasSelectedQuadrant
+        ? rawTab === name ? "min-[960px]:hidden" : "hidden"
+        : name === "schedule"
+          ? rawTab === "schedule" ? "" : rawTab === "overview" ? "hidden min-[960px]:block" : "hidden"
+          : rawTab === name ? "" : "hidden";
+  const hrefForDate = (date: string) => `/?date=${date}&tab=${resolveDayTab(tab, date === data.today, false, desktop)}`;
   const prevHref = hrefForDate(addDaysIso(data.date, -1));
   const nextHref = hrefForDate(addDaysIso(data.date, 1));
 
-  async function selectTab(next: DayTab, focus = false) {
-    if (next === tab || tabFlight.current) return;
+  async function selectTab(next: DayTab, focus = false): Promise<boolean> {
+    if (next === tab) return true;
+    if (tabFlight.current) return false;
     tabFlight.current = true;
     try {
       setRowError(null);
-      if (newEventSave.current && !await newEventSave.current()) return;
-      if (!await saveDrafts()) return;
+      if (newEventSave.current && !await newEventSave.current()) return false;
+      if (!await saveDrafts()) return false;
       const url = new URL(window.location.href);
       url.searchParams.set("tab", next);
       window.history.replaceState(null, "", url);
       if (focus) requestAnimationFrame(() => document.getElementById(`day-tab-${next}`)?.focus());
+      return true;
     } finally { tabFlight.current = false; }
   }
+
+  const tabList = (
+    <div data-keep-editors="" role="tablist" aria-label={m.dayView.today} className={`flex rounded-xl border border-line bg-surface p-1 ${desktop ? "min-w-0 flex-1" : "min-[960px]:hidden"}`}>
+      {tabs.map(name => <button key={name} id={`day-tab-${name}`} role="tab" type="button" aria-selected={tab === name} aria-controls={`day-panel-${name}`} tabIndex={tab === name ? 0 : -1}
+        className="min-h-11 min-w-0 flex-auto cursor-pointer whitespace-nowrap rounded-lg px-1 text-sm text-muted aria-selected:bg-surface-2 aria-selected:font-semibold aria-selected:text-accent min-[960px]:px-2"
+        onClick={() => void selectTab(name)}
+        onKeyDown={event => {
+          const index = tabs.indexOf(tab);
+          const target = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length] : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length] : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : null;
+          if (target) { event.preventDefault(); void selectTab(target, true); }
+        }}>
+        {m.dayTabs[name]}{name !== "overview" && <span className="ml-1 text-xs font-normal tabular-nums">{contents.counts[name]}</span>}
+        {name === "schedule" && overlaps.length > 0 && <><span aria-hidden="true" className="ml-1 inline-block size-1.5 rounded-full bg-warn-ink align-middle" /><span className="sr-only">{m.dayView.overlapWarning}</span></>}
+      </button>)}
+    </div>
+  );
 
   function handleToggleTaskDone(id: string, nextDone: boolean) {
     if (pending) return;
@@ -543,21 +581,9 @@ export function DayView({
           )
         )}
 
-        <div data-keep-editors="" role="tablist" aria-label={m.dayView.today} className="flex rounded-xl border border-line bg-surface p-1 min-[960px]:hidden">
-          {tabs.map(name => <button key={name} id={`day-tab-${name}`} role="tab" type="button" aria-selected={tab === name} aria-controls={`day-panel-${name}`} tabIndex={tab === name ? 0 : -1}
-            className="min-h-11 min-w-0 flex-auto cursor-pointer whitespace-nowrap rounded-lg px-1 text-sm text-muted aria-selected:bg-surface-2 aria-selected:font-semibold aria-selected:text-accent"
-            onClick={() => void selectTab(name)}
-            onKeyDown={event => {
-              const index = tabs.indexOf(tab);
-              const target = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length] : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length] : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : null;
-              if (target) { event.preventDefault(); void selectTab(target, true); }
-            }}>
-            {m.dayTabs[name]}{name !== "overview" && <span className="ml-1 text-xs font-normal">{contents.counts[name]}</span>}
-            {name === "schedule" && overlaps.length > 0 && <><span aria-hidden="true" className="ml-1 inline-block size-1.5 rounded-full bg-warn-ink align-middle" /><span className="sr-only">{m.dayView.overlapWarning}</span></>}
-          </button>)}
-        </div>
+        {desktop && desktopTabsTarget ? createPortal(tabList, desktopTabsTarget) : tabList}
         {rowError && <ActionAlert error={rowError} />}
-        {showOverview && <div id="day-panel-overview" role="tabpanel" aria-labelledby="day-tab-overview" tabIndex={0} className={`${visible("overview")} space-y-3`}>
+        {showOverview && <div id="day-panel-overview" role="tabpanel" aria-labelledby="day-tab-overview" tabIndex={0} className={`${panelClass("overview")} space-y-3`}>
           <DayStats data={data} />
           <MatrixView tasks={matrixTasks} today={data.today} overview listTarget={matrixListTarget} beforeNavigate={async () => newEventSave.current ? newEventSave.current() : true} />
         </div>}
@@ -585,11 +611,27 @@ export function DayView({
       </section>
 
       {/* Right: Agenda ledger */}
-      <div ref={agendaRef} role={contained && desktop ? "region" : undefined} aria-label={contained && desktop ? m.dayTabs.schedule : undefined} tabIndex={contained && desktop ? 0 : undefined} data-day-agenda="" data-day-scroll={contained ? "" : undefined} className="day-column day-agenda flex min-w-0 flex-col gap-5 sm:gap-6">
+      <div data-day-agenda="" className="day-column day-agenda flex min-w-0 flex-col gap-5 sm:gap-6 min-[960px]:gap-2.5">
+        <div className={hasSelectedQuadrant ? "hidden" : "hidden shrink-0 items-center gap-2 min-[960px]:flex"}>
+          <div ref={setDesktopTabsTarget} className="flex min-w-0 flex-1" />
+          <button
+            type="button"
+            className="button button-quiet shrink-0 px-3 text-sm"
+            aria-expanded={addingEvent}
+            onClick={() => {
+              if (addingEvent) setAddingEvent(false);
+              else if (tab !== "schedule") void selectTab("schedule").then(ok => { if (ok) setAddingEvent(true); });
+              else setAddingEvent(true);
+            }}
+          >
+            {addingEvent ? m.dayView.close : m.dayView.addAppointment}
+          </button>
+        </div>
+        <div ref={agendaRef} role={contained && desktop ? "region" : undefined} aria-label={contained && desktop ? (hasSelectedQuadrant ? m.todayMatrix.title : m.dayTabs[tab]) : undefined} tabIndex={contained && desktop ? 0 : undefined} data-day-scroll={contained ? "" : undefined} className="day-agenda-body flex min-w-0 flex-col gap-5 sm:gap-6 min-[960px]:min-h-0 min-[960px]:flex-1 min-[960px]:overflow-y-auto min-[960px]:overflow-x-hidden">
         <div ref={setMatrixListTarget} className="empty:hidden" />
-        <div id="day-panel-schedule" role="tabpanel" aria-labelledby="day-tab-schedule" tabIndex={0} className={`${visible("schedule")} space-y-4 ${hasSelectedQuadrant ? "min-[960px]:hidden" : ""}`}>
+        <div id="day-panel-schedule" role="tabpanel" aria-labelledby="day-tab-schedule" tabIndex={0} className={`${panelClass("schedule")} space-y-4 min-[960px]:space-y-2`}>
           {!isToday && <DayStats data={data} />}
-          <div className="day-schedule-heading flex items-center justify-between gap-2">
+          <div className="day-schedule-heading flex items-center justify-between gap-2 min-[960px]:hidden">
             <h2 className="bloc-heading">{m.dayView.timedItems}</h2>
             <button type="button" className="button button-quiet shrink-0 px-3 text-sm" aria-expanded={addingEvent} onClick={() => setAddingEvent(value => !value)}>{addingEvent ? m.dayView.close : m.dayView.addAppointment}</button>
           </div>
@@ -624,7 +666,7 @@ export function DayView({
                   return (
                     <li
                       key={row.key}
-                      className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 border-b border-dashed border-line bg-bg/50 px-2 py-2 text-quiet sm:grid-cols-[84px_minmax(0,1fr)]"
+                      className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 border-b border-dashed border-line bg-bg/50 px-2 py-2 text-quiet sm:grid-cols-[84px_minmax(0,1fr)] min-[960px]:py-1.5"
                     >
                       <span className="text-sm font-medium tabular-nums">{formatTime(row.gap.start, locale)}</span>
                       <span className="text-sm font-medium">
@@ -648,7 +690,7 @@ export function DayView({
                   return (
                     <li
                       key={row.key}
-                      className={`grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-3 border-b border-dashed px-2 py-2 sm:grid-cols-[84px_minmax(0,1fr)] ${
+                      className={`grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-3 border-b border-dashed px-2 py-2 sm:grid-cols-[84px_minmax(0,1fr)] min-[960px]:hidden ${
                         hasOverlap ? "border-warn-line bg-warn-bg text-warn-ink" : "border-line bg-surface-2 text-ink"
                       }`}
                     >
@@ -687,7 +729,7 @@ export function DayView({
         </section>
 
         </div>
-        <div id="day-panel-tasks" role="tabpanel" aria-labelledby="day-tab-tasks" tabIndex={0} className={`${visible("tasks")} space-y-5 ${hasSelectedQuadrant ? "min-[960px]:hidden" : ""}`}>
+        <div id="day-panel-tasks" role="tabpanel" aria-labelledby="day-tab-tasks" tabIndex={0} className={`${panelClass("tasks")} space-y-5`}>
         {/* Overdue (only populated on today) */}
         {isToday && data.overdue.length > 0 && (
           <TaskList title={m.dayView.overdue} tasks={data.overdue} today={data.today} />
@@ -707,8 +749,9 @@ export function DayView({
 
         {isToday && hasOpenReview && <Link href="/review" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">{m.dayView.pendingReview}</Link>}
         </div>
-        <div id="day-panel-done" role="tabpanel" aria-labelledby="day-tab-done" tabIndex={0} className={`${visible("done")} ${hasSelectedQuadrant ? "min-[960px]:hidden" : ""}`}>
+        <div id="day-panel-done" role="tabpanel" aria-labelledby="day-tab-done" tabIndex={0} className={panelClass("done")}>
           <TaskList title={isToday ? m.dayView.doneToday : m.dayView.doneOnDay} tasks={contents.done} today={data.today} empty={m.dayTabs.emptyDone} />
+        </div>
         </div>
       </div>
     </div>
