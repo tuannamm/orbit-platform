@@ -65,15 +65,19 @@ export function formatCountdown(target: string, now: number, until: "leave" | "s
   if (minutes <= 0) return until === "leave" ? m.dates.leaveNow : m.dates.starting;
   return m.common.countdown(formatDuration(minutes, locale));
 }
-export function calendarHeading(from: string, to: string, today: string, view: "week" | "month", locale: Locale = "en"): string {
+export function calendarHeading(from: string, to: string, today: string, view: "week" | "month", locale: Locale = "en", short = false): string {
   const [year, month, day] = from.split("-").map(Number);
   const [endYear, endMonth, endDay] = to.split("-").map(Number);
   const currentYear = Number(today.slice(0, 4));
   const suffix = (value: number) => value === currentYear ? "" : `, ${value}`;
-  const monthName = (date: string) => new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: TIME_ZONE }).format(dateValue(date));
+  const monthName = (date: string) => new Intl.DateTimeFormat("en-GB", { month: short ? "short" : "long", timeZone: TIME_ZONE }).format(dateValue(date));
   if (locale === "vi") {
     const m = messagesFor(locale).calendarLayout;
     if (view === "month") return m.month(month, suffix(year));
+    if (short) {
+      if (year === endYear && month === endMonth) return `${day}–${endDay}/${month}${suffix(year)}`;
+      return `${day}/${month}${year !== endYear ? `/${year}` : ""}–${endDay}/${endMonth}${suffix(endYear)}`;
+    }
     if (year === endYear && month === endMonth) return m.sameMonthRange(day, endDay, month, suffix(year));
     return m.dateRange(day, month, year !== endYear ? suffix(year) : "", endDay, endMonth, suffix(endYear));
   }
@@ -83,6 +87,14 @@ export function calendarHeading(from: string, to: string, today: string, view: "
   const firstYear = year !== endYear ? `, ${year}` : "";
   const lastYear = year !== endYear ? `, ${endYear}` : suffix(endYear);
   return `${day} ${monthName(from)}${firstYear} – ${endDay} ${monthName(to)}${lastYear}`;
+}
+
+export function formatCalendarDayHeading(iso: string, today: string, locale: Locale = "en"): string {
+  if (!validDate(iso)) return "";
+  const m = messagesFor(locale);
+  const weekday = iso === today ? m.calendarView.today : m.dates.weekdaysFull[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+  const datePart = formatShortTaskDate(iso, today, locale);
+  return `${weekday}, ${datePart}`;
 }
 
 export function formatDurationCompact(minutes: number, locale: Locale = "en"): string {

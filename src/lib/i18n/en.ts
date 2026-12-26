@@ -101,6 +101,13 @@ export const en = {
     selectedSlot: (date: string | number, hour: string | number, minute: string | number) => `${date}. Selected ${hour}:${minute}. Use the up and down keys to choose a time, then Enter to add an appointment.`,
     addAppointmentAt: (date: string | number, hour: string | number, minute: string | number) => `Add appointment on ${date} at ${hour}:${minute}`,
     currentTime: "Current time",
+    openInToday: "Open in Today",
+    emptyDay: "No items on this day.",
+    travelDuration: (duration: string) => `${duration} travel`,
+    moreCount: (count: number) => `+${count}`,
+    dayAgendaLabel: (date: string) => `Items for ${date}`,
+    cancelOccurrence: "Cancel this occurrence",
+    occurrenceCanceled: (title: string) => `Canceled occurrence "${title}".`,
   },
   clearData: {
     categoriesReset: "Categories will be reset to their defaults.",

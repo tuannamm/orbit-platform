@@ -2,19 +2,30 @@
 
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { cancelOccurrence, restoreOccurrence } from "@/app/actions";
 import { EventForm } from "@/components/event-form";
+import { SwipeRow } from "@/components/swipe-row";
 import { TaskEditorForm } from "@/components/task-item";
+import { useUndo } from "@/components/undo-toast";
 import { eventDraftKey, taskDraftKey, useDraftStore } from "@/components/draft-store";
 import { layoutCalendarItems } from "@/lib/calendar-layout";
-import { addDaysIso, buildMonthGrid, parseIsoDate, shiftMonthKey } from "@/lib/ui-dates";
+import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
+import { addDaysIso, buildMonthGrid, isValidIsoDate, parseIsoDate, shiftMonthKey } from "@/lib/ui-dates";
 import type { CalendarItem as Item } from "@/lib/calendar";
 import type { Category } from "@/lib/categories";
 
 import "@/app/(app)/calendar/calendar.css";
 
-import { calendarHeading, formatFullDateAria, formatTime } from "@/lib/i18n/format";
+import {
+  calendarHeading,
+  formatCalendarDayHeading,
+  formatDuration,
+  formatFullDateAria,
+  formatTime,
+} from "@/lib/i18n/format";
 
 type Editor = { item: Item } | { date: string; time: string };
 const HOUR = 64;
@@ -38,13 +49,19 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
   const m = useMessages();
   const locale = useLocale();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { notify } = useUndo();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [mobile, setMobile] = useState(false);
+  const rawDate = searchParams.get("date");
+  const selectedDate = isValidIsoDate(rawDate) ? rawDate : date;
   const [clock, setClock] = useState(nowMinutes);
   const [selectedHalf, setSelectedHalf] = useState(18);
   const scroll = useRef<HTMLDivElement>(null);
+  const lastScrollKey = useRef<string | null>(null);
   const screen = useRef<HTMLElement>(null);
   const monthGrid = useRef<HTMLDivElement>(null);
+  const pendingFocusDate = useRef<string | null>(null);
   const [monthLimit, setMonthLimit] = useState(3);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const moved = useRef(false);
@@ -57,13 +74,73 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
   };
   const itemLabel = (item: Item) => m.common.calendarItem(item.title, item.startTime, item.endTime, item.endsNextDay, item.leaveTime, item.leavesPreviousDay, item.done, color(item)?.name ?? null);
   function navigate(nextDate: string, nextView = view) { router.push(`/calendar?view=${nextView}&date=${nextDate}`); }
-  function shift(n: number) { navigate(view === "month" ? `${shiftMonthKey(date.slice(0, 7), n)}-01` : addDaysIso(date, n * (mobile ? 3 : 7))); }
+  function selectDay(nextDate: string) {
+    window.history.replaceState(null, "", `/calendar?view=month&date=${nextDate}`);
+  }
+  function shift(n: number) {
+    if (view === "month") {
+      const targetMonth = shiftMonthKey(date.slice(0, 7), n);
+      navigate(targetMonth === today.slice(0, 7) ? today : `${targetMonth}-01`);
+    } else {
+      navigate(addDaysIso(date, n * (mobile ? 3 : 7)));
+    }
+  }
+  async function handleCancelOccurrence(item: Item) {
+    const result = await callTaskAction(() => cancelOccurrence(item.id, item.date), ACTION_ERROR.save);
+    if (!result.ok) { notify(result.error, undefined, { unauthenticated: result.code === "unauthenticated" }); return; }
+    router.refresh();
+    notify(m.calendarView.occurrenceCanceled(item.title), async () => {
+      const restored = await callTaskAction(() => restoreOccurrence(item.id, item.date), ACTION_ERROR.save);
+      if (restored.ok) router.refresh();
+      else notify(restored.error, undefined, { unauthenticated: restored.code === "unauthenticated" });
+    });
+  }
+  function itemMeta(item: Item) {
+    const parts: string[] = [];
+    const travel = item.kind === "task" ? item.task.travelMinutes : item.event.travelMinutes;
+    const category = color(item);
+    if (item.endsNextDay && item.endTime) parts.push(m.common.endsAt(item.endTime, true));
+    if (item.durationMinutes) parts.push(formatDuration(item.durationMinutes, locale));
+    if (travel > 0) parts.push(m.calendarView.travelDuration(formatDuration(travel, locale)));
+    if (item.location) parts.push(item.location);
+    if (item.repeatsWeekly) parts.push(m.dayView.repeatsWeekly);
+    if (category) parts.push(category.name);
+    return parts.join(" · ");
+  }
+
   useEffect(() => { const update = () => { const parts = formatTime(new Date(), locale).split(":").map(Number); setClock(parts[0] * 60 + parts[1]); }; const timer = window.setInterval(update, 60000); return () => window.clearInterval(timer); }, [locale]);
-  useEffect(() => { const query = window.matchMedia("(max-width: 767px)"); const update = () => setMobile(query.matches); update(); query.addEventListener("change", update); return () => query.removeEventListener("change", update); }, []);
-  useEffect(() => { if (view !== "week" || !scroll.current) return; const first = items.filter((item) => item.startTime && days.includes(item.date)).map((item) => Number(item.startTime!.slice(0, 2)) * 60 + Number(item.startTime!.slice(3, 5))); const target = days.includes(today) ? nowMinutes : first.length ? Math.min(...first) : 8 * 60; scroll.current.scrollTop = Math.max(0, (target / 60 - 1) * HOUR); }, [date, view, mobile]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const phoneQuery = window.matchMedia("(max-width: 959px)");
+    const update = () => setMobile(phoneQuery.matches);
+    update();
+    phoneQuery.addEventListener("change", update);
+    return () => phoneQuery.removeEventListener("change", update);
+  }, []);
+  const month = buildMonthGrid(date.slice(0, 7), today);
+  const monthStart = month[0].iso;
+  const monthEnd = month[41].iso;
+
+  useEffect(() => {
+    if (view !== "month") return;
+    if (selectedDate < monthStart || selectedDate > monthEnd) {
+      router.replace(`/calendar?view=month&date=${selectedDate}`);
+    }
+  }, [view, selectedDate, monthStart, monthEnd, router]);
+  useEffect(() => {
+    if (view !== "week") lastScrollKey.current = null;
+  }, [view]);
+  useEffect(() => {
+    if (pendingFocusDate.current !== selectedDate) return;
+    pendingFocusDate.current = null;
+    monthGrid.current?.querySelector<HTMLButtonElement>(`button[data-day="${selectedDate}"]`)?.focus();
+  }, [selectedDate]);
   useEffect(() => {
     const element = screen.current;
     if (!element) return;
+    if (mobile && view === "month") {
+      element.style.height = "";
+      return;
+    }
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const resize = () => {
@@ -73,7 +150,16 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
       element.style.height = `${Math.max(120, (window.innerHeight - element.getBoundingClientRect().top - bottom - 12) / scale)}px`;
       if (monthGrid.current) {
         const row = monthGrid.current.clientHeight / 6;
-        setMonthLimit(Math.max(0, Math.min(mobile ? 3 : 20, Math.floor((row - (mobile ? 28 : 34) - (mobile ? 12 : 16)) / (mobile ? 13 : 17)))));
+        setMonthLimit(Math.max(0, Math.min(20, Math.floor((row - 34 - 20) / 22))));
+      }
+      if (view === "week" && scroll.current && scroll.current.clientHeight > 0) {
+        const key = `${date}:${mobile}`;
+        if (lastScrollKey.current !== key) {
+          lastScrollKey.current = key;
+          const first = items.filter((item) => item.startTime && days.includes(item.date)).map((item) => Number(item.startTime!.slice(0, 2)) * 60 + Number(item.startTime!.slice(3, 5)));
+          const target = days.includes(today) ? nowMinutes : first.length ? Math.min(...first) : 8 * 60;
+          scroll.current.scrollTop = Math.max(0, (target / 60 - 1) * HOUR);
+        }
       }
     };
     const observer = new ResizeObserver(resize);
@@ -83,42 +169,152 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
     window.addEventListener("resize", resize);
     resize();
     return () => { observer.disconnect(); window.removeEventListener("resize", resize); document.body.style.overflow = previous; };
-  }, [view, mobile]);
-  const month = buildMonthGrid(date.slice(0, 7), today);
-  return <section ref={screen} aria-label={m.calendarView.title} className="calendar-screen">
+  }, [view, mobile, date]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selectedEntries = items
+    .filter((item) => item.date === selectedDate)
+    .sort((a, b) => {
+      const aTimed = a.startTime !== null;
+      const bTimed = b.startTime !== null;
+      if (aTimed && bTimed) return a.startTime!.localeCompare(b.startTime!) || a.id.localeCompare(b.id);
+      if (aTimed !== bTimed) return aTimed ? -1 : 1;
+      if (a.done !== b.done) return a.done ? 1 : -1;
+      return a.id.localeCompare(b.id);
+    });
+  const touchHandlers = {
+    onTouchStart: (e: React.TouchEvent) => {
+      const t = e.touches[0];
+      touch.current = { x: t.clientX, y: t.clientY };
+      moved.current = false;
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      if (touch.current && (Math.abs(e.touches[0].clientX - touch.current.x) > 10 || Math.abs(e.touches[0].clientY - touch.current.y) > 10)) {
+        moved.current = true;
+      }
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (!touch.current) return;
+      const dx = e.changedTouches[0].clientX - touch.current.x;
+      const dy = e.changedTouches[0].clientY - touch.current.y;
+      touch.current = null;
+      if (mobile && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) shift(dx < 0 ? 1 : -1);
+    },
+  };
+  function handleDayKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, iso: string) {
+    const dow = parseIsoDate(iso).dayOfWeek;
+    const mondayOffset = (dow + 6) % 7;
+    let delta: number | null = null;
+    if (e.key === "ArrowLeft") delta = -1;
+    else if (e.key === "ArrowRight") delta = 1;
+    else if (e.key === "ArrowUp") delta = -7;
+    else if (e.key === "ArrowDown") delta = 7;
+    else if (e.key === "Home") delta = -mondayOffset;
+    else if (e.key === "End") delta = 6 - mondayOffset;
+    if (delta === null) return;
+    e.preventDefault();
+    const nextIso = addDaysIso(iso, delta);
+    if (mobile) {
+      pendingFocusDate.current = nextIso;
+      if (nextIso >= month[0].iso && nextIso <= month[41].iso) selectDay(nextIso);
+      else navigate(nextIso, "month");
+    } else {
+      monthGrid.current?.querySelector<HTMLButtonElement>(`button[data-day="${nextIso}"]`)?.focus();
+    }
+  }
+
+  const headingFrom = view === "month" ? date : days[0];
+  const headingTo = days[days.length - 1];
+  const fullHeading = calendarHeading(headingFrom, headingTo, today, view, locale, false);
+  const shortHeading = calendarHeading(headingFrom, headingTo, today, view, locale, true);
+
+  return <section ref={screen} aria-label={m.calendarView.title} className={`calendar-screen ${view === "month" ? "is-month" : "is-week"}`}>
     <header className="calendar-toolbar">
       <h1 className="sr-only">{m.calendarView.title}</h1>
-      <h2 className="calendar-heading">{calendarHeading(view === "month" ? date : days[0], days[days.length - 1], today, view, locale)}</h2>
-      <div className="calendar-switch" aria-label={m.calendarView.viewLabel}>
-        {(["week", "month"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => navigate(date, v)}>{v === "week" ? m.calendarView.week : m.calendarView.month}</button>)}
+      <h2 className="calendar-heading">
+        <span className="calendar-heading-full">{fullHeading}</span>
+        <span className="calendar-heading-short">{shortHeading}</span>
+      </h2>
+      <button type="button" className="calendar-icon" aria-label={view === "week" ? m.calendarView.previousRange : m.calendarView.previousMonth} onClick={() => shift(-1)}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg></button>
+      <button type="button" className="calendar-icon" aria-label={view === "week" ? m.calendarView.nextRange : m.calendarView.nextMonth} onClick={() => shift(1)}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg></button>
+      <button type="button" className="calendar-today" onClick={() => navigate(today)}><span className="calendar-today-pill">{m.calendarView.today}</span></button>
+      <div className="calendar-switch" role="group" aria-label={m.calendarView.viewLabel}>
+        {(["week", "month"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => navigate(selectedDate, v)}><span className="calendar-switch-pill">{v === "week" ? m.calendarView.week : m.calendarView.month}</span></button>)}
       </div>
-      <div className="calendar-navigation">
-        <button type="button" className="button" onClick={() => navigate(today)}>{m.calendarView.today}</button>
-        <button type="button" className="calendar-icon" aria-label={view === "week" ? m.calendarView.previousRange : m.calendarView.previousMonth} onClick={() => shift(-1)}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg></button>
-        <button type="button" className="calendar-icon" aria-label={view === "week" ? m.calendarView.nextRange : m.calendarView.nextMonth} onClick={() => shift(1)}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg></button>
-        <button type="button" className="calendar-icon calendar-add" aria-label={m.calendarView.addAppointment} onClick={() => setEditor({ date, time: "09:00" })}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
-      </div>
+      <button type="button" className="calendar-icon calendar-add" aria-label={m.calendarView.addAppointment} onClick={() => setEditor({ date: selectedDate, time: "09:00" })}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
     </header>
-    {items.length === 0 && <p className="mb-2 text-sm text-muted">{m.calendarView.empty}</p>}
+    {items.length === 0 && <p className="calendar-empty-range mb-2 text-sm text-muted">{m.calendarView.empty}</p>}
     <span className="sr-only" aria-live="polite">{m.calendarView.selectedTime(`${String(Math.floor(selectedHalf / 2)).padStart(2, "0")}:${selectedHalf % 2 ? "30" : "00"}`)}</span>
-    {view === "month" ? <div className="calendar-month calendar-frame">
-      <div className="grid grid-cols-7 border-b border-line">{m.dates.pickerWeekdays.map((d, i) => <div key={d} className={`py-2 text-center text-xs font-semibold ${i === 6 ? "text-sunday" : "text-muted"}`}>{d}</div>)}</div>
-      <div ref={monthGrid} className="calendar-month-grid">{month.map((cell) => {
-        const entries = items.filter((item) => item.date === cell.iso);
-        return <button type="button" key={cell.iso} onClick={() => router.push(`/?date=${cell.iso}`)} aria-label={`${formatFullDateAria(cell.iso, today, entries.length, undefined, locale)}${entries.length ? `. ${entries.map(itemLabel).join("; ")}` : ""}`} className={`calendar-day ${cell.inMonth ? "" : "calendar-other-month"}`}>
-          <span className={`calendar-date ${cell.isToday ? "bg-accent font-bold text-on-accent" : cell.isSunday ? "text-sunday" : ""}`}>{cell.day}</span>
-          <span className="calendar-month-entries" aria-hidden="true">{entries.slice(0, monthLimit).map((item) => <span key={`${item.kind}:${item.id}`} className={`calendar-month-item ${item.startTime ? "is-timed" : "is-untimed"} ${item.done ? "is-done" : ""}`} style={itemStyle(item)}><span className="calendar-month-time">{item.startTime || "—"}</span><span className="calendar-month-title">{item.title}</span></span>)}{entries.length > monthLimit && <span className="calendar-more"><span className="md:hidden">+{entries.length - monthLimit}</span><span className="hidden md:inline">+{m.common.items(entries.length - monthLimit)}</span></span>}</span>
-        </button>;
-      })}</div>
-    </div> : <div className="calendar-frame calendar-week" onTouchStart={(e) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY }; moved.current = false; }} onTouchMove={(e) => { if (touch.current && (Math.abs(e.touches[0].clientX - touch.current.x) > 10 || Math.abs(e.touches[0].clientY - touch.current.y) > 10)) moved.current = true; }} onTouchEnd={(e) => { if (!touch.current) return; const dx = e.changedTouches[0].clientX - touch.current.x; const dy = e.changedTouches[0].clientY - touch.current.y; touch.current = null; if (mobile && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) shift(dx < 0 ? 1 : -1); }}>
+    {view === "month" ? <>
+      <div className="calendar-month calendar-frame" {...touchHandlers}>
+        <div className="grid grid-cols-7 border-b border-line">{m.dates.pickerWeekdays.map((d, i) => <div key={d} className={`py-2 text-center text-xs font-semibold ${i === 6 ? "text-sunday" : "text-muted"}`}>{d}</div>)}</div>
+        <div ref={monthGrid} className="calendar-month-grid">{month.map((cell) => {
+          const entries = items.filter((item) => item.date === cell.iso);
+          const isSelected = cell.iso === selectedDate;
+          const label = mobile
+            ? formatFullDateAria(cell.iso, today, entries.length, undefined, locale)
+            : `${formatFullDateAria(cell.iso, today, entries.length, undefined, locale)}${entries.length ? `. ${entries.map(itemLabel).join("; ")}` : ""}`;
+          return <button type="button" key={cell.iso} data-day={cell.iso} aria-pressed={isSelected} aria-current={cell.isToday ? "date" : undefined} onKeyDown={(e) => handleDayKeyDown(e, cell.iso)} onClick={() => { if (mobile) selectDay(cell.iso); else router.push(`/?date=${cell.iso}`); }} aria-label={label} className={`calendar-day ${cell.inMonth ? "" : "calendar-other-month"} ${cell.isToday ? "is-today" : ""}`}>
+            <span className={`calendar-date ${!cell.isToday && cell.isSunday ? "text-sunday" : ""}`}>{cell.day}</span>
+            <span className="calendar-dots" aria-hidden="true">{entries.slice(0, 3).map((item) => <span key={`${item.kind}:${item.id}`} className={`calendar-dot ${item.done ? "is-done" : ""}`} style={itemStyle(item)} />)}{entries.length > 3 && <span className="calendar-dot-more">{m.calendarView.moreCount(entries.length - 3)}</span>}</span>
+            <span className="calendar-month-entries" aria-hidden="true">{entries.slice(0, monthLimit).map((item) => <span key={`${item.kind}:${item.id}`} className={`calendar-month-item ${item.startTime ? "is-timed" : "is-untimed"} ${item.done ? "is-done" : ""}`} style={itemStyle(item)}><span className="calendar-month-time">{item.startTime || "—"}</span><span className="calendar-month-title">{item.title}</span></span>)}{entries.length > monthLimit && <span className="calendar-more">+{m.common.items(entries.length - monthLimit)}</span>}</span>
+          </button>;
+        })}</div>
+      </div>
+      <section className="calendar-agenda" aria-label={m.calendarView.dayAgendaLabel(formatCalendarDayHeading(selectedDate, today, locale))}>
+        <div className="calendar-agenda-head">
+          <div className="calendar-agenda-meta-head">
+            <h3 className="calendar-agenda-title" aria-live="polite">{formatCalendarDayHeading(selectedDate, today, locale)}</h3>
+            <div className="calendar-agenda-sub">
+              <span className="calendar-agenda-count">{m.common.items(selectedEntries.length)}</span>
+              <Link href={`/?date=${selectedDate}`} prefetch={false} className="calendar-agenda-link">{m.calendarView.openInToday} →</Link>
+            </div>
+          </div>
+          <button type="button" className="calendar-agenda-add" aria-label={m.calendarView.addAppointment} onClick={() => setEditor({ date: selectedDate, time: "09:00" })}><svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+        </div>
+        {selectedEntries.length === 0 ? (
+          <p className="rounded-xl border border-line bg-surface px-4 py-3 text-base text-muted">{m.calendarView.emptyDay}</p>
+        ) : (
+          <ul className="calendar-agenda-list">
+            {selectedEntries.map((item) => {
+              const meta = itemMeta(item);
+              return (
+                <SwipeRow
+                  key={`${item.kind}:${item.id}`}
+                  id={item.id}
+                  title={item.title}
+                  kind={item.kind}
+                  weekly={item.repeatsWeekly}
+                  onCancelOccurrence={() => void handleCancelOccurrence(item)}
+                  className="calendar-agenda-item"
+                >
+                  <button
+                    type="button"
+                    className="calendar-agenda-row"
+                    style={itemStyle(item)}
+                    aria-label={itemLabel(item)}
+                    onClick={() => setEditor({ item })}
+                  >
+                    <time className="calendar-agenda-time">{item.startTime || "—"}</time>
+                    <span className={`calendar-agenda-bar ${item.done ? "is-done" : ""}`} aria-hidden="true" />
+                    <span className="calendar-agenda-body">
+                      <span className={`calendar-agenda-item-title ${item.done ? "is-done" : ""}`}>{item.title}</span>
+                      {meta && <span className="calendar-agenda-item-meta">{meta}</span>}
+                    </span>
+                  </button>
+                </SwipeRow>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </> : <div className="calendar-frame calendar-week" {...touchHandlers}>
       <div className="grid shrink-0 border-b border-line" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0, 1fr))` }}><div />{days.map((day) => { const d = parseIsoDate(day); return <div key={day} className={`border-l border-line p-2 text-center text-sm ${d.dayOfWeek === 0 ? "text-sunday" : ""}`}><span className="block text-xs">{m.dates.weekdaysShort[d.dayOfWeek]}</span><span className={`inline-flex size-8 items-center justify-center rounded-full ${day === today ? "bg-accent font-semibold text-on-accent" : ""}`}>{d.day}</span></div>; })}</div>
-      <div className="calendar-all-day grid border-b border-line" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0, 1fr))` }}><span className="p-1 text-xs text-muted">{m.calendarView.allDay}</span>{days.map((day) => <div key={day} className="min-w-0 border-l border-line p-1">{items.filter((item) => item.date === day && !item.startTime).map((item) => <button key={item.id} type="button" onClick={() => setEditor({ item })} aria-label={itemLabel(item)} style={itemStyle(item)} className={`calendar-untimed block min-h-8 w-full truncate rounded px-1 text-left text-xs ${item.done ? "is-done" : ""}`}>{item.title}{item.done ? ` ${m.calendarView.done}` : ""}</button>)}</div>)}</div>
+      <div className="calendar-all-day grid border-b border-line" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0, 1fr))` }}><span className="p-1 text-xs text-muted">{m.calendarView.allDay}</span>{days.map((day) => <div key={day} className="min-w-0 border-l border-line p-1">{items.filter((item) => item.date === day && !item.startTime).map((item) => <button key={item.id} type="button" onClick={() => setEditor({ item })} aria-label={itemLabel(item)} style={itemStyle(item)} className={`calendar-untimed block min-h-8 w-full truncate rounded px-1 text-left ${item.done ? "is-done" : ""}`}>{item.title}{item.done ? ` ${m.calendarView.done}` : ""}</button>)}</div>)}</div>
       <div ref={scroll} className="calendar-hours"><div className="grid" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0, 1fr))` }}><div className="relative" style={{ height: HOUR * 24 }}>{Array.from({ length: 24 }, (_, h) => <span key={h} className="absolute right-1 text-xs text-muted tabular-nums" style={{ top: h * HOUR }}>{String(h).padStart(2, "0")}:00</span>)}</div>{days.map((day) => <div key={day} tabIndex={0} role="group" onFocus={(e) => { if (e.target !== e.currentTarget) return; const viewport = scroll.current; if (viewport) { const y = selectedHalf * HOUR / 2; if (y < viewport.scrollTop || y + HOUR / 2 > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = Math.max(0, y - HOUR); } }} aria-label={m.calendarView.selectedSlot(formatFullDateAria(day, today, undefined, undefined, locale), String(Math.floor(selectedHalf / 2)).padStart(2, "0"), selectedHalf % 2 ? "30" : "00")} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const next = Math.max(0, Math.min(47, selectedHalf + (e.key === "ArrowDown" ? 1 : -1))); setSelectedHalf(next); const viewport = scroll.current; if (viewport) { const y = next * HOUR / 2; if (y < viewport.scrollTop) viewport.scrollTop = y; else if (y + HOUR / 2 > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = y + HOUR / 2 - viewport.clientHeight; } } else if (e.key === "Enter") { e.preventDefault(); setEditor({ date: day, time: `${String(Math.floor(selectedHalf / 2)).padStart(2, "0")}:${selectedHalf % 2 ? "30" : "00"}` }); } }} className="group relative border-l border-line" style={{ height: HOUR * 24 }}><div aria-hidden="true" className="pointer-events-none absolute left-0 z-20 hidden w-full border-2 border-accent group-focus:block" style={{ top: selectedHalf * HOUR / 2, height: HOUR / 2 }} />{Array.from({ length: 48 }, (_, half) => <button key={half} type="button" tabIndex={-1} aria-label={m.calendarView.addAppointmentAt(formatFullDateAria(day, today, undefined, undefined, locale), String(Math.floor(half / 2)).padStart(2, "0"), half % 2 ? "30" : "00")} className={`absolute left-0 w-full hover:bg-surface-2 ${half % 2 === 0 ? "border-t border-line" : ""}`} style={{ top: half * HOUR / 2, height: HOUR / 2 }} onClick={() => { if (!moved.current) setEditor({ date: day, time: `${String(Math.floor(half / 2)).padStart(2, "0")}:${half % 2 ? "30" : "00"}` }); moved.current = false; }} />)}{layoutCalendarItems(items, day).map(({ item, start, end, travelEnd, lane, lanes }) => {
         const travelHeight = (travelEnd - start) / 60 * HOUR;
         const appointmentHeight = (end - travelEnd) / 60 * HOUR;
         return <button key={`${item.kind}:${item.id}`} type="button" onClick={() => setEditor({ item })} aria-label={itemLabel(item)} className={`calendar-block ${item.done ? "is-done" : ""}`} style={{ ...itemStyle(item), top: start / 60 * HOUR, height: Math.max(18, (end - start) / 60 * HOUR), left: `${lane / lanes * 100}%`, width: `${100 / lanes}%` }}>
           {travelHeight > 0 && <span className="calendar-travel" style={{ height: travelHeight }}>{travelHeight >= 16 && <span>{m.calendarView.leave(item.leaveTime!)}</span>}</span>}
-          {appointmentHeight > 0 && <span className={`calendar-appointment ${appointmentHeight <= 34 ? "is-short" : ""}`} style={{ top: travelHeight }}><span className="calendar-start">{item.startTime}</span><span className="calendar-block-title">{item.title}{item.done ? ` ${m.calendarView.done}` : ""}</span></span>}
+          {appointmentHeight > 0 && <span className={`calendar-appointment ${appointmentHeight <= 36 ? "is-short" : ""}`} style={{ top: travelHeight }}><span className="calendar-start">{item.startTime}</span><span className="calendar-block-title">{item.title}{item.done ? ` ${m.calendarView.done}` : ""}</span></span>}
         </button>;
       })}{day === today && <div aria-label={m.calendarView.currentTime} className="pointer-events-none absolute z-20 w-full border-t-2 border-danger" style={{ top: clock / 60 * HOUR }} />}</div>)}</div></div>
     </div>}

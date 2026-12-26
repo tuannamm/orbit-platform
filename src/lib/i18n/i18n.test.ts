@@ -73,7 +73,21 @@ test("calendar headings retain both years across New Year and share month names 
   assert.equal(calendarHeading("2026-12-28", "2027-01-03", "2026-12-25", "week", "en"), "28 December, 2026 – 3 January, 2027");
   assert.equal(calendarHeading("2025-12-29", "2026-01-04", "2026-12-25", "week", "en"), "29 December, 2025 – 4 January, 2026");
   assert.equal(calendarHeading("2026-12-21", "2026-12-27", "2026-12-25", "week", "en"), "21 – 27 December");
+  assert.equal(calendarHeading("2026-12-21", "2026-12-27", "2026-12-25", "month", "en", true), "Dec");
+  assert.equal(calendarHeading("2026-09-01", "2026-09-30", "2026-12-25", "month", "en", true), "Sept");
   assert.equal(calendarHeading("2026-12-21", "2026-12-27", "2026-12-25", "month", "vi"), "Tháng 12");
+  assert.equal(calendarHeading("2026-12-26", "2026-12-28", "2026-12-25", "week", "vi", true), "26–28/12");
+  assert.equal(calendarHeading("2026-12-30", "2027-01-01", "2026-12-25", "week", "vi", true), "30/12/2026–1/1, 2027");
+});
+
+test("calendar selected day headings format today, weekday, and other years", async () => {
+  const { formatCalendarDayHeading } = await import("./format.ts");
+  assert.equal(formatCalendarDayHeading("2026-12-26", "2026-12-26", "en"), "Today, 26 December");
+  assert.equal(formatCalendarDayHeading("2026-12-27", "2026-12-26", "en"), "Sunday, 27 December");
+  assert.equal(formatCalendarDayHeading("2027-01-01", "2026-12-26", "en"), "Friday, 1 January 2027");
+  assert.equal(formatCalendarDayHeading("2026-12-26", "2026-12-26", "vi"), "Hôm nay, 26/12");
+  assert.equal(formatCalendarDayHeading("2026-12-27", "2026-12-26", "vi"), "Chủ Nhật, 27/12");
+  assert.equal(formatCalendarDayHeading("2027-01-01", "2026-12-26", "vi"), "Thứ Sáu, 01/01/2027");
 });
 test("durations and countdowns use complete localized messages", () => {
   assert.equal(formatDuration(90, "en"), "1 h 30 min");

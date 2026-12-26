@@ -103,6 +103,13 @@ export const vi: Messages = {
     selectedSlot: (date: string | number, hour: string | number, minute: string | number) => `${date}. Đang chọn ${hour}:${minute}. Dùng phím lên xuống để chọn giờ, Enter để thêm lịch hẹn.`,
     addAppointmentAt: (date: string | number, hour: string | number, minute: string | number) => `Thêm lịch hẹn ${date} lúc ${hour}:${minute}`,
     currentTime: "Giờ hiện tại",
+    openInToday: "Mở ở Hôm nay",
+    emptyDay: "Chưa có mục nào trong ngày này.",
+    travelDuration: (duration: string) => `${duration} di chuyển`,
+    moreCount: (count: number) => `+${count}`,
+    dayAgendaLabel: (date: string) => `Danh sách ngày ${date}`,
+    cancelOccurrence: "Hủy buổi này",
+    occurrenceCanceled: (title: string) => `Đã hủy buổi "${title}".`,
   },
   clearData: {
     categoriesReset: "Các category sẽ được đặt lại về mặc định.",
