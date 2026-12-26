@@ -758,6 +758,8 @@ export function ChecklistEditor({
       try {
         const outcome = await raceWithTimeout(callTaskAction(() => addChecklistItems(taskId, payload), ACTION_ERROR.save));
         if (outcome.timedOut) {
+          draftRef.current = restoreTextOnError;
+          setDraft(restoreTextOnError);
           setAddOpen(true);
           setError({ message: m.reviewContract.timeout, unauthenticated: false });
           return false;
@@ -972,7 +974,12 @@ export function ChecklistEditor({
               if (event.key === "Escape") {
                 event.preventDefault();
                 event.stopPropagation();
+                draftRef.current = "";
+                setDraft("");
+                deferredBlurRef.current = false;
+                if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
                 setAddOpen(false);
+                requestAnimationFrame(() => editorRef.current?.querySelector<HTMLButtonElement>("[data-checklist-toggle-add]")?.focus({ preventScroll: true }));
                 return;
               }
               if (event.key !== "Enter" || event.shiftKey) return;
