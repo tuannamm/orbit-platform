@@ -80,9 +80,9 @@ export const vi: Messages = {
   matrix: {
     emptyToday: "Hôm nay không có việc chưa xong.",
     showAll: "Xem tất cả việc",
-    title: "Ma trận",
+    title: "Ưu tiên",
     views: "Các chế độ xem Inbox",
-    scope: "Phạm vi việc trong ma trận",
+    scope: "Phạm vi công việc theo mức ưu tiên",
     all: "Tất cả",
     today: "Hôm nay",
     important: "Quan trọng",
