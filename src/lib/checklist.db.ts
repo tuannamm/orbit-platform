@@ -371,3 +371,30 @@ test("delete task undo, export, and clear data handle checklists", async (t) => 
   assert((await x.actionsA.clear()).ok);
   assert.equal((await exportData(x.a, now)).tasks.length, 0);
 });
+
+test("reorder checklist across distance > 1 is idempotent and survives concurrent edits in another tab", async (t) => {
+  const x = await setup(t);
+  const taskId = crypto.randomUUID();
+  assert((await x.actionsA.addTask(form({ id: taskId, title: "Reorder me", durationMinutes: "30" }))).ok);
+  const ids = Array.from({ length: 5 }, () => crypto.randomUUID());
+  unwrap(await x.actionsA.addChecklistItems(taskId, ids.map((id, i) => ({ id, text: `Item ${i + 1}` }))));
+
+  // Tab 1 drags Item 5 (index 4) up before Item 2 (index 1); repeat call changes nothing.
+  const movedUp = unwrap(await x.actionsA.moveChecklistItem(taskId, ids[4], "up", ids[1]));
+  assert.deepEqual(movedUp.items.map((i) => i.id), [ids[0], ids[4], ids[1], ids[2], ids[3]]);
+  const repeatUp = unwrap(await x.actionsA.moveChecklistItem(taskId, ids[4], "up", ids[1]));
+  assert.deepEqual(repeatUp.items.map((i) => i.id), [ids[0], ids[4], ids[1], ids[2], ids[3]]);
+
+  // Tab 2 deletes Item 3 and adds Item 6 while Tab 1 still holds stale order and drags Item 1 down after Item 4.
+  unwrap(await x.actionsA.deleteChecklistItem(taskId, ids[2]));
+  const id6 = crypto.randomUUID();
+  unwrap(await x.actionsA.addChecklistItems(taskId, [{ id: id6, text: "Item 6" }]));
+  const movedDown = unwrap(await x.actionsA.moveChecklistItem(taskId, ids[0], "down", ids[3]));
+  assert.deepEqual(movedDown.items.map((i) => i.id), [ids[4], ids[1], ids[3], ids[0], id6]);
+
+  // Repeated send changes nothing; moving over a deleted item is a safe no-op.
+  const repeatDown = unwrap(await x.actionsA.moveChecklistItem(taskId, ids[0], "down", ids[3]));
+  assert.deepEqual(repeatDown.items.map((i) => i.id), [ids[4], ids[1], ids[3], ids[0], id6]);
+  const staleOver = unwrap(await x.actionsA.moveChecklistItem(taskId, ids[4], "down", ids[2]));
+  assert.deepEqual(staleOver.items.map((i) => i.id), [ids[4], ids[1], ids[3], ids[0], id6]);
+});

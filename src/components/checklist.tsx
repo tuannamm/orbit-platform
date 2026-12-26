@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addChecklistItems,
   applySeriesChanges,
@@ -21,12 +21,35 @@ import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
 
 const CHECKLIST_LIMIT = 50;
 const CHECKLIST_TEXT_MAX = 200;
+const AUTO_SCROLL_EDGE_PX = 56;
+const AUTO_SCROLL_MAX_STEP = 12;
 
 function splitLines(raw: string): string[] {
   return raw
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
+}
+
+function findScrollContainer(el: HTMLElement | null): HTMLElement | null {
+  let node = el?.parentElement ?? null;
+  while (node) {
+    const style = getComputedStyle(node);
+    if ((style.overflowY === "auto" || style.overflowY === "scroll") && node.scrollHeight > node.clientHeight) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function getScrollTop(container: HTMLElement | null): number {
+  return container ? container.scrollTop : window.scrollY;
+}
+
+function scrollByDelta(container: HTMLElement | null, delta: number) {
+  if (container) container.scrollTop += delta;
+  else window.scrollBy(0, delta);
 }
 
 function ListIcon({ className = "size-3.5 shrink-0" }: { className?: string }) {
@@ -43,6 +66,19 @@ function ListIcon({ className = "size-3.5 shrink-0" }: { className?: string }) {
     >
       <path d="M9 6h11M9 12h11M9 18h11" />
       <path d="M4 6h.01M4 12h.01M4 18h.01" />
+    </svg>
+  );
+}
+
+function GripIcon() {
+  return (
+    <svg className="size-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <circle cx="7" cy="5" r="1.5" />
+      <circle cx="13" cy="5" r="1.5" />
+      <circle cx="7" cy="10" r="1.5" />
+      <circle cx="13" cy="10" r="1.5" />
+      <circle cx="7" cy="15" r="1.5" />
+      <circle cx="13" cy="15" r="1.5" />
     </svg>
   );
 }
@@ -84,27 +120,52 @@ function offerSeriesApply(
   );
 }
 
+type DragVisual = {
+  itemId: string;
+  fromIndex: number;
+  overIndex: number;
+  deltaY: number;
+  shiftPx: number;
+};
+
+type ActiveDrag = {
+  pointerId: number;
+  itemId: string;
+  fromIndex: number;
+  overIndex: number;
+  startY: number;
+  lastClientY: number;
+  startScrollTop: number;
+  scrollContainer: HTMLElement | null;
+  dragHeight: number;
+  startMid: number;
+  baseMids: number[];
+  rafId: number | null;
+};
+
 function ChecklistRow({
   item,
   index,
   total,
-  menuOpen,
-  onToggleMenu,
-  onCloseMenu,
+  rowRef,
+  gripRef,
+  dragVisual,
+  onStartDrag,
   onToggle,
   onRename,
-  onMove,
+  onMoveTo,
   onDelete,
 }: {
   item: ChecklistItem;
   index: number;
   total: number;
-  menuOpen: boolean;
-  onToggleMenu: () => void;
-  onCloseMenu: () => void;
+  rowRef: (el: HTMLDivElement | null) => void;
+  gripRef: (el: HTMLButtonElement | null) => void;
+  dragVisual: DragVisual | null;
+  onStartDrag: (event: React.PointerEvent<HTMLButtonElement>, item: ChecklistItem, index: number) => void;
   onToggle: (done: boolean) => void;
   onRename: (text: string) => Promise<boolean>;
-  onMove: (direction: "up" | "down") => void;
+  onMoveTo: (toIndex: number, announce: boolean) => void;
   onDelete: () => void;
 }) {
   const m = useMessages();
@@ -114,7 +175,6 @@ function ChecklistRow({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const previousTap = useRef<TitleTap | null>(null);
   const openedByTap = useRef(false);
-  const menuRef = useRef<HTMLDivElement>(null);
   const dirty = renaming && draft.trim() !== item.text;
 
   useEffect(() => {
@@ -126,30 +186,7 @@ function ChecklistRow({
     el.setSelectionRange(el.value.length, el.value.length);
   }, [renaming]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    function onPointerDown(event: PointerEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        onCloseMenu();
-      }
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onCloseMenu();
-      }
-    }
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [menuOpen, onCloseMenu]);
-
   function startRename(byTap = false) {
-    onCloseMenu();
     setDraft(item.text);
     openedByTap.current = byTap;
     setRenaming(true);
@@ -177,8 +214,63 @@ function ChecklistRow({
     }
   }
 
+  const isDragging = dragVisual?.itemId === item.id;
+  let shiftY = 0;
+  if (dragVisual && !isDragging) {
+    const { fromIndex, overIndex, shiftPx } = dragVisual;
+    if (fromIndex < overIndex && index > fromIndex && index <= overIndex) {
+      shiftY = -shiftPx;
+    } else if (fromIndex > overIndex && index >= overIndex && index < fromIndex) {
+      shiftY = shiftPx;
+    }
+  }
+
+  const rowStyle: React.CSSProperties | undefined = isDragging
+    ? { transform: `translate3d(0, ${dragVisual.deltaY}px, 0)`, zIndex: 10 }
+    : dragVisual
+      ? { transform: `translate3d(0, ${shiftY}px, 0)` }
+      : undefined;
+
   return (
-    <div className="relative flex min-h-11 items-center border-b border-line/70 last:border-b-0">
+    <div
+      ref={rowRef}
+      data-checklist-item={item.id}
+      data-dragging={isDragging ? "" : undefined}
+      style={rowStyle}
+      className={`relative flex min-h-11 items-center border-b border-line/70 last:border-b-0 ${
+        isDragging
+          ? "rounded-lg bg-surface shadow-md ring-1 ring-accent/40"
+          : dragVisual
+            ? "transition-transform duration-150 motion-reduce:transition-none"
+            : ""
+      }`}
+    >
+      <button
+        ref={gripRef}
+        type="button"
+        data-checklist-grip=""
+        aria-label={m.checklist.dragLabel(item.text)}
+        disabled={total <= 1}
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          onStartDrag(event, item, index);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowUp" && index > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+            onMoveTo(index - 1, true);
+          } else if (event.key === "ArrowDown" && index < total - 1) {
+            event.preventDefault();
+            event.stopPropagation();
+            onMoveTo(index + 1, true);
+          }
+        }}
+        className="flex size-11 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink active:cursor-grabbing disabled:cursor-default disabled:opacity-35"
+      >
+        <GripIcon />
+      </button>
+
       <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
         <input
           type="checkbox"
@@ -270,80 +362,21 @@ function ChecklistRow({
         )}
       </div>
 
-      <div ref={menuRef} className="relative flex shrink-0 items-center">
-        <button
-          type="button"
-          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink"
-          aria-label={m.checklist.itemMenu(item.text)}
-          aria-expanded={menuOpen}
-          aria-haspopup="menu"
-          onClick={(event) => {
-            event.stopPropagation();
-            onToggleMenu();
-          }}
-        >
-          <svg className="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="12" cy="5" r="1.8" />
-            <circle cx="12" cy="12" r="1.8" />
-            <circle cx="12" cy="19" r="1.8" />
-          </svg>
-        </button>
-
-        {menuOpen && (
-          <div
-            role="menu"
-            className="absolute right-11 top-1 z-20 flex w-max flex-col rounded-xl border border-line bg-surface p-1 shadow-lg"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              disabled={index === 0}
-              className="flex min-h-11 w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3 text-left text-sm text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"
-              onClick={(event) => {
-                event.stopPropagation();
-                onCloseMenu();
-                onMove("up");
-              }}
-            >
-              <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path d="m18 15-6-6-6 6" />
-              </svg>
-              {m.checklist.moveUp}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={index === total - 1}
-              className="flex min-h-11 w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3 text-left text-sm text-ink hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"
-              onClick={(event) => {
-                event.stopPropagation();
-                onCloseMenu();
-                onMove("down");
-              }}
-            >
-              <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-              {m.checklist.moveDown}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="flex min-h-11 w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3 text-left text-sm text-danger hover:bg-surface-2"
-              onClick={(event) => {
-                event.stopPropagation();
-                onCloseMenu();
-                onDelete();
-              }}
-            >
-              <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-              {m.checklist.delete}
-            </button>
-          </div>
-        )}
-      </div>
+      <button
+        type="button"
+        data-checklist-delete=""
+        className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-danger"
+        aria-label={m.checklist.deleteLabel(item.text)}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDelete();
+        }}
+      >
+        <svg className="size-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
     </div>
   );
 }
@@ -362,8 +395,16 @@ export function ChecklistEditor({
   const [error, setError] = useState<InlineError | null>(null);
   const [adding, setAdding] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [dragVisual, setDragVisual] = useState<DragVisual | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+
   const addRef = useRef<HTMLTextAreaElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const gripRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const focusGripIdRef = useRef<string | null>(null);
+  const dragRef = useRef<ActiveDrag | null>(null);
+  const itemsRef = useRef(items);
   const pendingDraftIds = useRef<Map<string, string>>(new Map());
   const restoreFocus = useRef(false);
   const submittingRef = useRef(false);
@@ -372,14 +413,16 @@ export function ChecklistEditor({
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftRef = useRef(draft);
   const addingRef = useRef(adding);
+
+  useEffect(() => { itemsRef.current = items; }, [items]);
   useEffect(() => { draftRef.current = draft; }, [draft]);
   useEffect(() => { addingRef.current = adding; }, [adding]);
 
-  // Sync from server props when the task refreshes and no write is currently in flight.
+  // Sync from server props when the task refreshes and no write/drag is currently in flight.
   const [prevInitial, setPrevInitial] = useState(initialItems);
   if (prevInitial !== initialItems) {
     setPrevInitial(initialItems);
-    if (!adding && Array.isArray(initialItems)) {
+    if (!adding && !dragVisual && Array.isArray(initialItems)) {
       setItems(initialItems);
     }
   }
@@ -396,6 +439,13 @@ export function ChecklistEditor({
       addRef.current?.focus({ preventScroll: true });
     }
   }, [adding]);
+
+  useEffect(() => {
+    const id = focusGripIdRef.current;
+    if (!id) return;
+    focusGripIdRef.current = null;
+    gripRefs.current.get(id)?.focus({ preventScroll: true });
+  }, [items]);
 
   const doneCount = items.reduce((acc, item) => acc + (item.done ? 1 : 0), 0);
   const hasItems = items.length > 0;
@@ -449,6 +499,207 @@ export function ChecklistEditor({
       document.removeEventListener("pointercancel", onPointerEnd, true);
     };
   }, [addOpen]);
+
+  const handleMoveTo = useCallback(async (item: ChecklistItem, fromIndex: number, toIndex: number, announce: boolean) => {
+    const previous = itemsRef.current;
+    if (fromIndex < 0 || toIndex < 0 || fromIndex >= previous.length || toIndex >= previous.length || fromIndex === toIndex) {
+      return;
+    }
+    const direction = toIndex < fromIndex ? "up" : "down";
+    const overId = previous[toIndex].id;
+    const optimistic = [...previous];
+    const [moved] = optimistic.splice(fromIndex, 1);
+    optimistic.splice(toIndex, 0, moved);
+
+    setError(null);
+    if (announce) {
+      focusGripIdRef.current = item.id;
+      setAnnouncement(m.checklist.movedPosition(item.text, toIndex + 1, previous.length));
+    }
+    setItems(optimistic);
+
+    const result = await callTaskAction(() => moveChecklistItem(taskId, item.id, direction, overId), ACTION_ERROR.update);
+    if (!result.ok) {
+      setItems(previous);
+      setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
+      return;
+    }
+    setItems(result.data.items);
+    offerSeriesApply(notify, m, m.checklist.updated, result.data.seriesApply);
+  }, [m, notify, taskId]);
+
+  const cleanupDragRef = useRef<() => void>(() => {});
+
+  const updateDragPosition = useCallback((drag: ActiveDrag) => {
+    const currentScrollTop = getScrollTop(drag.scrollContainer);
+    const deltaY = (drag.lastClientY - drag.startY) + (currentScrollTop - drag.startScrollTop);
+    const draggedMid = drag.startMid + deltaY;
+
+    let overIndex = drag.fromIndex;
+    if (draggedMid < drag.startMid) {
+      for (let i = drag.fromIndex - 1; i >= 0; i--) {
+        if (draggedMid < drag.baseMids[i]) overIndex = i;
+        else break;
+      }
+    } else if (draggedMid > drag.startMid) {
+      for (let i = drag.fromIndex + 1; i < drag.baseMids.length; i++) {
+        if (draggedMid > drag.baseMids[i]) overIndex = i;
+        else break;
+      }
+    }
+
+    drag.overIndex = overIndex;
+    setDragVisual({
+      itemId: drag.itemId,
+      fromIndex: drag.fromIndex,
+      overIndex,
+      deltaY,
+      shiftPx: drag.dragHeight,
+    });
+  }, []);
+
+  const finishDrag = useCallback((commit: boolean) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    if (drag.rafId !== null) cancelAnimationFrame(drag.rafId);
+    cleanupDragRef.current();
+    setDragVisual(null);
+    if (!commit || drag.overIndex === drag.fromIndex) return;
+    const item = itemsRef.current[drag.fromIndex];
+    if (!item || item.id !== drag.itemId) return;
+    void handleMoveTo(item, drag.fromIndex, drag.overIndex, false);
+  }, [handleMoveTo]);
+
+  useEffect(() => {
+    return () => {
+      if (dragRef.current) {
+        if (dragRef.current.rafId !== null) cancelAnimationFrame(dragRef.current.rafId);
+        dragRef.current = null;
+        cleanupDragRef.current();
+      }
+    };
+  }, []);
+
+  function startDrag(event: React.PointerEvent<HTMLButtonElement>, item: ChecklistItem, fromIndex: number) {
+    if (items.length <= 1) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (!event.isPrimary) {
+      finishDrag(false);
+      return;
+    }
+    if (dragRef.current) {
+      finishDrag(false);
+      return;
+    }
+
+    const rowEl = rowRefs.current.get(item.id);
+    if (!rowEl) return;
+
+    const scrollContainer = findScrollContainer(listRef.current);
+    const startScrollTop = getScrollTop(scrollContainer);
+    const baseMids = items.map((entry) => {
+      const el = rowRefs.current.get(entry.id);
+      if (!el) return 0;
+      const r = el.getBoundingClientRect();
+      return r.top + r.height / 2 + startScrollTop;
+    });
+    const dragHeight = rowEl.getBoundingClientRect().height;
+    const drag: ActiveDrag = {
+      pointerId: event.pointerId,
+      itemId: item.id,
+      fromIndex,
+      overIndex: fromIndex,
+      startY: event.clientY,
+      lastClientY: event.clientY,
+      startScrollTop,
+      scrollContainer,
+      dragHeight,
+      startMid: baseMids[fromIndex],
+      baseMids,
+      rafId: null,
+    };
+    dragRef.current = drag;
+
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch { /* Pointer capture may be unavailable in synthetic tests. */ }
+
+    const tickAutoScroll = () => {
+      const active = dragRef.current;
+      if (!active || active.pointerId !== drag.pointerId) return;
+      const bounds = active.scrollContainer
+        ? active.scrollContainer.getBoundingClientRect()
+        : { top: 0, bottom: window.innerHeight };
+      let step = 0;
+      if (active.lastClientY < bounds.top + AUTO_SCROLL_EDGE_PX) {
+        const ratio = Math.min(1, (bounds.top + AUTO_SCROLL_EDGE_PX - active.lastClientY) / AUTO_SCROLL_EDGE_PX);
+        step = -Math.ceil(ratio * AUTO_SCROLL_MAX_STEP);
+      } else if (active.lastClientY > bounds.bottom - AUTO_SCROLL_EDGE_PX) {
+        const ratio = Math.min(1, (active.lastClientY - (bounds.bottom - AUTO_SCROLL_EDGE_PX)) / AUTO_SCROLL_EDGE_PX);
+        step = Math.ceil(ratio * AUTO_SCROLL_MAX_STEP);
+      }
+      if (step !== 0) {
+        scrollByDelta(active.scrollContainer, step);
+        updateDragPosition(active);
+      }
+      active.rafId = requestAnimationFrame(tickAutoScroll);
+    };
+    drag.rafId = requestAnimationFrame(tickAutoScroll);
+
+    const onMove = (e: PointerEvent) => {
+      const active = dragRef.current;
+      if (!active || e.pointerId !== active.pointerId) return;
+      active.lastClientY = e.clientY;
+      updateDragPosition(active);
+    };
+    const onUp = (e: PointerEvent) => {
+      const active = dragRef.current;
+      if (!active || e.pointerId !== active.pointerId) return;
+      active.lastClientY = e.clientY;
+      updateDragPosition(active);
+      finishDrag(true);
+    };
+    const onCancel = (e: PointerEvent) => {
+      const active = dragRef.current;
+      if (!active || e.pointerId !== active.pointerId) return;
+      finishDrag(false);
+    };
+    const onSecondPointer = (e: PointerEvent) => {
+      const active = dragRef.current;
+      if (!active || e.pointerId === active.pointerId) return;
+      finishDrag(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        finishDrag(false);
+      }
+    };
+
+    cleanupDragRef.current = () => {
+      document.removeEventListener("pointermove", onMove, true);
+      document.removeEventListener("pointerup", onUp, true);
+      document.removeEventListener("pointercancel", onCancel, true);
+      document.removeEventListener("pointerdown", onSecondPointer, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+
+    document.addEventListener("pointermove", onMove, true);
+    document.addEventListener("pointerup", onUp, true);
+    document.addEventListener("pointercancel", onCancel, true);
+    document.addEventListener("pointerdown", onSecondPointer, true);
+    document.addEventListener("keydown", onKeyDown, true);
+
+    setDragVisual({
+      itemId: item.id,
+      fromIndex,
+      overIndex: fromIndex,
+      deltaY: 0,
+      shiftPx: dragHeight,
+    });
+  }
 
   async function submitLines(
     lines: string[],
@@ -521,29 +772,8 @@ export function ChecklistEditor({
     return true;
   }
 
-  async function handleMove(item: ChecklistItem, direction: "up" | "down") {
-    const previous = items;
-    const index = items.findIndex((entry) => entry.id === item.id);
-    const swapWith = direction === "up" ? index - 1 : index + 1;
-    if (index === -1 || swapWith < 0 || swapWith >= items.length) return;
-    const overId = items[swapWith].id;
-    const optimistic = [...items];
-    [optimistic[index], optimistic[swapWith]] = [optimistic[swapWith], optimistic[index]];
-    setError(null);
-    setItems(optimistic);
-    const result = await callTaskAction(() => moveChecklistItem(taskId, item.id, direction, overId), ACTION_ERROR.update);
-    if (!result.ok) {
-      setItems(previous);
-      setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
-      return;
-    }
-    setItems(result.data.items);
-    offerSeriesApply(notify, m, m.checklist.updated, result.data.seriesApply);
-  }
-
   async function handleDelete(item: ChecklistItem) {
     const previous = items;
-    setOpenMenuId(null);
     setError(null);
     setItems((current) => current.filter((entry) => entry.id !== item.id));
     const result = await callTaskAction(() => deleteChecklistItem(taskId, item.id), ACTION_ERROR.delete);
@@ -588,6 +818,10 @@ export function ChecklistEditor({
 
   return (
     <div className="flex flex-col gap-1" data-checklist={isEmpty ? "empty" : "filled"}>
+      <span role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
+
       <div className="flex min-h-11 items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-ink">{m.checklist.title}</span>
@@ -616,19 +850,26 @@ export function ChecklistEditor({
       </div>
 
       {hasItems && (
-        <div className="rounded-xl border border-line bg-surface">
+        <div ref={listRef} className="rounded-xl border border-line bg-surface">
           {items.map((item, index) => (
             <ChecklistRow
               key={item.id}
               item={item}
               index={index}
               total={items.length}
-              menuOpen={openMenuId === item.id}
-              onToggleMenu={() => setOpenMenuId((current) => (current === item.id ? null : item.id))}
-              onCloseMenu={() => setOpenMenuId(null)}
+              rowRef={(el) => {
+                if (el) rowRefs.current.set(item.id, el);
+                else rowRefs.current.delete(item.id);
+              }}
+              gripRef={(el) => {
+                if (el) gripRefs.current.set(item.id, el);
+                else gripRefs.current.delete(item.id);
+              }}
+              dragVisual={dragVisual}
+              onStartDrag={startDrag}
               onToggle={(done) => void handleToggle(item, done)}
               onRename={(text) => handleRename(item, text)}
-              onMove={(direction) => void handleMove(item, direction)}
+              onMoveTo={(toIndex, announce) => void handleMoveTo(item, index, toIndex, announce)}
               onDelete={() => void handleDelete(item)}
             />
           ))}

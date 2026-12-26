@@ -135,4 +135,20 @@ test("reorderChecklistItem is idempotent and handles stale neighbours safely", (
   const shiftedDown = reorderChecklistItem([a, x, b, c], a.id, "down", b.id);
   assert.deepEqual(shiftedDown?.map((i) => i.id), [x.id, b.id, a.id, c.id]);
   assert.equal(reorderChecklistItem(shiftedDown!, a.id, "down", b.id), null);
+
+  // Distances greater than one: move last item to first, and first item to last.
+  const d = { id: "550e8400-e29b-41d4-a716-446655440005", text: "D", done: false };
+  const e = { id: "550e8400-e29b-41d4-a716-446655440006", text: "E", done: false };
+  const farUp = reorderChecklistItem([a, b, c, d, e], e.id, "up", a.id);
+  assert.deepEqual(farUp?.map((i) => i.id), [e.id, a.id, b.id, c.id, d.id]);
+  assert.equal(reorderChecklistItem(farUp!, e.id, "up", a.id), null);
+
+  const farDown = reorderChecklistItem([a, b, c, d, e], a.id, "down", e.id);
+  assert.deepEqual(farDown?.map((i) => i.id), [b.id, c.id, d.id, e.id, a.id]);
+  assert.equal(reorderChecklistItem(farDown!, a.id, "down", e.id), null);
+
+  // Middle jump while another tab deleted an item in between.
+  const midJumpAfterDelete = reorderChecklistItem([a, b, d, e], e.id, "up", b.id);
+  assert.deepEqual(midJumpAfterDelete?.map((i) => i.id), [a.id, e.id, b.id, d.id]);
+  assert.equal(reorderChecklistItem(midJumpAfterDelete!, e.id, "up", b.id), null);
 });
