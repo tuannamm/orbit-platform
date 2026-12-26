@@ -887,7 +887,7 @@ export const en = {
     addTaskSave: "Add",
     addTaskClose: "Done",
     taskAdded: "Task added.",
-    dragHint: "Drag to reorder. Use up and down to reorder or left and right to change stages.",
+    dragHint: "Hold the task title and drag to reorder. Swipe left to delete. Use up and down to reorder or left and right to change stages.",
     taskMoved: "Task moved.",
     emptyStage: "No tasks in this stage.",
     emptyProject: "No tasks in this project yet.",

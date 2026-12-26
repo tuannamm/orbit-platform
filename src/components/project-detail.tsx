@@ -358,7 +358,7 @@ export function ProjectDetailView({
     });
   }
 
-  const { grip, dragging } = useProjectDrag(project, pending, handleMoveTask);
+  const { reorder, dragging } = useProjectDrag(project, pending, handleMoveTask);
 
   function renderTaskRow(task: Task, stageId: string | null, index: number) {
     const isNext = project.nextTask?.id === task.id;
@@ -375,7 +375,7 @@ export function ProjectDetailView({
             </span>
           ) : undefined
         }
-        trailing={grip(task, stageId, index)}
+        reorder={reorder(task, stageId, index)}
       />
     );
   }

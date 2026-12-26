@@ -14,6 +14,7 @@ import { taskPriority } from "@/lib/matrix";
 
 import { TravelSelect } from "@/components/travel-select";
 import { EstimateInput, isEstimateErrorKey } from "@/components/estimate-input";
+import type { ProjectReorder } from "./project-drag";
 import { SwipeRow } from "@/components/swipe-row";
 import { CategoryPicker } from "@/components/category-picker";
 import { CategoryLabel } from "@/components/category-label";
@@ -414,7 +415,7 @@ export function TaskEditorForm({
   );
 }
 
-export function TaskItem({ task, today, actions, badge, trailing, showProject = true }: { task: Task; today: string; actions?: React.ReactNode; badge?: React.ReactNode; trailing?: React.ReactNode; showProject?: boolean }) {
+export function TaskItem({ task, today, actions, badge, reorder, showProject = true }: { task: Task; today: string; actions?: React.ReactNode; badge?: React.ReactNode; reorder?: ProjectReorder; showProject?: boolean }) {
   const m = useMessages();
   const projects = useProjectChoices();
   const projectName = task.projectName === undefined ? projects.find(project => project.id === task.projectId)?.name : task.projectName;
@@ -459,7 +460,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
   }
 
   return (
-    <SwipeRow editing={editing} id={task.id} title={task.title} kind="task" className={pending ? "opacity-60" : undefined}>
+    <SwipeRow reorder={reorder} editing={editing} id={task.id} title={task.title} kind="task" className={pending ? "opacity-60" : undefined}>
       <div className="flex items-start gap-2 px-2 py-2">
         <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
           <input
@@ -525,7 +526,6 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
           )}
           />
           <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
-          {!editing && trailing}
         </div>
       </div>
 

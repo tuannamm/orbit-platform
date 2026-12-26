@@ -1,5 +1,6 @@
 "use client";
 
+import type { ProjectReorder } from "./project-drag";
 import { RowEditor } from "./row-editor";
 import { useMessages } from "@/lib/i18n/provider";
 import { useEffect, useRef, useState } from "react";
@@ -9,8 +10,9 @@ import { useDraftStore } from "@/components/draft-store";
 import { useUndo } from "@/components/undo-toast";
 import { ACTION_ERROR, callTaskAction, type ActionResult } from "@/lib/tasks";
 
-export function SwipeRow({ children, id, title, kind, editing = false, weekly = false, onCancelOccurrence, onDelete, overlap = false, className = "" }: {
+export function SwipeRow({ reorder, children, id, title, kind, editing = false, weekly = false, onCancelOccurrence, onDelete, overlap = false, className = "" }: {
   children: React.ReactNode; id: string; title: string; kind: "task" | "event" | "category"; onDelete?: () => Promise<ActionResult>;
+  reorder?: ProjectReorder;
   overlap?: boolean;
   editing?: boolean; weekly?: boolean; onCancelOccurrence?: () => void; className?: string;
 }) {
@@ -79,14 +81,25 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
     setPending(false);
   }
 
-  return <li ref={row} data-overlap={overlap ? "" : undefined} tabIndex={0} className={`group relative overflow-hidden ${className}`}
+  const canHold = reorder && !editing && !pending;
+  return <li ref={row} data-project-task={reorder ? id : undefined}
+    aria-describedby={canHold ? "project-drag-hint" : undefined}
+    onContextMenu={canHold ? event => event.preventDefault() : undefined}
+    onPointerDown={canHold ? event => {
+      blockClick.current = false;
+      reorder.start(event, () => {
+        gesture.current = null;
+        blockClick.current = true;
+      });
+    } : undefined}
+    data-overlap={overlap ? "" : undefined} tabIndex={0} className={`group relative overflow-hidden ${canHold ? "select-none [-webkit-touch-callout:none]" : ""} ${className}`}
     onPointerEnter={event => {
-      if (editing || event.pointerType === "touch") return;
+      if (reorder || editing || event.pointerType === "touch") return;
       setPointerArmed(false);
       armOrigin.current = { x: event.clientX, y: event.clientY };
     }}
     onPointerMove={event => {
-      if (editing || event.pointerType === "touch") return;
+      if (reorder || editing || event.pointerType === "touch") return;
       const origin = armOrigin.current;
       if (!origin) {
         armOrigin.current = { x: event.clientX, y: event.clientY };
@@ -101,14 +114,16 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
       armOrigin.current = null;
     }}
     onKeyDown={event => {
-    if (event.key === "Delete" && event.target === event.currentTarget) { event.preventDefault(); void remove(); }
+      if (event.target !== event.currentTarget) return;
+      if (canHold) reorder.keyDown(event);
+      if (event.key === "Delete") { event.preventDefault(); void remove(); }
   }}>
     <div aria-hidden="true" className="absolute inset-0 flex items-center justify-end gap-2 bg-danger px-5 text-surface">
       <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
       {offset <= -threshold ? m.swipeRow.releaseToDelete : m.swipeRow.delete}
     </div>
-    <div className={`relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${editing ? "" : "[@media(hover:hover)]:pr-12"}`} style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined, backgroundColor: overlap ? "var(--warn-bg)" : undefined }}
-      onClickCapture={event => { if (blockClick.current) { event.preventDefault(); event.stopPropagation(); blockClick.current = false; } }}
+    <div className={`relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${editing || reorder ? "" : "[@media(hover:hover)]:pr-12"}`} style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined, backgroundColor: overlap ? "var(--warn-bg)" : undefined }}
+      onClickCapture={event => { if (blockClick.current && (!reorder || event.detail > 0)) { event.preventDefault(); event.stopPropagation(); blockClick.current = false; } }}
       onPointerDown={event => {
         if (!event.isPrimary) { gesture.current = null; blockClick.current = false; setDragging(false); setOffset(0); return; }
         if (pending || event.button !== 0 || (event.target as HTMLElement).closest("form")) return;
@@ -145,7 +160,7 @@ export function SwipeRow({ children, id, title, kind, editing = false, weekly = 
       {children}
       <RowEditor open={hint && editing} reveal={false}><p className="px-3 pb-3 text-sm text-muted">{m.swipeRow.swipeHint}</p></RowEditor>
       {/* Touch can synthesize hover before clicking on hybrid devices. */}
-      {!editing && <button type="button" aria-label={m.common.deleteItem(kind, title)} style={{ backgroundColor: overlap ? "var(--warn-bg)" : undefined }} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType === "touch" || event.detail > 1) return; void remove(); }} className={`absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:sr-only ${pointerArmed ? "[@media(hover:hover)]:pointer-events-auto [@media(hover:hover)]:opacity-100" : ""}`}>
+      {!editing && !reorder && <button type="button" aria-label={m.common.deleteItem(kind, title)} style={{ backgroundColor: overlap ? "var(--warn-bg)" : undefined }} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType === "touch" || event.detail > 1) return; void remove(); }} className={`absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:sr-only ${pointerArmed ? "[@media(hover:hover)]:pointer-events-auto [@media(hover:hover)]:opacity-100" : ""}`}>
         <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
       </button>}
     </div>

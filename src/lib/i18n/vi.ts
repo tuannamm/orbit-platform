@@ -889,7 +889,7 @@ export const vi: Messages = {
     addTaskSave: "Thêm",
     addTaskClose: "Xong",
     taskAdded: "Đã thêm việc.",
-    dragHint: "Kéo để sắp xếp. Dùng phím lên, xuống để đổi vị trí hoặc trái, phải để chuyển giai đoạn.",
+    dragHint: "Nhấn giữ tên việc rồi kéo để sắp xếp. Vuốt trái để xóa. Dùng phím lên, xuống để đổi vị trí hoặc trái, phải để chuyển giai đoạn.",
     taskMoved: "Đã chuyển việc.",
     emptyStage: "Chưa có việc trong giai đoạn này.",
     emptyProject: "Dự án này chưa có việc nào.",
