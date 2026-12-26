@@ -1,5 +1,7 @@
 "use client";
 
+import { clock } from "@/lib/course";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -443,6 +445,10 @@ export function ProjectDetailView({
                 )}
               </div>
             </div>
+            {project.course && <p className="text-sm text-muted">
+              {m.projects.course} · {clock([...project.unstaged, ...project.stages.flatMap(stage => stage.tasks)]
+                .reduce((sum, task) => sum + (task.videoSeconds ?? 0), 0))}
+            </p>}
             {project.goal && (
               <p className="wrap-anywhere text-sm text-muted">{project.goal}</p>
             )}
@@ -658,7 +664,7 @@ export function ProjectDetailView({
                     )}
                   </ul>
                 )}
-                <InlineAddTask projectId={project.id} stageId={stage.id} />
+                <InlineAddTask course={project.course} projectId={project.id} stageId={stage.id} />
               </div>
             )}
           </section>
@@ -685,7 +691,7 @@ export function ProjectDetailView({
                 )}
               </ul>
             )}
-            <InlineAddTask
+            <InlineAddTask course={project.course}
               projectId={project.id}
               stageId={null}
               defaultOpen={project.stages.length === 0 && project.unstaged.length === 0}
@@ -739,8 +745,8 @@ export function ProjectDetailView({
               </button>
             </div>
           </form>
-        ) : project.stages.length >= STAGE_LIMIT ? (
-          <p className="text-sm text-muted">{m.projects.stageLimitReached}</p>
+        ) : project.stages.length >= (project.course ? 100 : STAGE_LIMIT) ? (
+          <p className="text-sm text-muted">{project.course ? m.projects.courseLimit : m.projects.stageLimitReached}</p>
         ) : (
           <button
             type="button"

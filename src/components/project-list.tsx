@@ -76,7 +76,7 @@ function ProjectRow({
                 style={{ backgroundColor: `var(--cat-${category.color})` }}
               />
             )}
-            <span className="min-w-0 wrap-anywhere text-base font-medium text-ink">{project.name}</span>
+            <span className="min-w-0 wrap-anywhere text-base font-medium text-ink">{project.name}{project.course && <span className="ml-2 text-xs text-muted">{m.projects.course}</span>}</span>
           </span>
           <span
             className="shrink-0 text-xs font-medium text-muted tabular-nums pt-0.5"

@@ -93,6 +93,10 @@ export function taskDraftUpdate(task: Task, fields: TaskDraftFields) {
   if (!fields.durationMinutes && !entries.some(([entryKey]) => entryKey === "durationMinutes")) {
     entries.push(["durationMinutes", ""]);
   }
+  if (task.videoSeconds) {
+    const duration = entries.find(([field]) => field === "durationMinutes");
+    if (duration) duration[0] = "videoDuration";
+  }
   return entries;
 }
 
@@ -112,7 +116,7 @@ export function initialTaskFields(task: Task): TaskDraftFields {
     plannedDate: task.plannedDate,
     dueDate: task.dueDate,
     startTime: task.startTime ? task.startTime.slice(0, 5) : "",
-    durationMinutes: task.durationMinutes ? String(task.durationMinutes) : "",
+    durationMinutes: taskSnapshotFromItem(task).durationMinutes,
     travelMinutes: String(task.travelMinutes ?? 0),
     remindMinutes: task.remindMinutes === null ? "" : String(task.remindMinutes),
     repeatsWeekly: Boolean(task.repeatsWeekly),

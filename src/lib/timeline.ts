@@ -1,3 +1,4 @@
+import { clock } from "./course.ts";
 import type { Gap, TimedItem } from "./schedule.ts";
 
 export type TaskFormSnapshot = {
@@ -29,6 +30,7 @@ export function taskSnapshotFromItem(task: {
   plannedDate: string | null;
   dueDate: string | null;
   startTime: string | null;
+  videoSeconds?: number | null;
   durationMinutes: number | null;
   travelMinutes: number | null;
   remindMinutes: number | null;
@@ -39,7 +41,7 @@ export function taskSnapshotFromItem(task: {
     plannedDate: task.plannedDate ?? "",
     dueDate: task.dueDate ?? "",
     startTime: task.startTime ? task.startTime.slice(0, 5) : "",
-    durationMinutes: task.durationMinutes ? String(task.durationMinutes) : "",
+    durationMinutes: task.videoSeconds ? clock(task.videoSeconds) : task.durationMinutes ? String(task.durationMinutes) : "",
     travelMinutes: String(task.travelMinutes ?? 0),
     remindMinutes: task.remindMinutes === null ? "" : String(task.remindMinutes),
   };

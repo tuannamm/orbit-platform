@@ -346,6 +346,7 @@ export function createActions(deps: {
               .from(tasks)
               .where(ownTask(input.id, user.id));
             if (!existing) return false;
+            if (existing.videoSeconds && repeatsWeekly) throw new ValidationError("videoDuration");
             const assigned = await assignment(tx, user.id, fieldPatch, existing);
             const [activeSeries] = existing.seriesId
               ? await tx

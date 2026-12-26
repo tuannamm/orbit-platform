@@ -77,6 +77,7 @@ export const categories = pgTable("categories", {
 const categoryId = () => uuid("category_id").references(() => categories.id, { onDelete: "set null" });
 
 export const projects = pgTable("projects", {
+  course: boolean("course").notNull().default(false),
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
   name: text("name").notNull(),
@@ -156,6 +157,7 @@ export const taskSeries = pgTable("task_series", {
 export type TaskSeries = Omit<typeof taskSeries.$inferSelect, "stageProjectId">;
 
 export const tasks = pgTable("tasks", {
+  videoSeconds: integer("video_seconds"),
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
   categoryId: categoryId(),
@@ -192,14 +194,14 @@ export const tasks = pgTable("tasks", {
   index("tasks_user_id_idx").on(t.userId),
   check("tasks_timed_requires_date_duration", sql`"start_time" is null or ("planned_date" is not null and "duration_minutes" is not null)`),
   check("tasks_duration_range", sql`"duration_minutes" is null or ("duration_minutes" >= 1 and "duration_minutes" <= 1440)`),
-  check("tasks_duration_step", sql`"duration_minutes" is null or "duration_minutes" % 15 = 0`),
+  check("tasks_duration_step", sql`case when "video_seconds" is null then "duration_minutes" is null or "duration_minutes" % 15 = 0 else "video_seconds" between 1 and 86400 and "duration_minutes" is not null and "duration_minutes" = ("video_seconds" + 59) / 60 end`),
   check("tasks_travel_range", sql`"travel_minutes" >= 0 and "travel_minutes" <= 720`),
   check("tasks_remind_range", sql`"remind_minutes" is null or ("remind_minutes" >= 0 and "remind_minutes" <= 1440)`),
   check("tasks_series_requires_date", sql`"series_id" is null or "series_date" is not null`),
   check("tasks_checklist_array", sql`jsonb_typeof("checklist") = 'array' and jsonb_array_length("checklist") <= 50`),
 ]);
 
-export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId"> & { projectName?: string | null; repeatsWeekly?: boolean; fileCount?: number };
+export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId" | "videoSeconds"> & { videoSeconds?: number | null; projectName?: string | null; repeatsWeekly?: boolean; fileCount?: number };
 
 export const events = pgTable("events", {
   id: uuid("id").primaryKey().defaultRandom(),

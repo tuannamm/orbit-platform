@@ -1,5 +1,7 @@
 "use client";
 
+import { clock, videoSeconds } from "@/lib/course";
+
 import { OverlapWarning } from "./overlap-warning";
 import { DayStats } from "./day-stats";
 
@@ -433,7 +435,7 @@ export function ReviewFlow({
                 <ChecklistMark items={current.checklist} />
                 <TaskFilesMark count={current.fileCount} />
                 {current.startTime ? <span>{current.startTime.slice(0, 5)}</span> : <span>{m.reviewFlow.noScheduledTime}</span>}
-                {current.durationMinutes ? (
+                {current.videoSeconds ? clock(current.videoSeconds) : current.durationMinutes ? (
                   <span>
                     {locale === "en" ? (
                       <>
@@ -873,7 +875,7 @@ function ReviewPlanning({
                       {task.repeatsWeekly && <RepeatMark />}
                       <ChecklistMark items={task.checklist} />
                 <TaskFilesMark count={task.fileCount} />
-                      {task.durationMinutes ? (
+                      {task.videoSeconds ? clock(task.videoSeconds) : task.durationMinutes ? (
                         <span>
                           {locale === "en" ? (
                             <>
@@ -913,7 +915,7 @@ function ReviewPlanning({
                   {task.repeatsWeekly && <RepeatMark />}
                   <ChecklistMark items={task.checklist} />
                 <TaskFilesMark count={task.fileCount} />
-                  {task.durationMinutes ? (
+                  {task.videoSeconds ? clock(task.videoSeconds) : task.durationMinutes ? (
                     <span>
                       {locale === "en" ? (
                         <>
@@ -957,7 +959,7 @@ function ReviewPlanning({
                 {task.repeatsWeekly && <RepeatMark />}
                 <ChecklistMark items={task.checklist} />
                 <TaskFilesMark count={task.fileCount} />
-                {task.durationMinutes ? (
+                {task.videoSeconds ? clock(task.videoSeconds) : task.durationMinutes ? (
                   <span>
                     {locale === "en" ? (
                       <>
@@ -1044,7 +1046,7 @@ function CompactTimeEditor({
 
   function saveValues(nextTime: string, nextDuration: string, closeWhenUnchanged = false) {
     const prevTime = baselineTask.startTime ? baselineTask.startTime.slice(0, 5) : "";
-    const prevDuration = baselineTask.durationMinutes ? String(baselineTask.durationMinutes) : "";
+    const prevDuration = baselineTask.videoSeconds ? clock(baselineTask.videoSeconds) : baselineTask.durationMinutes ? String(baselineTask.durationMinutes) : "";
 
     if (!isCompleteTime(nextTime)) return;
     if (!nextDuration) {
@@ -1057,7 +1059,9 @@ function CompactTimeEditor({
       return;
     }
     try {
-      validateTaskEstimate(Number(nextDuration));
+      if (baselineTask.videoSeconds) {
+        if (!videoSeconds(nextDuration)) throw new ValidationError("videoDuration");
+      } else validateTaskEstimate(Number(nextDuration));
     } catch (err) {
       setError({
         message: err instanceof ValidationError ? err.key : "estimateInvalid",
@@ -1080,7 +1084,7 @@ function CompactTimeEditor({
     const form = new FormData();
     form.set("plannedDate", baselineTask.plannedDate ?? "");
     form.set("startTime", nextTime);
-    form.set("durationMinutes", nextDuration);
+    form.set(baselineTask.videoSeconds ? "videoDuration" : "durationMinutes", nextDuration);
 
     void (async () => {
       try {
@@ -1110,7 +1114,8 @@ function CompactTimeEditor({
           const undoForm = new FormData();
           undoForm.set("plannedDate", baselineTask.plannedDate ?? "");
           undoForm.set("startTime", prevTime);
-          if (prevDuration && isValidTaskEstimate(Number(prevDuration))) {
+          if (baselineTask.videoSeconds) undoForm.set("videoDuration", prevDuration);
+          else if (prevDuration && isValidTaskEstimate(Number(prevDuration))) {
             undoForm.set("durationMinutes", prevDuration);
           }
           const undone = await callTaskAction(
@@ -1173,7 +1178,7 @@ function CompactTimeEditor({
               />
             </label>
             <div className="min-w-0">
-              <EstimateInput
+              <EstimateInput video={!!task.videoSeconds}
                 value={duration}
                 disabled={pending}
                 error={estimateError}

@@ -1,5 +1,7 @@
 "use client";
 
+import { clock } from "@/lib/course";
+
 import { useMessages, useLocale } from "@/lib/i18n/provider";
 import { ProjectLabel } from "./project-label";
 import { useProjectChoices } from "./project-store";
@@ -301,7 +303,7 @@ export function TaskEditorForm({
                 className="field min-w-0 truncate font-normal"
                 name="repeatsWeekly"
                 value={fields.repeatsWeekly ? "weekly" : ""}
-                disabled={pending}
+                disabled={pending || !!task.videoSeconds}
                 onChange={(event) =>
                   updateTaskDraft(task.id, { repeatsWeekly: event.target.value === "weekly" })
                 }
@@ -329,7 +331,7 @@ export function TaskEditorForm({
                 }}
               />
             </label>
-            <EstimateInput
+            <EstimateInput video={!!task.videoSeconds}
               inputRef={estimateRef}
               value={fields.durationMinutes}
               disabled={pending}
@@ -496,7 +498,7 @@ export function TaskItem({ task, today, actions, badge, trailing, showProject = 
               {showProject && <ProjectLabel name={projectName} />}
               <CategoryLabel categoryId={task.categoryId} />
               {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
-              {task.durationMinutes ? (
+              {task.videoSeconds ? <span>{clock(task.videoSeconds)}</span> : task.durationMinutes ? (
                 <span>
                   {locale === "en" ? (
                     <>

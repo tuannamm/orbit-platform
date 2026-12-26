@@ -281,3 +281,25 @@ test("task reassignment preserves its own category and rejects foreign and delet
   assert((await x.clear()).ok);
   assert.equal((await getProjects(x.b))[0].id, destination.id);
 });
+
+test("course imports are atomic and video tasks retain exact seconds through edits", async t => {
+  const x = await setup(t);
+  const create = (seconds: number) => x.addProject(form({ name: "Videos", course: "true", lessons: JSON.stringify([
+    { title: "Intro", chapter: "First", seconds: 320 }, { title: "Practice", chapter: "First", seconds },
+  ]) }));
+  assert(!(await create(0)).ok);
+  assert.equal((await getProjects(x.a)).length, 1);
+  const { project } = data(await create(8));
+  const detail = await getProject(x.a, project.id);
+  assert(detail?.course);
+  assert.deepEqual(detail.stages[0].tasks.map(row => [row.title, row.videoSeconds, row.durationMinutes]),
+    [["Intro", 320, 6], ["Practice", 8, 1]]);
+  const id = detail.stages[0].tasks[0].id;
+  assert((await x.updateTask(id, form({ notes: "review", plannedDate: today, videoDuration: "5:20" }))).ok);
+  assert.equal((await x.read(id)).videoSeconds, 320);
+  assert((await x.updateTask(id, form({ videoDuration: "1:02:03" }))).ok);
+  assert.equal((await x.read(id)).durationMinutes, 63);
+  assert.equal((await x.read(id)).notes, "review");
+  assert(!(await x.addTask(form({ projectId: x.id, title: "Bad", videoDuration: "0:20" }))).ok);
+  assert((await x.addTask(form({ projectId: project.id, title: "Extra", videoDuration: "0:20" }))).ok);
+});

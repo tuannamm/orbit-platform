@@ -1,3 +1,4 @@
+import { validLessons } from "./course.ts";
 import { and, eq, getTableColumns, gt, isNull, max, or, sql } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
 import { projects, projectStages as stages, taskSeries, tasks, type Task } from "../db/schema.ts";
@@ -8,11 +9,11 @@ import { addDays } from "./schedule.ts";
 import { collapseSeriesTasks, countsInProjectProgress } from "./series.ts";
 import {
   ValidationError, formatLogError, localDate, parseCategoryId, parseDate, parseFormData, parseProjectId,
-  parseTaskId, runDataAction, type TaskPatch,
+  parseTitle, parseTaskId, runDataAction, type TaskPatch,
 } from "./tasks.ts";
 
 export const projectColumns = {
-  id: projects.id, name: projects.name, goal: projects.goal, categoryId: projects.categoryId,
+  course: projects.course, id: projects.id, name: projects.name, goal: projects.goal, categoryId: projects.categoryId,
   dueDate: projects.dueDate, position: projects.position, status: projects.status,
   createdAt: projects.createdAt, completedAt: projects.completedAt, statusChangedAt: projects.statusChangedAt,
 };
@@ -136,6 +137,7 @@ function findStage(rows: Stage[], id: string) {
 }
 
 export async function assignment(tx: Tx, userId: string, patch: TaskPatch, existing?: Task) {
+  if (!existing && patch.videoSeconds && !patch.projectId) throw new ValidationError("projectInvalid");
   if (patch.projectId === undefined && patch.stageId === undefined) return {};
   const projectId = patch.projectId === undefined ? existing?.projectId ?? null : patch.projectId;
   const stageId = patch.stageId !== undefined ? patch.stageId
@@ -145,6 +147,7 @@ export async function assignment(tx: Tx, userId: string, patch: TaskPatch, exist
     return { projectId, stageId, projectPosition: 0 };
   }
   const project = await lock(tx, userId, projectId);
+  if (!existing && patch.videoSeconds && !project.course) throw new ValidationError("projectInvalid");
   if (stageId) findStage(await stageList(tx, projectId), stageId);
   if (existing?.projectId === projectId && existing.stageId === stageId) return {};
   const [last] = await tx.select({ position: max(tasks.projectPosition) }).from(tasks)
@@ -224,10 +227,10 @@ export function createProjectActions(deps: {
     });
   }
 
-  function editStages<T>(id: string, edit: (tx: Tx, rows: Stage[], projectId: string) => Promise<T>) {
+  function editStages<T>(id: string, edit: (tx: Tx, rows: Stage[], projectId: string, course: boolean) => Promise<T>) {
     return change(async (tx, userId) => {
       const row = await lock(tx, userId, id);
-      const result = await edit(tx, await stageList(tx, row.id), row.id);
+      const result = await edit(tx, await stageList(tx, row.id), row.id, row.course);
       await tx.update(projects).set({ undo: null }).where(eq(projects.id, row.id));
       return result;
     });
@@ -240,8 +243,25 @@ export function createProjectActions(deps: {
         await checkCategory(tx, userId, values.categoryId);
         const [last] = await tx.select({ position: max(projects.position) }).from(projects).where(eq(projects.userId, userId));
         const at = now();
-        const [project] = await tx.insert(projects).values({ ...values, userId, position: (last.position ?? -1) + 1,
+        const course = form.get("course") === "true";
+        const [project] = await tx.insert(projects).values({ ...values, course, userId, position: (last.position ?? -1) + 1,
           createdAt: at, statusChangedAt: at }).returning(projectColumns);
+        if (form.has("lessons")) {
+          const raw = form.get("lessons");
+          if (!course || typeof raw !== "string" || raw.length > 900000) throw new ValidationError("dataInvalid");
+          let lessons: unknown;
+          try { lessons = JSON.parse(raw); } catch { throw new ValidationError("dataInvalid"); }
+          if (!validLessons(lessons)) throw new ValidationError("dataInvalid");
+          const chapters = new Map([...new Set(lessons.map(row => row.chapter).filter(Boolean))]
+            .map(title => [title, crypto.randomUUID()]));
+          if (chapters.size) await tx.insert(stages).values([...chapters].map(([title, id], position) =>
+            ({ id, projectId: project.id, position, name: name(title) })));
+          await tx.insert(tasks).values(lessons.map((lesson, projectPosition) => ({
+            userId, projectId: project.id, projectPosition, categoryId: values.categoryId,
+            stageId: chapters.get(lesson.chapter), title: parseTitle(lesson.title),
+            videoSeconds: lesson.seconds, durationMinutes: Math.ceil(lesson.seconds / 60),
+          })));
+        }
         return { project };
       });
     },
@@ -290,8 +310,8 @@ export function createProjectActions(deps: {
       return result;
     },
     addStage(id: string, title: string) {
-      return editStages(id, async (tx, rows, projectId) => {
-        if (rows.length >= 20) throw new ValidationError("stageLimit");
+      return editStages(id, async (tx, rows, projectId, course) => {
+        if (rows.length >= (course ? 100 : 20)) throw new ValidationError("stageLimit");
         const [stage] = await tx.insert(stages).values({ projectId, name: name(title),
           position: (rows.at(-1)?.position ?? -1) + 1 }).returning();
         return { stage };

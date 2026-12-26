@@ -21,7 +21,7 @@ export async function exportData(userId: string, now = new Date()) {
       projectId: tasks.projectId, stageId: tasks.stageId, projectPosition: tasks.projectPosition,
       seriesId: tasks.seriesId, seriesDate: tasks.seriesDate,
       id: tasks.id, categoryId: tasks.categoryId, title: tasks.title, notes: tasks.notes, plannedDate: tasks.plannedDate,
-      dueDate: tasks.dueDate, startTime: tasks.startTime, durationMinutes: tasks.durationMinutes,
+      dueDate: tasks.dueDate, startTime: tasks.startTime, durationMinutes: tasks.durationMinutes, videoSeconds: tasks.videoSeconds,
       important: tasks.important, urgent: tasks.urgent,
       travelMinutes: tasks.travelMinutes, remindMinutes: tasks.remindMinutes,
       checklist: tasks.checklist,

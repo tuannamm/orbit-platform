@@ -19,10 +19,11 @@ export function isEstimateErrorKey(key: string): key is EstimateErrorKey {
   );
 }
 
-export function EstimateInput({ value, onChange, disabled = false, compact = false, error = null, inputRef, labelClassName }: {
+export function EstimateInput({ video = false, value, onChange, disabled = false, compact = false, error = null, inputRef, labelClassName }: {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  video?: boolean;
   compact?: boolean;
   error?: string | null;
   inputRef?: Ref<HTMLInputElement>;
@@ -32,6 +33,11 @@ export function EstimateInput({ value, onChange, disabled = false, compact = fal
   const locale = useLocale();
   const id = useId();
   const [editing, setEditing] = useState<{ value: string; text: string } | null>(null);
+  if (video) return <label className={compact ? "w-28 shrink-0" : "flex min-w-0 flex-col gap-1 text-sm font-semibold"}>
+    <span className={compact ? "sr-only" : ""}>{m.projects.videoTime}</span>
+    <input className="field min-w-0 font-normal" ref={inputRef} value={value} disabled={disabled}
+      placeholder="mm:ss" maxLength={8} onChange={event => onChange(event.target.value)} />
+  </label>;
   const text = editing?.value === value ? editing.text : estimateText(value, locale);
   const invalid = parseEstimateHours(text) === null;
   const message = invalid && (editing || error) ? m.estimate.nearest(estimateNeighbors(text).map(hours => new Intl.NumberFormat(locale).format(hours)).join(" / ")) : error;

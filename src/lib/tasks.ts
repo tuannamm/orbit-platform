@@ -1,3 +1,4 @@
+import { videoSeconds } from "./course.ts";
 import type { ErrorKey, ErrorParams } from "./i18n/errors.ts";
 export type { ErrorKey } from "./i18n/errors.ts";
 import type { Task } from "../db/schema.ts";
@@ -259,6 +260,7 @@ export function parseFormBoolean(value: unknown): boolean {
 }
 
 export type TaskValues = {
+  videoSeconds?: number | null;
   important?: boolean | null;
   urgent?: boolean | null;
   projectId?: string | null;
@@ -318,6 +320,12 @@ export type AddTaskValues = TaskValues & { id?: string };
 
 export type AddEventValues = EventValues & { id?: string };
 
+function videoTiming(data: FormData) {
+  const seconds = videoSeconds(data.get("videoDuration"));
+  if (!seconds || data.has("durationMinutes") || data.get("repeatsWeekly") === "true") throw new ValidationError("videoDuration");
+  return { videoSeconds: seconds, durationMinutes: Math.ceil(seconds / 60) };
+}
+
 export function parseAddTaskForm(form: unknown): AddTaskValues {
   const data = parseFormData(form);
   const rawId = data.get("id");
@@ -334,7 +342,7 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
     plannedDate: data.has("plannedDate") ? parseDate(data.get("plannedDate")) : null,
     dueDate: data.has("dueDate") ? parseDate(data.get("dueDate")) : null,
     startTime: data.has("startTime") ? parseTime(data.get("startTime")) : null,
-    durationMinutes: parseTaskEstimate(data.get("durationMinutes")),
+    ...(data.has("videoDuration") ? videoTiming(data) : { durationMinutes: parseTaskEstimate(data.get("durationMinutes")) }),
     travelMinutes: data.has("travelMinutes") ? parseTravel(data.get("travelMinutes")) : 0,
     remindMinutes: data.has("remindMinutes") ? parseRemind(data.get("remindMinutes")) : REMIND_DEFAULT,
   };
@@ -359,6 +367,7 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
   if (data.has("plannedDate")) patch.plannedDate = parseDate(data.get("plannedDate"));
   if (data.has("dueDate")) patch.dueDate = parseDate(data.get("dueDate"));
   if (data.has("startTime")) patch.startTime = parseTime(data.get("startTime"));
+  if (data.has("videoDuration")) Object.assign(patch, videoTiming(data));
   if (data.has("durationMinutes")) patch.durationMinutes = parseTaskEstimate(data.get("durationMinutes"));
   if (data.has("travelMinutes")) patch.travelMinutes = parseTravel(data.get("travelMinutes"));
   if (data.has("remindMinutes")) patch.remindMinutes = parseRemind(data.get("remindMinutes"));
@@ -382,9 +391,15 @@ export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = 
     Object.keys(patch).every((key) => key === "important" || patch[key as keyof TaskPatch] === undefined);
   if (patch.durationMinutes !== undefined) {
     if (patch.durationMinutes === null) throw new ValidationError("estimateRequired");
-    validateTaskEstimate(patch.durationMinutes);
+    if (existing.videoSeconds) {
+      if (!patch.videoSeconds || Math.ceil(patch.videoSeconds / 60) !== patch.durationMinutes) throw new ValidationError("videoDuration");
+    } else {
+      if (patch.videoSeconds) throw new ValidationError("videoDuration");
+      validateTaskEstimate(patch.durationMinutes);
+    }
   }
   const next: TaskValues = {
+    ...(patch.videoSeconds && { videoSeconds: patch.videoSeconds }),
     ...(patch.important !== undefined && { important: patch.important }),
     ...(patch.urgent !== undefined && { urgent: urgencyOverride(patch.urgent, patch.dueDate !== undefined ? patch.dueDate : existing.dueDate, today) }),
     ...(patch.categoryId !== undefined && { categoryId: patch.categoryId }),

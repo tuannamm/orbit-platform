@@ -85,6 +85,13 @@
       "when": 1798291000000,
       "tag": "0011_task_files",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798291255082,
+      "tag": "0012_courses",
+      "breakpoints": true
     }
   ]
 }

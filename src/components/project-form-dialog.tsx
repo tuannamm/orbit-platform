@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { addProject, updateProject } from "@/app/actions";
+import { clock, parseOutline, validLessons, type Lesson } from "@/lib/course";
+import { addProject, previewPlaylist, updateProject } from "@/app/actions";
 import { ActionAlert, type InlineError } from "@/components/action-alert";
 import { CategoryPicker } from "@/components/category-picker";
 import { DatePickerField } from "@/components/date-picker";
@@ -27,6 +28,33 @@ function ProjectFormDialogInner({
   const nameRef = useRef<HTMLInputElement>(null);
   const flight = useRef(false);
 
+  const [course, setCourse] = useState(false);
+  const [source, setSource] = useState("outline");
+  const [outline, setOutline] = useState("");
+  const [url, setUrl] = useState("");
+  const [playlist, setPlaylist] = useState<Lesson[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [issue, setIssue] = useState("");
+  const labels = m.projects;
+  const parsed = parseOutline(outline);
+  const lessons = source === "outline" ? parsed.lessons : playlist;
+  const importing = course && source !== "manual";
+  const blocked = importing && (!validLessons(lessons) || (source === "outline" && parsed.unresolved.length > 0));
+
+  async function preview() {
+    setLoading(true);
+    setIssue("");
+    try {
+      const rows = await previewPlaylist(url.trim());
+      if (Array.isArray(rows)) setPlaylist(rows);
+      else setIssue(rows === "missingKey" ? labels.missingKey : labels.unavailable);
+    } catch {
+      setIssue(labels.unavailable);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const [name, setName] = useState(project?.name ?? "");
   const [goal, setGoal] = useState(project?.goal ?? "");
   const [categoryId, setCategoryId] = useState<string | null>(project?.categoryId ?? null);
@@ -51,7 +79,7 @@ function ProjectFormDialogInner({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (flight.current) return;
+    if (flight.current || blocked || loading) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError({ message: "projectNameLength", unauthenticated: false });
@@ -61,6 +89,8 @@ function ProjectFormDialogInner({
 
     const form = new FormData();
     form.set("name", trimmed);
+    if (course) form.set("course", "true");
+    if (importing) form.set("lessons", JSON.stringify(lessons));
     form.set("goal", goal.trim());
     form.set("categoryId", categoryId ?? "");
     form.set("dueDate", dueDate ?? "");
@@ -132,6 +162,51 @@ function ProjectFormDialogInner({
           />
         </label>
 
+        {!project && <fieldset disabled={pending || loading} className="min-w-0 space-y-3 text-sm">
+          <label className="flex flex-col gap-1 font-semibold">{labels.kind}
+            <select className="field font-normal" value={course ? "course" : "regular"}
+              onChange={event => setCourse(event.target.value === "course")}>
+              <option value="regular">{labels.regular}</option>
+              <option value="course">{labels.course}</option>
+            </select>
+          </label>
+          {course && <>
+            <label className="flex flex-col gap-1 font-semibold">{labels.source}
+              <select className="field font-normal" value={source} onChange={event => setSource(event.target.value)}>
+                <option value="outline">{labels.outline}</option>
+                <option value="youtube">YouTube Playlist</option>
+                <option value="manual">{labels.manual}</option>
+              </select>
+            </label>
+            {source === "outline" && <>
+              <textarea className="field" rows={5} aria-label={labels.outline} placeholder={labels.example}
+                maxLength={200000} value={outline} onChange={event => setOutline(event.target.value)} />
+              {parsed.unresolved.length > 0 && <p role="alert" className="wrap-anywhere text-warn-ink">
+                {labels.unresolved} · {parsed.unresolved.slice(0, 3).join(" / ")}
+              </p>}
+              {outline && !validLessons(lessons) && <p role="alert">{labels.invalid}</p>}
+            </>}
+            {source === "youtube" && <>
+              <input className="field" type="url" aria-label="YouTube Playlist" placeholder="https://www.youtube.com/playlist?list=…"
+                value={url} onChange={event => { setUrl(event.target.value); setPlaylist([]); setIssue(""); }} />
+              <button type="button" className="button button-quiet" disabled={!url.trim()} onClick={preview}>
+                {loading ? "…" : labels.preview}
+              </button>
+              {issue && <p role="alert">{issue}</p>}
+            </>}
+            {importing && lessons.length > 0 && <div className="rounded-lg border border-line p-3">
+              <p className="font-semibold">{labels.preview} · {lessons.length} video · {clock(lessons.reduce((sum, row) => sum + row.seconds, 0))}</p>
+              <ol className="mt-2 max-h-48 space-y-1 overflow-auto">
+                {lessons.map((row, i) => <li key={i}>
+                  {row.chapter && lessons[i-1]?.chapter !== row.chapter && <strong>{row.chapter}</strong>}
+                  <div className="flex justify-between gap-2"><span className="wrap-anywhere">{row.title}</span>
+                    <span className="text-muted tabular-nums">{clock(row.seconds)}</span></div>
+                </li>)}
+              </ol>
+            </div>}
+          </>}
+        </fieldset>}
+
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
           {m.projects.goal}
           <textarea
@@ -168,7 +243,7 @@ function ProjectFormDialogInner({
           <button type="button" className="button button-quiet" disabled={pending} onClick={close}>
             {m.projects.cancel}
           </button>
-          <button type="submit" className="button button-primary" disabled={pending}>
+          <button type="submit" className="button button-primary" disabled={pending || loading || blocked}>
             {pending ? m.projects.saving : project ? m.projects.save : m.projects.create}
           </button>
         </div>

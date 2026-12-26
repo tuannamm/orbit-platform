@@ -176,3 +176,15 @@ export async function deleteChecklistItem(taskId: string, itemId: string) {
 export async function restoreChecklistItem(undo: ChecklistUndo) {
   return checklistActions.restoreChecklistItem(undo);
 }
+
+export async function previewPlaylist(url: string) {
+  if (!await getUser() || typeof url !== "string" || url.length > 2048) return null;
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!key) return "missingKey";
+  try {
+    const { playlist } = await import("@/lib/youtube");
+    return await playlist(url, key);
+  } catch {
+    return null;
+  }
+}

@@ -10,10 +10,12 @@ import { useMessages } from "@/lib/i18n/provider";
 import { ACTION_ERROR, callTaskAction, TASK_ESTIMATE_DEFAULT, TITLE_MAX } from "@/lib/tasks";
 
 export function InlineAddTask({
+  course,
   projectId,
   stageId,
   defaultOpen = false,
 }: {
+  course: boolean;
   projectId: string;
   stageId: string | null;
   defaultOpen?: boolean;
@@ -23,7 +25,7 @@ export function InlineAddTask({
   const { notify } = useUndo();
   const [open, setOpen] = useState(defaultOpen);
   const [title, setTitle] = useState("");
-  const [durationMinutes, setDurationMinutes] = useState(String(TASK_ESTIMATE_DEFAULT));
+  const [durationMinutes, setDurationMinutes] = useState(course ? "" : String(TASK_ESTIMATE_DEFAULT));
   const [error, setError] = useState<InlineError | null>(null);
   const [pending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,7 +58,7 @@ export function InlineAddTask({
     const form = new FormData();
     form.set("id", draftIdRef.current);
     form.set("title", trimmed);
-    form.set("durationMinutes", durationMinutes);
+    form.set(course ? "videoDuration" : "durationMinutes", durationMinutes);
     form.set("projectId", projectId);
     if (stageId) form.set("stageId", stageId);
 
@@ -72,6 +74,7 @@ export function InlineAddTask({
         }
         draftIdRef.current = crypto.randomUUID();
         setTitle("");
+        if (course) setDurationMinutes("");
         notify(
           withReminderWarning(m.projects.taskAdded, result.reminderWarning, m.actionAlert.reminderWarning),
         );
@@ -105,7 +108,7 @@ export function InlineAddTask({
         if (event.key === "Escape" && !pending) {
           event.preventDefault();
           setOpen(false);
-          setDurationMinutes(String(TASK_ESTIMATE_DEFAULT));
+          setDurationMinutes(course ? "" : String(TASK_ESTIMATE_DEFAULT));
           setError(null);
         }
       }}
@@ -128,7 +131,7 @@ export function InlineAddTask({
             autoComplete="off"
             disabled={pending}
           />
-          <EstimateInput
+          <EstimateInput video={course}
             compact
             value={durationMinutes}
             onChange={(value) => {
@@ -148,7 +151,7 @@ export function InlineAddTask({
             disabled={pending}
             onClick={() => {
               setOpen(false);
-              setDurationMinutes(String(TASK_ESTIMATE_DEFAULT));
+              setDurationMinutes(course ? "" : String(TASK_ESTIMATE_DEFAULT));
               setError(null);
             }}
           >
