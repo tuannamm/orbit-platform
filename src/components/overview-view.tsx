@@ -30,7 +30,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
   const hasLoad = data.load.filter((day) => day.minutes > 0).length >= 2;
   const attentionCount = attention.overdueCount + attention.oldInboxCount + attention.quietProjects.length;
   const hasAttention = attentionCount > 0;
-  const isEmpty = !data.courses.length && !data.next && !data.openToday && !data.doneToday && !data.overlapsToday && !data.upcoming.length && !data.load.some(day => day.items > 0) && !week.doneTasks && !categoryRows.length && !hasAttention;
+  const isEmpty = !data.projects.length && !data.courses.length && !data.next && !data.openToday && !data.doneToday && !data.overlapsToday && !data.upcoming.length && !data.load.some(day => day.items > 0) && !week.doneTasks && !categoryRows.length && !hasAttention;
   const calendarHref = `/calendar?view=week&date=${data.today}`;
   const weekHref = `/calendar?view=week&date=${week.from}`;
 
@@ -72,47 +72,47 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
               </div>}
             </section>
 
-            {data.courses.length > 0 && <section aria-labelledby="overview-courses">
+            {(["projects", "courses"] as const).map(kind => data[kind].length > 0 && <section key={kind} aria-labelledby={`overview-${kind}`}>
               <div className="bloc-heading-row">
-                <h2 id="overview-courses" className="bloc-heading">{m.overviewView.courses}</h2>
-                <span className="bloc-count">{data.courses.length}</span>
+                <h2 id={`overview-${kind}`} className="bloc-heading">{m.overviewView[kind]}</h2>
+                <span className="bloc-count">{data[kind].length}</span>
               </div>
               <ul className={`${surface} divide-y divide-line`}>
-                {data.courses.map(course => {
-                  const { done, total } = course;
+                {data[kind].map(entry => {
+                  const { done, total } = entry;
                   const fraction = total ? done / total : 0;
-                  const label = m.overviewView.lessonsDone(done, total);
-                  return <li key={course.id}>
-                    <Link href={`/projects/${course.id}`} className="block space-y-2 rounded-xl px-4 py-3 hover:bg-surface-2 active:bg-surface-2">
+                  const label = kind === "courses" ? m.overviewView.lessonsDone(done, total) : m.projects.progressLabel(done, total);
+                  return <li key={entry.id}>
+                    <Link href={`/projects/${entry.id}`} className="block space-y-2 rounded-xl px-4 py-3 hover:bg-surface-2 active:bg-surface-2">
                       <div className="flex items-baseline justify-between gap-3">
-                        <h3 className="min-w-0 text-sm font-semibold wrap-anywhere">{course.name}</h3>
+                        <h3 className="min-w-0 text-sm font-semibold wrap-anywhere">{entry.name}</h3>
                         {total > 0 && <span className="text-sm font-semibold text-accent tabular-nums">
                           {percent.format(fraction)}
                         </span>}
                       </div>
-                      {total > 0 && <div role="progressbar" aria-label={course.name} aria-valuetext={label}
+                      {total > 0 && <div role="progressbar" aria-label={entry.name} aria-valuetext={label}
                         aria-valuenow={done} aria-valuemin={0} aria-valuemax={total}
                         className="h-1.5 overflow-hidden rounded-full bg-surface-2">
                         <div className="h-full rounded-full bg-accent" style={{ width: `${fraction * 100}%` }} />
                       </div>}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
-                        {course.status !== "active" && <span className="font-medium">
-                          {course.status === "paused" ? m.projects.statusPaused : m.projects.statusDone}
+                        {entry.status !== "active" && <span className="font-medium">
+                          {entry.status === "paused" ? m.projects.statusPaused : m.projects.statusDone}
                         </span>}
                         {total ? <>
                           <span>{label}</span>
-                          <span>{m.overviewView.courseTime(clock(course.totalSeconds))}</span>
-                          {course.remainingSeconds > 0 && <span>{m.overviewView.timeLeft(clock(course.remainingSeconds))}</span>}
-                        </> : <span>{m.overviewView.noLessons}</span>}
+                          {"totalSeconds" in entry && <span>{m.overviewView.courseTime(clock(entry.totalSeconds))}</span>}
+                          {"remainingSeconds" in entry && entry.remainingSeconds > 0 && <span>{m.overviewView.timeLeft(clock(entry.remainingSeconds))}</span>}
+                        </> : <span>{kind === "courses" ? m.overviewView.noLessons : m.projects.emptyProject}</span>}
                       </div>
-                      {course.nextTitle && course.status === "active" && <p className="truncate text-sm">
-                        <span className="text-muted">{m.projects.nextPrefix}</span> {course.nextTitle}
+                      {entry.nextTitle && entry.status === "active" && <p className="truncate text-sm">
+                        <span className="text-muted">{m.projects.nextPrefix}</span> {entry.nextTitle}
                       </p>}
                     </Link>
                   </li>;
                 })}
               </ul>
-            </section>}
+            </section>)}
 
             {hasAttention ? <section aria-labelledby="overview-attention">
               <div className="bloc-heading-row"><h2 id="overview-attention" className="bloc-heading">{m.overviewView.needsAttention}</h2><span className="bloc-count">{attentionCount}</span></div>

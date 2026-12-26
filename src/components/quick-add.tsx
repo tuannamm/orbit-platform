@@ -109,10 +109,10 @@ export function QuickAdd({ today }: { today: string }) {
     });
   }
 
-  if (pathname === "/settings" || pathname === "/projects" || pathname.startsWith("/projects/")) return null;
+  if (pathname === "/calendar" || pathname === "/settings" || pathname === "/projects" || pathname.startsWith("/projects/")) return null;
 
   return (
-    <form noValidate data-quick-add="true" onSubmit={handleSubmit} className={pathname === "/calendar" ? "hidden space-y-2 min-[960px]:block" : "space-y-2"}>
+    <form noValidate data-quick-add="true" onSubmit={handleSubmit} className="space-y-2">
       <div className="flex gap-1.5 sm:gap-2">
         <div className="relative min-w-0 flex-1">
           <input

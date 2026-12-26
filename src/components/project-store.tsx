@@ -5,6 +5,7 @@ import { createContext, useContext } from "react";
 export type ProjectChoice = {
   id: string;
   name: string;
+  course: boolean;
   status: "active" | "paused" | "done";
   stages: { id: string; name: string }[];
 };

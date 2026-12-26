@@ -48,9 +48,9 @@ function progress(rows: Task[], today: string): Progress {
 const taskOrder = [stages.position, tasks.projectPosition, tasks.createdAt, tasks.id];
 const projectOrder = [projects.position, projects.id];
 
-async function readProjects(userId: string, id?: string, today = localDate()) {
+async function readProjects(userId: string, id?: string, today = localDate(), regularOnly = false) {
   return db.transaction(async tx => {
-    const filter = and(activeRows(userId), id ? eq(projects.id, id) : undefined);
+    const filter = and(activeRows(userId), regularOnly ? eq(projects.course, false) : undefined, id ? eq(projects.id, id) : undefined);
     const rows = await tx.select(projectColumns).from(projects).where(filter)
       .orderBy(sql`case ${projects.status} when 'active' then 0 when 'paused' then 1 else 2 end`, ...projectOrder);
     const stageRows = !id ? [] : await tx.select(getTableColumns(stages)).from(stages)
@@ -85,6 +85,13 @@ async function readProjects(userId: string, id?: string, today = localDate()) {
 
 export async function getProjects(userId: string, today = localDate()): Promise<ProjectSummary[]> {
   return (await readProjects(userId, undefined, today)).summaries;
+}
+
+export async function regularProgress(userId: string, today: string) {
+  const { summaries } = await readProjects(userId, undefined, today, true);
+  return summaries.map(({ id, name, status, progress, nextTask }) => ({
+    id, name, status, ...progress, nextTitle: nextTask?.title ?? null,
+  }));
 }
 
 export async function getProject(userId: string, id: string, today = localDate()): Promise<ProjectDetail | null> {

@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { quietProjects, taskColumns, type Project } from "./projects.ts";
+import { regularProgress, quietProjects, taskColumns, type Project } from "./projects.ts";
 import { db } from "../db/index.ts";
 import { projects, projectStages, tasks, type Task } from "../db/schema.ts";
 import { getRange, type CalendarItem } from "./calendar.ts";
@@ -38,6 +38,7 @@ function courseProgress(userId: string) {
 }
 
 export type Overview = {
+  projects: Awaited<ReturnType<typeof regularProgress>>;
   courses: Awaited<ReturnType<typeof courseProgress>>;
   today: string; next: Next | null; openToday: number; doneToday: number; overlapsToday: number;
   upcoming: CalendarItem[];
@@ -51,7 +52,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
   const from = addDays(today, -((new Date(today).getUTCDay() + 6) % 7));
   const to = addDays(from, 6);
   const active = and(eq(tasks.userId, userId), isNull(tasks.deletedAt));
-  const [day, items, old, quiet, courses] = await Promise.all([
+  const [day, items, old, quiet, courses, regular] = await Promise.all([
     getDay(userId, today, now),
     getRange(userId, from, addDays(today, 6)),
     db.select({ task: taskColumns, total: sql<number>`count(*) over ()::int` }).from(tasks)
@@ -60,6 +61,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
       .orderBy(tasks.createdAt, tasks.id).limit(5),
     quietProjects(userId, today),
     courseProgress(userId),
+    regularProgress(userId, today),
   ]);
 
   const byCategory = new Map<string | null, CategoryTime>();
@@ -91,7 +93,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
     }
   }
   return {
-    today, courses, next: day.next, load, upcoming,
+    today, courses, projects: regular, next: day.next, load, upcoming,
     openToday: day.untimed.length + day.timed.filter(item => item.kind === "task" && !item.done).length,
     doneToday: day.completed.length + day.timed.filter(item => item.done).length,
     overlapsToday: day.timed.filter(item => item.overlaps.length).length,

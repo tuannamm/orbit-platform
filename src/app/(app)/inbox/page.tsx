@@ -1,3 +1,4 @@
+import { InboxFilter } from "@/components/inbox-filter";
 import { getMessages } from "@/lib/i18n/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -32,7 +33,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     .where(and(eq(tasks.userId, user.id), isNull(tasks.deletedAt), isNull(tasks.completedAt), ...(matrix ? [] : [isNull(tasks.plannedDate), isNull(tasks.projectId)])))
     .orderBy(desc(tasks.createdAt));
 
-  const hasCategoryChips = !matrix && rows.some(row => row.categoryId);
+  const options = categories.map(({ id, name }) => ({
+    id, name, count: rows.filter(row => row.categoryId === id).length,
+  })).filter(option => option.count || option.id === selected);
 
   return (
     <div className={`mx-auto ${matrix ? "max-w-4xl" : "max-w-2xl"} space-y-3 pt-1 min-[960px]:space-y-6 min-[960px]:pt-0`}>
@@ -51,16 +54,16 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           ))}
         </nav>
       </header>
-      {hasCategoryChips && <nav aria-label={m.AppInboxPage.filterCategory} className="flex max-w-full gap-2 overflow-x-auto pb-1">
-        {[{ id: "", name: m.projectLinks.allTasks(rows.length) }, ...categories.filter(category => rows.some(row => row.categoryId === category.id))].map(category => <Link key={category.id} href={category.id ? `/inbox?category=${category.id}` : "/inbox"} aria-current={(selected ?? "") === category.id ? "page" : undefined} className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-line px-3 text-sm text-muted aria-[current=page]:border-accent aria-[current=page]:bg-surface-2 aria-[current=page]:text-accent">{category.name}</Link>)}
-      </nav>}
+      {options.length > 0 && <InboxFilter selected={selected ?? ""} options={[
+        { id: "", name: m.AppInboxPage.allCategories, count: rows.length }, ...options,
+      ]} />}
       {matrix ? (
         <MatrixView tasks={rows} today={today} />
       ) : (
         <TaskList
           title={m.AppInboxPage.noPlannedDay}
           hideHeading
-          hideCount={hasCategoryChips}
+          hideCount={options.length > 0}
           tasks={selected ? rows.filter(row => row.categoryId === selected) : rows}
           today={today}
           empty={m.AppInboxPage.empty}

@@ -24,7 +24,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const today = localDate();
   const [categories, projectRows, stageRows] = await Promise.all([
     getCategories(user.id),
-    db.select({ id: projects.id, name: projects.name, status: projects.status }).from(projects)
+    db.select({ id: projects.id, name: projects.name, course: projects.course, status: projects.status }).from(projects)
       .where(and(eq(projects.userId, user.id), isNull(projects.deletedAt))).orderBy(projects.position, projects.id),
     db.select({ id: projectStages.id, name: projectStages.name, projectId: projectStages.projectId }).from(projectStages)
       .innerJoin(projects, eq(projectStages.projectId, projects.id))

@@ -340,3 +340,26 @@ test("overview tracks video progress, exact remaining time and next lesson in pr
   assert((await x.deleteProject(project.id, "delete")).ok);
   assert.deepEqual(await courses(), []);
 });
+
+test("overview separates regular projects and scheduling preserves task identity and video duration", async t => {
+  const x = await setup(t);
+  const first = await x.add();
+  const next = await x.add({ title: "Next" });
+  assert((await x.setTaskDone(first, true)).ok);
+  const { project } = data(await x.addProject(form({ name: "Course", course: "true", lessons: JSON.stringify([
+    { title: "Lesson", chapter: "Start", seconds: 79 },
+  ]) })));
+  const lesson = (await getProject(x.a, project.id))!.nextTask!;
+  for (const id of [next, lesson.id]) {
+    assert((await x.updateTask(id, form({ plannedDate: today, startTime: "09:00" }))).ok);
+    assert((await x.updateTask(id, form({ plannedDate: "2026-12-21" }))).ok);
+  }
+  const range = await getRange(x.a, today, "2026-12-21");
+  assert.deepEqual(range.filter(row => row.date !== today).map(row => row.id).sort(), [next, lesson.id].sort());
+  assert.equal((await x.read(lesson.id)).videoSeconds, 79);
+  assert.equal((await x.read(next)).stageId, x.stage);
+  assert.deepEqual((await getOverview(x.a, at)).projects, [
+    { id: x.id, name: "Orbit", status: "active", total: 2, done: 1, nextTitle: "Next" },
+  ]);
+  assert.deepEqual((await getOverview(x.b, at)).projects, []);
+});
