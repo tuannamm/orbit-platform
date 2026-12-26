@@ -1,4 +1,5 @@
 import { assignment, taskColumns } from "./projects.ts";
+import { urgencyOverride } from "./matrix.ts";
 import { checkCategory } from "./categories.ts";
 import { runReminderAction } from "./reminders.ts";
 import { and, asc, between, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
@@ -268,7 +269,9 @@ export function createActions(deps: {
         getUser: deps.getUser,
         mutate: async (user, input) => accountWrite(user.id, async tx => {
           await checkCategory(tx, user.id, input.categoryId);
-          const values = { userId: user.id, ...input, ...await assignment(tx, user.id, input) };
+          const values = { userId: user.id, ...input,
+            ...(input.urgent !== undefined && { urgent: urgencyOverride(input.urgent, input.dueDate, localDate(now())) }),
+            ...await assignment(tx, user.id, input) };
           if (!input.id) {
             const [row] = await tx.insert(tasks).values(values).returning({ id: tasks.id });
             return { kind: "task", id: row.id };
@@ -307,7 +310,7 @@ export function createActions(deps: {
               .from(tasks)
               .where(ownTask(input.id, user.id));
             if (!existing) return false;
-            const next = { ...mergeTaskUpdate(existing, input.patch),
+            const next = { ...mergeTaskUpdate(existing, input.patch, localDate(now())),
               ...await assignment(tx, user.id, input.patch, existing) };
             const updated = await tx
               .update(tasks)

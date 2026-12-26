@@ -1,6 +1,7 @@
 import type { ErrorKey, ErrorParams } from "./i18n/errors.ts";
 export type { ErrorKey } from "./i18n/errors.ts";
 import type { Task } from "../db/schema.ts";
+import { urgencyOverride } from "./matrix.ts";
 
 // shortcut: one timezone for everyone, move to a user setting when other people can sign up.
 export const TIME_ZONE = "Asia/Ho_Chi_Minh";
@@ -224,6 +225,8 @@ export function parseFormBoolean(value: unknown): boolean {
 }
 
 export type TaskValues = {
+  important?: boolean | null;
+  urgent?: boolean | null;
   projectId?: string | null;
   stageId?: string | null;
   categoryId?: string | null;
@@ -285,6 +288,8 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
   const rawId = data.get("id");
   const id = data.has("id") && rawId !== "" ? parseTaskId(rawId) : undefined;
   const values: TaskValues = {
+    ...(data.has("important") && { important: parsePriority(data.get("important")) }),
+    ...(data.has("urgent") && { urgent: parsePriority(data.get("urgent")) }),
     ...(data.has("projectId") && { projectId: parseProjectId(data.get("projectId")) }),
     ...(data.has("stageId") && { stageId: parseProjectId(data.get("stageId")) }),
     ...(data.has("categoryId") && { categoryId: parseCategoryId(data.get("categoryId")) }),
@@ -304,6 +309,8 @@ export function parseAddTaskForm(form: unknown): AddTaskValues {
 export function parseUpdateTaskForm(form: unknown): TaskPatch {
   const data = parseFormData(form);
   const patch: TaskPatch = {};
+  if (data.has("important")) patch.important = parsePriority(data.get("important"));
+  if (data.has("urgent")) patch.urgent = parsePriority(data.get("urgent"));
   if (data.has("projectId")) patch.projectId = parseProjectId(data.get("projectId"));
   if (data.has("stageId")) patch.stageId = parseProjectId(data.get("stageId"));
   if (data.has("categoryId")) patch.categoryId = parseCategoryId(data.get("categoryId"));
@@ -328,8 +335,10 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
   return patch;
 }
 
-export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch): TaskValues {
+export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = localDate()): TaskValues {
   const next: TaskValues = {
+    ...(patch.important !== undefined && { important: patch.important }),
+    ...(patch.urgent !== undefined && { urgent: urgencyOverride(patch.urgent, patch.dueDate !== undefined ? patch.dueDate : existing.dueDate, today) }),
     ...(patch.categoryId !== undefined && { categoryId: patch.categoryId }),
     title: patch.title ?? existing.title,
     notes: patch.notes ?? existing.notes,
@@ -350,6 +359,13 @@ export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch): TaskVal
   }
   validateTaskTiming(next);
   return next;
+}
+
+function parsePriority(value: unknown): boolean | null {
+  if (value === "") return null;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  throw new ValidationError("priorityInvalid");
 }
 
 export function parseAddEventForm(form: unknown): AddEventValues {

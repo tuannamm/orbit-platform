@@ -21,6 +21,7 @@ export async function exportData(userId: string, now = new Date()) {
       projectId: tasks.projectId, stageId: tasks.stageId, projectPosition: tasks.projectPosition,
       id: tasks.id, categoryId: tasks.categoryId, title: tasks.title, notes: tasks.notes, plannedDate: tasks.plannedDate,
       dueDate: tasks.dueDate, startTime: tasks.startTime, durationMinutes: tasks.durationMinutes,
+      important: tasks.important, urgent: tasks.urgent,
       travelMinutes: tasks.travelMinutes, remindMinutes: tasks.remindMinutes,
       completedAt: tasks.completedAt, createdAt: tasks.createdAt,
     }).from(tasks).where(and(eq(tasks.userId, userId), isNull(tasks.deletedAt)));

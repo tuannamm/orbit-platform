@@ -3,8 +3,11 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { localDate } from "@/lib/tasks";
 import type { EventRow, Task } from "@/db/schema";
+import { buildTaskUpdateFields, taskSnapshotFromItem } from "@/lib/timeline";
 
 export type TaskDraftFields = {
+  important: boolean | null;
+  urgent: boolean | null;
   categoryId: string | null;
   title: string;
   notes: string;
@@ -70,12 +73,27 @@ export function taskDraftKey(id: string) {
   return `task:${id}`;
 }
 
+export function taskDraftUpdate(task: Task, fields: TaskDraftFields) {
+  const entries = buildTaskUpdateFields(taskSnapshotFromItem(task), {
+    ...fields,
+    plannedDate: fields.plannedDate ?? "",
+    dueDate: fields.dueDate ?? "",
+    travelMinutes: fields.travelMinutes || "0",
+  });
+  if (fields.categoryId !== task.categoryId) entries.push(["categoryId", fields.categoryId ?? ""]);
+  if (fields.important !== task.important) entries.push(["important", fields.important === null ? "" : String(fields.important)]);
+  if (fields.urgent !== task.urgent) entries.push(["urgent", fields.urgent === null ? "" : String(fields.urgent)]);
+  return entries;
+}
+
 export function eventDraftKey(id: string) {
   return `event:${id}`;
 }
 
 export function initialTaskFields(task: Task): TaskDraftFields {
   return {
+    important: task.important,
+    urgent: task.urgent,
     categoryId: task.categoryId,
     title: task.title,
     notes: task.notes,

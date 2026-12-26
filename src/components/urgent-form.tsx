@@ -128,6 +128,7 @@ export function UrgentForm({
     if (!draftIdRef.current) draftIdRef.current = crypto.randomUUID();
     const draft = laterDraftRef.current ?? { id: draftIdRef.current, title, duration, categoryId };
     const form = new FormData();
+    form.set("urgent", "true");
     form.set("categoryId", draft.categoryId ?? "");
     form.set("id", draft.id);
     form.set("title", draft.title);

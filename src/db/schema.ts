@@ -129,6 +129,8 @@ export const tasks = pgTable("tasks", {
   plannedDate: date("planned_date"),
   dueDate: date("due_date"),
   startTime: time("start_time"),
+  important: boolean("important"),
+  urgent: boolean("urgent"),
   durationMinutes: integer("duration_minutes"),
   travelMinutes: integer("travel_minutes").notNull().default(0),
   remindMinutes: integer("remind_minutes").default(15),

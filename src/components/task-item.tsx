@@ -1,6 +1,8 @@
 "use client";
 
 import { useMessages, useLocale } from "@/lib/i18n/provider";
+import { TaskSwitch } from "./task-switch";
+import { taskPriority } from "@/lib/matrix";
 
 import { TravelSelect } from "@/components/travel-select";
 import { SwipeRow } from "@/components/swipe-row";
@@ -16,6 +18,7 @@ import {
 import { DatePickerField } from "@/components/date-picker";
 import {
   initialTaskFields,
+  taskDraftUpdate,
   taskDraftKey,
   useDraftStore,
 } from "@/components/draft-store";
@@ -23,7 +26,7 @@ import { useCloseOnOutside } from "@/components/use-close-on-outside";
 import { useUndo } from "@/components/undo-toast";
 import type { Task } from "@/db/schema";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
-import { buildTaskUpdateFields, taskSnapshotFromItem } from "@/lib/timeline";
+import { taskSnapshotFromItem } from "@/lib/timeline";
 import {
   ACTION_ERROR,
   type ActionResult,
@@ -105,20 +108,7 @@ export function TaskEditorForm({
 
   function submitUpdate() {
     if (!acquireFlight(key)) return;
-    const effectivePlannedDate = fields.plannedDate ?? "";
-
-    const changedEntries = buildTaskUpdateFields(baseline, {
-      title: fields.title,
-      notes: fields.notes,
-      plannedDate: effectivePlannedDate,
-      dueDate: fields.dueDate ?? "",
-      startTime: fields.startTime,
-      durationMinutes: fields.durationMinutes,
-      travelMinutes: fields.travelMinutes || "0",
-      remindMinutes: fields.remindMinutes,
-    });
-
-    if (fields.categoryId !== baselineTask.categoryId) changedEntries.push(["categoryId", fields.categoryId ?? ""]);
+    const changedEntries = taskDraftUpdate(baselineTask, fields);
     if (changedEntries.length === 0) {
       releaseFlight(key);
       closeDraft(key);
@@ -146,9 +136,11 @@ export function TaskEditorForm({
           return;
         }
         closeDraft(key);
+        const previousQuadrant = taskPriority(baselineTask, liveToday).quadrant;
+        const nextQuadrant = taskPriority({ important: fields.important, urgent: fields.urgent, dueDate: fields.dueDate }, liveToday).quadrant;
         notify(
           withReminderWarning(
-            m.taskItem.saved(fields.title.trim() || task.title),
+            nextQuadrant !== previousQuadrant ? m.matrix.moved(m.matrix[nextQuadrant]) : m.taskItem.saved(fields.title.trim() || task.title),
             result.reminderWarning,
             m.actionAlert.reminderWarning,
           ),
@@ -175,6 +167,11 @@ export function TaskEditorForm({
       onSubmit={handleSave}
     >
       <CategoryPicker value={fields.categoryId} onChange={categoryId => updateTaskDraft(task.id, { categoryId })} disabled={pending} />
+      <div className="space-y-1">
+        <TaskSwitch checked={fields.important === true} disabled={pending} onChange={important => updateTaskDraft(task.id, { important })}>{m.matrix.important}</TaskSwitch>
+        <TaskSwitch checked={taskPriority({ important: fields.important, urgent: fields.urgent, dueDate: fields.dueDate }, liveToday).urgent} disabled={pending} onChange={urgent => updateTaskDraft(task.id, { urgent: urgent === taskPriority({ important: null, urgent: null, dueDate: fields.dueDate }, liveToday).urgent ? null : urgent })}>{m.matrix.urgent}</TaskSwitch>
+        {fields.urgent === null ? <p className="text-xs text-muted">{m.matrix.automaticUrgency}</p> : <button type="button" className="min-h-11 cursor-pointer text-sm text-accent underline" disabled={pending} onClick={() => updateTaskDraft(task.id, { urgent: null })}>{m.matrix.useAutomatic}</button>}
+      </div>
       {dateConflict && fields.plannedDate && fields.dueDate && (
         <p
           role="status"
@@ -200,14 +197,7 @@ export function TaskEditorForm({
             />
           </label>}
 
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-semibold text-ink">
-            {m.taskItem.doToday}
-            <span className="relative inline-flex h-7 w-12 shrink-0 items-center">
-              <input type="checkbox" role="switch" className="peer sr-only" checked={fields.plannedDate === liveToday} onChange={(event) => setTaskToday(task.id, localDate(), event.target.checked)} />
-              <span aria-hidden="true" className="h-7 w-12 rounded-full border border-line bg-surface-2 peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent" />
-              <span aria-hidden="true" className="pointer-events-none absolute left-1 size-5 rounded-full bg-muted transition-transform peer-checked:translate-x-5 peer-checked:bg-on-accent" />
-            </span>
-          </label>
+          <TaskSwitch checked={fields.plannedDate === liveToday} disabled={pending} onChange={checked => setTaskToday(task.id, localDate(), checked)}>{m.taskItem.doToday}</TaskSwitch>
 
           <div className="grid grid-cols-2 gap-3">
             <DatePickerField
@@ -342,7 +332,7 @@ export function TaskEditorForm({
   );
 }
 
-export function TaskItem({ task, today }: { task: Task; today: string }) {
+export function TaskItem({ task, today, actions }: { task: Task; today: string; actions?: React.ReactNode }) {
   const m = useMessages();
   const locale = useLocale();
   const { notify } = useUndo();
@@ -431,6 +421,7 @@ export function TaskItem({ task, today }: { task: Task; today: string }) {
       </div>
 
       {error?.source === "row" && <ActionAlert error={error} className="mx-3 mb-3" />}
+      {actions}
 
       {editing && (
         <TaskEditorForm
