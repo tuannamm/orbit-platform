@@ -133,6 +133,7 @@ export const en = {
     loading: "Loading projects…",
   },
   AppSettingsPage: {
+    data: "Data",
     backToToday: "← Back to Today",
     title: "Settings",
     yourData: "Your data",

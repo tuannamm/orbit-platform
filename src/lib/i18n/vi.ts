@@ -135,6 +135,7 @@ export const vi: Messages = {
     loading: "Đang tải dự án…",
   },
   AppSettingsPage: {
+    data: "Dữ liệu",
     backToToday: "← Về Hôm nay",
     title: "Cài đặt",
     yourData: "Dữ liệu của bạn",
@@ -214,7 +215,7 @@ export const vi: Messages = {
     slate: "Xám",
   },
   categoryManager: {
-    title: "Category",
+    title: "Danh mục",
     updated: "Đã cập nhật category.",
     added: "Đã thêm category.",
     deleted: "Đã xóa category. Các việc và lịch hẹn vẫn được giữ lại.",

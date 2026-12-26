@@ -1,3 +1,4 @@
+import { PageTabs } from "@/components/page-tabs";
 import { formatTimestamp } from "@/lib/i18n/format";
 import { getLocale } from "@/lib/i18n/server";
 import { LanguageSwitch } from "@/components/language-switch";
@@ -32,69 +33,89 @@ export default async function Page() {
         <h1 className="text-2xl font-bold tracking-tight">{m.AppSettingsPage.title}</h1>
       </header>
 
-      <LanguageSwitch />
-      <ReminderSettings publicKey={process.env.VAPID_PUBLIC_KEY ?? ""} />
-      <CategoryManager categories={await getCategories(user.id)} />
+      <PageTabs label={m.AppSettingsPage.title} tabs={[
+        {
+          id: "reminders",
+          label: m.reminderSettings.title,
+          content: <>
+            <ReminderSettings publicKey={process.env.VAPID_PUBLIC_KEY ?? ""} />
+            <section className="space-y-2">
+              <div className="bloc-heading-row">
+                <h2 className="bloc-heading">{m.AppSettingsPage.testNotifications}</h2>
+              </div>
+              <p className="text-sm text-muted">
+                {m.AppSettingsPage.testInstructions}</p>
+              {retry.retryAt && (
+                <p className="text-sm text-warn-ink">
+                  {m.common.retryAt(formatTimestamp(new Date(retry.retryAt), locale))}</p>
+              )}
+              <Settings retryRun={retry.runId} publicKey={process.env.VAPID_PUBLIC_KEY ?? ""} />
+            </section>
 
-      <section className="space-y-2">
-        <div className="bloc-heading-row">
-          <h2 className="bloc-heading">{m.AppSettingsPage.yourData}</h2>
-        </div>
-        <ExportButton />
-        <ClearDataButton userId={user.id} />
-      </section>
-
-      <section className="space-y-2">
-        <div className="bloc-heading-row">
-          <h2 className="bloc-heading">{m.AppSettingsPage.testNotifications}</h2>
-        </div>
-        <p className="text-sm text-muted">
-          {m.AppSettingsPage.testInstructions}</p>
-        {retry.retryAt && (
-          <p className="text-sm text-warn-ink">
-            {m.common.retryAt(formatTimestamp(new Date(retry.retryAt), locale))}</p>
-        )}
-        <Settings retryRun={retry.runId} publicKey={process.env.VAPID_PUBLIC_KEY ?? ""} />
-      </section>
-
-
-
-      {!!rows.length && (
-        <section className="space-y-2">
-          <div className="bloc-heading-row">
-            <h2 className="bloc-heading">{result}</h2>
-            <span className="bloc-count">{m.common.deviceReceipts(count)}</span>
-          </div>
-          <p className="text-sm text-muted">
-            {m.AppSettingsPage.resultsHint}</p>
-          <div className="overflow-x-auto border-t border-line bg-surface">
-            <table className="w-full text-right text-xs tabular-nums">
-              <thead>
-                <tr className="border-b border-line text-muted">
-                  <th className="px-3 py-2 text-left font-semibold">{m.AppSettingsPage.scheduled}</th>
-                  <th className="px-2 py-2 font-semibold">{m.AppSettingsPage.received}</th>
-                  <th className="px-2 py-2 font-semibold">{m.AppSettingsPage.sent}</th>
-                  <th className="px-3 py-2 font-semibold">{m.AppSettingsPage.device}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id} className="border-b border-line">
-                    <td className="px-3 py-3 text-left">
-                      {formatTimestamp(r.scheduledAt, locale)}
-                      {!r.displayedAt && r.error && <div className="text-danger">{probeErrorText(r.error, locale)}</div>}
-                    </td>
-                    <td className="px-2 py-3">{delay(r.receivedAt, r.scheduledAt)}</td>
-                    <td className="px-2 py-3">{delay(r.pushedAt, r.scheduledAt)}</td>
-                    <td className="px-3 py-3">{delay(r.displayedAt, r.scheduledAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-      <AccountSection email={user.email} />
+            {!!rows.length && (
+              <section className="space-y-2">
+                <div className="bloc-heading-row">
+                  <h2 className="bloc-heading">{result}</h2>
+                  <span className="bloc-count">{m.common.deviceReceipts(count)}</span>
+                </div>
+                <p className="text-sm text-muted">
+                  {m.AppSettingsPage.resultsHint}</p>
+                <div className="overflow-x-auto border-t border-line bg-surface">
+                  <table className="w-full text-right text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-line text-muted">
+                        <th className="px-3 py-2 text-left font-semibold">{m.AppSettingsPage.scheduled}</th>
+                        <th className="px-2 py-2 font-semibold">{m.AppSettingsPage.received}</th>
+                        <th className="px-2 py-2 font-semibold">{m.AppSettingsPage.sent}</th>
+                        <th className="px-3 py-2 font-semibold">{m.AppSettingsPage.device}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((r) => (
+                        <tr key={r.id} className="border-b border-line">
+                          <td className="px-3 py-3 text-left">
+                            {formatTimestamp(r.scheduledAt, locale)}
+                            {!r.displayedAt && r.error && <div className="text-danger">{probeErrorText(r.error, locale)}</div>}
+                          </td>
+                          <td className="px-2 py-3">{delay(r.receivedAt, r.scheduledAt)}</td>
+                          <td className="px-2 py-3">{delay(r.pushedAt, r.scheduledAt)}</td>
+                          <td className="px-3 py-3">{delay(r.displayedAt, r.scheduledAt)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+          </>,
+        },
+        {
+          id: "categories",
+          label: m.categoryManager.title,
+          content: <CategoryManager categories={await getCategories(user.id)} />,
+        },
+        {
+          id: "data",
+          label: m.AppSettingsPage.data,
+          content: (
+            <section className="space-y-2">
+              <div className="bloc-heading-row">
+                <h2 className="bloc-heading">{m.AppSettingsPage.yourData}</h2>
+              </div>
+              <ExportButton />
+              <ClearDataButton userId={user.id} />
+            </section>
+          ),
+        },
+        {
+          id: "account",
+          label: m.settings.account,
+          content: <>
+            <LanguageSwitch />
+            <AccountSection email={user.email} />
+          </>,
+        },
+      ]} />
     </div>
   );
 }

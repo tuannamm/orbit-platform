@@ -1,5 +1,6 @@
 "use client";
 
+import { PageTabs } from "@/components/page-tabs";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -174,33 +175,10 @@ export function ProjectList({
           {courses ? m.projects.newCourse : m.projects.newProject}
         </button>
       </header>
-      <div role="tablist" aria-label={m.projects.tab} className="flex rounded-xl border border-line bg-surface p-1">
-        {[true, false].map(course => (
-          <button
-            key={String(course)}
-            type="button"
-            role="tab"
-            id={course ? "courses-tab" : "projects-tab"}
-            aria-selected={courses === course}
-            aria-controls="project-list"
-            tabIndex={courses === course ? 0 : -1}
-            className="min-h-11 flex-1 cursor-pointer rounded-lg text-sm text-muted aria-selected:bg-surface-2 aria-selected:font-semibold aria-selected:text-accent"
-            onClick={() => window.history.replaceState(null, "", course ? "/projects?tab=courses" : "/projects")}
-            onKeyDown={event => {
-              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-              event.preventDefault();
-              const first = event.key === "Home" || (event.key !== "End" && !course);
-              const target = document.getElementById(first ? "courses-tab" : "projects-tab");
-              target?.focus();
-              target?.click();
-            }}
-          >
-            {course ? m.projects.courses : m.projects.tab}
-            <span className="ml-1 text-xs font-normal tabular-nums">{course ? courseCount : projects.length - courseCount}</span>
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id="project-list" aria-labelledby={courses ? "courses-tab" : "projects-tab"} className="space-y-3">
+      <PageTabs label={m.projects.tab} tabs={[
+        { id: "projects", label: <>{m.projects.tab} <span className="text-xs font-normal tabular-nums">{projects.length - courseCount}</span></> },
+        { id: "courses", label: <>{m.projects.courses} <span className="text-xs font-normal tabular-nums">{courseCount}</span></> },
+      ]}>
       {visible.length === 0 ? (
         <div className="rounded-xl border border-line bg-surface px-4 py-5">
           <p className="text-sm text-muted">{courses ? m.projects.emptyCourses : m.projects.empty}</p>
@@ -280,8 +258,7 @@ export function ProjectList({
           )}
         </>
       )}
-
-      </div>
+      </PageTabs>
       <ProjectFormDialog
         initialCourse={courses}
         open={formOpen}
