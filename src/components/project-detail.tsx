@@ -88,6 +88,7 @@ export function ProjectDetailView({
   const m = useMessages();
   const locale = useLocale();
   const router = useRouter();
+  const listHref = project.course ? "/projects?tab=courses" : "/projects";
   const categories = useCategories();
   const { notify } = useUndo();
 
@@ -228,7 +229,7 @@ export function ProjectDetailView({
           action === "finish" ? m.projects.finished : m.projects.deleted,
         );
         if (action === "delete") {
-          router.push("/projects");
+          router.push(listHref);
         } else {
           router.refresh();
         }
@@ -392,21 +393,21 @@ export function ProjectDetailView({
     <div className="mx-auto max-w-2xl space-y-2.5 pt-0 min-[960px]:space-y-4">
       <div className="hidden sm:flex items-center justify-between gap-2">
         <Link
-          href="/projects"
+          href={listHref}
           className="inline-flex min-h-11 items-center gap-1 rounded-lg pr-3 text-sm font-medium text-muted hover:text-ink"
         >
           <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
             <path d="m15 18-6-6 6-6" />
           </svg>
-          {m.projects.backToList}
+          {project.course ? m.projects.courses : m.projects.backToList}
         </Link>
       </div>
 
       <header className="rounded-xl border border-line bg-surface px-2.5 py-2 sm:px-3.5 sm:py-3">
         <div className="flex items-start justify-between gap-1">
           <Link
-            href="/projects"
-            aria-label={m.projects.backToList}
+            href={listHref}
+            aria-label={project.course ? m.projects.courses : m.projects.backToList}
             className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink sm:hidden"
           >
             <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">

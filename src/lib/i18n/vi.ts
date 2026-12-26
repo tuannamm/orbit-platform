@@ -806,6 +806,13 @@ export const vi: Messages = {
     orange: "Cam",
   },
   projects: {
+    courses: "Khóa học",
+    newCourse: "Khóa học mới",
+    courseName: "Tên khóa học",
+    createCourse: "Tạo khóa học",
+    emptyCourses: "Chưa có khóa học nào.",
+    learning: "Đang học",
+    noLearning: "Không có khóa học nào đang học.",
     course: "Khóa học",
     regular: "Dự án",
     kind: "Loại dự án",

@@ -13,11 +13,13 @@ import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
 
 function ProjectFormDialogInner({
   project,
+  initialCourse = false,
   today,
   onClose,
   onSaved,
 }: {
   project?: Project;
+  initialCourse?: boolean;
   today: string;
   onClose: () => void;
   onSaved: (project?: Project) => void;
@@ -28,7 +30,7 @@ function ProjectFormDialogInner({
   const nameRef = useRef<HTMLInputElement>(null);
   const flight = useRef(false);
 
-  const [course, setCourse] = useState(false);
+  const [course, setCourse] = useState(initialCourse);
   const [source, setSource] = useState("udemy");
   const [url, setUrl] = useState("");
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -168,7 +170,7 @@ function ProjectFormDialogInner({
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4 p-4">
         <div className="flex items-center justify-between gap-2">
           <h2 id={titleId} className="text-lg font-bold text-ink">
-            {project ? m.projects.editProject : m.projects.newProject}
+            {project ? m.projects.editProject : course ? labels.newCourse : labels.newProject}
           </h2>
           <button
             type="button"
@@ -181,7 +183,7 @@ function ProjectFormDialogInner({
         </div>
 
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
-          {m.projects.name}
+          {course ? labels.courseName : labels.name}
           <input
             ref={nameRef}
             className="field font-normal"
@@ -278,7 +280,7 @@ function ProjectFormDialogInner({
             {m.projects.cancel}
           </button>
           <button type="submit" className="button button-primary" disabled={pending || loading || blocked}>
-            {pending ? m.projects.saving : project ? m.projects.save : m.projects.create}
+            {pending ? m.projects.saving : project ? m.projects.save : course ? labels.createCourse : labels.create}
           </button>
         </div>
       </form>
@@ -289,12 +291,14 @@ function ProjectFormDialogInner({
 export function ProjectFormDialog({
   open,
   project,
+  initialCourse = false,
   today,
   onClose,
   onSaved,
 }: {
   open: boolean;
   project?: Project;
+  initialCourse?: boolean;
   today: string;
   onClose: () => void;
   onSaved: (project?: Project) => void;
@@ -304,6 +308,7 @@ export function ProjectFormDialog({
     <ProjectFormDialogInner
       key={project?.id ?? "new"}
       project={project}
+      initialCourse={initialCourse}
       today={today}
       onClose={onClose}
       onSaved={onSaved}

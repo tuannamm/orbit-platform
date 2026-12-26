@@ -804,6 +804,13 @@ export const en = {
     orange: "Orange",
   },
   projects: {
+    courses: "Courses",
+    newCourse: "New course",
+    courseName: "Course name",
+    createCourse: "Create course",
+    emptyCourses: "No courses yet.",
+    learning: "In progress",
+    noLearning: "No active courses.",
     course: "Course",
     regular: "Project",
     kind: "Project type",

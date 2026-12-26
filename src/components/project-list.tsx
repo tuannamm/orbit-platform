@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useCategories } from "@/components/category-store";
 import { ProjectFormDialog } from "@/components/project-form-dialog";
@@ -76,7 +76,7 @@ function ProjectRow({
                 style={{ backgroundColor: `var(--cat-${category.color})` }}
               />
             )}
-            <span className="min-w-0 wrap-anywhere text-base font-medium text-ink">{project.name}{project.course && <span className="ml-2 text-xs text-muted">{m.projects.course}</span>}</span>
+            <span className="min-w-0 wrap-anywhere text-base font-medium text-ink">{project.name}</span>
           </span>
           <span
             className="shrink-0 text-xs font-medium text-muted tabular-nums pt-0.5"
@@ -144,10 +144,13 @@ export function ProjectList({
   const [pausedOpen, setPausedOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
 
+  const courses = useSearchParams().get("tab") === "courses";
+  const visible = projects.filter(p => p.course === courses);
+  const courseCount = projects.filter(p => p.course).length;
   const quietSet = new Set(quietIds);
-  const active = projects.filter((p) => p.status === "active");
-  const paused = projects.filter((p) => p.status === "paused");
-  const done = projects.filter((p) => p.status === "done");
+  const active = visible.filter((p) => p.status === "active");
+  const paused = visible.filter((p) => p.status === "paused");
+  const done = visible.filter((p) => p.status === "done");
 
   function handleCreated(project?: Project) {
     setFormOpen(false);
@@ -168,20 +171,47 @@ export function ProjectList({
           className="button button-primary shrink-0 px-3 text-sm"
           onClick={() => setFormOpen(true)}
         >
-          {m.projects.newProject}
+          {courses ? m.projects.newCourse : m.projects.newProject}
         </button>
       </header>
-      {projects.length === 0 ? (
+      <div role="tablist" aria-label={m.projects.tab} className="flex rounded-xl border border-line bg-surface p-1">
+        {[true, false].map(course => (
+          <button
+            key={String(course)}
+            type="button"
+            role="tab"
+            id={course ? "courses-tab" : "projects-tab"}
+            aria-selected={courses === course}
+            aria-controls="project-list"
+            tabIndex={courses === course ? 0 : -1}
+            className="min-h-11 flex-1 cursor-pointer rounded-lg text-sm text-muted aria-selected:bg-surface-2 aria-selected:font-semibold aria-selected:text-accent"
+            onClick={() => window.history.replaceState(null, "", course ? "/projects?tab=courses" : "/projects")}
+            onKeyDown={event => {
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+              event.preventDefault();
+              const first = event.key === "Home" || (event.key !== "End" && !course);
+              const target = document.getElementById(first ? "courses-tab" : "projects-tab");
+              target?.focus();
+              target?.click();
+            }}
+          >
+            {course ? m.projects.courses : m.projects.tab}
+            <span className="ml-1 text-xs font-normal tabular-nums">{course ? courseCount : projects.length - courseCount}</span>
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="project-list" aria-labelledby={courses ? "courses-tab" : "projects-tab"} className="space-y-3">
+      {visible.length === 0 ? (
         <div className="rounded-xl border border-line bg-surface px-4 py-5">
-          <p className="text-sm text-muted">{m.projects.empty}</p>
+          <p className="text-sm text-muted">{courses ? m.projects.emptyCourses : m.projects.empty}</p>
         </div>
       ) : (
         <>
           <section>
-            <h2 className="mb-1.5 text-sm font-semibold text-muted">{m.projects.activeSection}</h2>
+            <h2 className="mb-1.5 text-sm font-semibold text-muted">{courses ? m.projects.learning : m.projects.activeSection}</h2>
             {active.length === 0 ? (
               <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
-                {m.projects.noActive}
+                {courses ? m.projects.noLearning : m.projects.noActive}
               </p>
             ) : (
               <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
@@ -251,7 +281,9 @@ export function ProjectList({
         </>
       )}
 
+      </div>
       <ProjectFormDialog
+        initialCourse={courses}
         open={formOpen}
         today={today}
         onClose={() => setFormOpen(false)}
