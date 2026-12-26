@@ -1,7 +1,7 @@
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { quietProjects, taskColumns, type Project } from "./projects.ts";
 import { db } from "../db/index.ts";
-import { tasks, type Task } from "../db/schema.ts";
+import { projects, projectStages, tasks, type Task } from "../db/schema.ts";
 import { getRange, type CalendarItem } from "./calendar.ts";
 import { getDay } from "./day.ts";
 import { addDays, timeToMinutes, vietnamInstant, type Next } from "./schedule.ts";
@@ -20,7 +20,25 @@ export function topCategories(rows: CategoryTime[]): CategoryTime[] {
   return [...top, ...sorted.filter(row => row.categoryId === null)];
 }
 
+function courseProgress(userId: string) {
+  return db.select({
+    id: projects.id, name: projects.name, status: projects.status,
+    total: sql<number>`count(${tasks.id})::int`,
+    done: sql<number>`count(${tasks.completedAt})::int`,
+    totalSeconds: sql<number>`coalesce(sum(${tasks.videoSeconds}), 0)`.mapWith(Number),
+    remainingSeconds: sql<number>`coalesce(sum(${tasks.videoSeconds}) filter (where ${tasks.completedAt} is null), 0)`.mapWith(Number),
+    nextTitle: sql<string | null>`(array_agg(${tasks.title} order by ${projectStages.position}, ${tasks.projectPosition},
+      ${tasks.createdAt}, ${tasks.id}) filter (where ${tasks.completedAt} is null))[1]`,
+  }).from(projects)
+    .leftJoin(tasks, and(eq(tasks.projectId, projects.id), eq(tasks.userId, userId), isNull(tasks.deletedAt), isNotNull(tasks.videoSeconds)))
+    .leftJoin(projectStages, eq(tasks.stageId, projectStages.id))
+    .where(and(eq(projects.userId, userId), eq(projects.course, true), isNull(projects.deletedAt)))
+    .groupBy(projects.id)
+    .orderBy(sql`case ${projects.status} when 'active' then 0 when 'paused' then 1 else 2 end`, projects.position, projects.id);
+}
+
 export type Overview = {
+  courses: Awaited<ReturnType<typeof courseProgress>>;
   today: string; next: Next | null; openToday: number; doneToday: number; overlapsToday: number;
   upcoming: CalendarItem[];
   load: { date: string; minutes: number; items: number }[];
@@ -33,7 +51,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
   const from = addDays(today, -((new Date(today).getUTCDay() + 6) % 7));
   const to = addDays(from, 6);
   const active = and(eq(tasks.userId, userId), isNull(tasks.deletedAt));
-  const [day, items, old, quiet] = await Promise.all([
+  const [day, items, old, quiet, courses] = await Promise.all([
     getDay(userId, today, now),
     getRange(userId, from, addDays(today, 6)),
     db.select({ task: taskColumns, total: sql<number>`count(*) over ()::int` }).from(tasks)
@@ -41,6 +59,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
         lt(tasks.createdAt, new Date(now.getTime() - 7 * 86400000))))
       .orderBy(tasks.createdAt, tasks.id).limit(5),
     quietProjects(userId, today),
+    courseProgress(userId),
   ]);
 
   const byCategory = new Map<string | null, CategoryTime>();
@@ -72,7 +91,7 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
     }
   }
   return {
-    today, next: day.next, load, upcoming,
+    today, courses, next: day.next, load, upcoming,
     openToday: day.untimed.length + day.timed.filter(item => item.kind === "task" && !item.done).length,
     doneToday: day.completed.length + day.timed.filter(item => item.done).length,
     overlapsToday: day.timed.filter(item => item.overlaps.length).length,

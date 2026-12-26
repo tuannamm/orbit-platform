@@ -363,6 +363,11 @@ export const vi: Messages = {
     addAppointment: "Thêm lịch hẹn",
   },
   overviewView: {
+    courses: "Tiến độ khóa học",
+    lessonsDone: (done: number, total: number) => `Đã học ${done}/${total} video`,
+    courseTime: (time: string) => `Tổng ${time}`,
+    timeLeft: (time: string) => `Còn ${time}`,
+    noLessons: "Chưa có video",
     doneToday: (n: number) => `${n} đã xong`,
     uncategorized: "Chưa phân loại",
     other: "Khác",

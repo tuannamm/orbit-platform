@@ -361,6 +361,11 @@ export const en = {
     addAppointment: "Add appointment",
   },
   overviewView: {
+    courses: "Course progress",
+    lessonsDone: (done: number, total: number) => `Completed ${done}/${total} videos`,
+    courseTime: (time: string) => `Total ${time}`,
+    timeLeft: (time: string) => `Remaining ${time}`,
+    noLessons: "No videos yet",
     doneToday: (n: number) => `${n} ${n === 1 ? "task" : "tasks"} done`,
     uncategorized: "Uncategorized",
     other: "Other",

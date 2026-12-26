@@ -316,3 +316,27 @@ test("move down, across stages, and back to unstaged preserves other rows", asyn
   assert((await x.moveProjectTask(x.id, c, x.stage, 1)).ok);
   assert.deepEqual(await order(), [b, c, a]);
 });
+
+test("overview tracks video progress, exact remaining time and next lesson in project order", async t => {
+  const x = await setup(t);
+  const courses = async () => (await getOverview(x.a, at)).courses;
+  const { project } = data(await x.addProject(form({ name: "AWS", course: "true", lessons: JSON.stringify([
+    { title: "Intro", chapter: "First", seconds: 61 },
+    { title: "Setup", chapter: "First", seconds: 29 },
+    { title: "Lab", chapter: "Second", seconds: 3601 },
+  ]) })));
+  assert.deepEqual((await getOverview(x.b, at)).courses, []);
+  const detail = (await getProject(x.a, project.id))!;
+  const [intro, setupTask] = detail.stages[0].tasks;
+  assert.deepEqual(await courses(), [{ id: project.id, name: "AWS", status: "active", total: 3, done: 0,
+    totalSeconds: 3691, remainingSeconds: 3691, nextTitle: "Intro" }]);
+  assert((await x.moveProjectTask(project.id, setupTask.id, intro.stageId, 0)).ok);
+  assert.equal((await courses())[0].nextTitle, "Setup");
+  assert((await x.setTaskDone(setupTask.id, true)).ok);
+  assert((await x.deleteTask(intro.id)).ok);
+  assert((await x.pauseProject(project.id)).ok);
+  assert.deepEqual(await courses(), [{ id: project.id, name: "AWS", status: "paused", total: 2, done: 1,
+    totalSeconds: 3630, remainingSeconds: 3601, nextTitle: "Lab" }]);
+  assert((await x.deleteProject(project.id, "delete")).ok);
+  assert.deepEqual(await courses(), []);
+});
