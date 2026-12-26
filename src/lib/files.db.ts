@@ -981,3 +981,14 @@ test("deletion races: purge vs restoreFile, atomic task purge vs restores, cance
   assert.equal(mem.objects.has(inflightKey), true);
   assert.equal(mem.objects.has(oldKey), false);
 });
+
+test("course preview cache survives orphan cleanup for seven days only", async () => {
+  const now = new Date();
+  const mem = makeMemoryStorage(() => now);
+  const key = "course-previews/example";
+  mem.put(key, PDF_BYTES, "application/json");
+  await purgeOrphanObjects({ now: new Date(+now + 2 * 86400000), storage: mem });
+  assert(mem.objects.has(key));
+  await purgeOrphanObjects({ now: new Date(+now + 8 * 86400000), storage: mem });
+  assert(!mem.objects.has(key));
+});

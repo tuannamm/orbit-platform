@@ -76,3 +76,32 @@ test("Udemy follows only public course redirects and reports blocked pages", asy
   await assert.rejects(udemyVideos(url), { code: "udemyUrl" });
   assert.deepEqual(urls, [url, "https://www.udemy.com/course/updated/", url]);
 });
+
+test("Udemy fallback matches only the requested course and expires", async t => {
+  const { coursePreview } = await import("./course-preview.ts");
+  const { defaultStorage } = await import("./storage.ts");
+  const saved = new Map<string, string>();
+  const url = "https://www.udemy.com/course/demo/";
+  const lessons = [{ title: "Start", chapter: "Intro", seconds: 71 }];
+  const storage = {
+    ...defaultStorage, isConfigured: () => true,
+    signUpload: async ({ key }: { key: string }) => ({ url: key, method: "PUT" as const, headers: {} }),
+    getObjectBytes: async (key: string) => saved.has(key) ? new TextEncoder().encode(saved.get(key)) : null,
+  };
+  t.mock.method(globalThis, "fetch", async (address: string, options: RequestInit) => {
+    if (options.method === "PUT") {
+      saved.set(address, String(options.body));
+      return new Response();
+    }
+    if (saved.size) return new Response(null, { status: 403 });
+    const section = { title: "Intro", lectureCount: 1, items: [{ type: "VIDEO_LECTURE", title: "Start", durationInSeconds: 71 }] };
+    const data = JSON.stringify({ curriculum: { sections: [section], contentCounts: {} } });
+    return new Response(`<script>self.__next_f.push(${JSON.stringify([1, data])})</script>`);
+  });
+  assert.deepEqual(await coursePreview(url + "?couponCode=example", storage), { lessons, cached: false });
+  assert.deepEqual(await coursePreview(url, storage), { lessons, cached: true });
+  await assert.rejects(coursePreview(url.replace("demo", "other"), storage), { code: "udemyFetch" });
+  const later = Date.now() + 8 * 86400000;
+  t.mock.method(Date, "now", () => later);
+  await assert.rejects(coursePreview(url, storage), { code: "udemyFetch" });
+});

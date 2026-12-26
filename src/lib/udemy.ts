@@ -36,9 +36,9 @@ export class UdemyError extends Error {
   }
 }
 
-function courseUrl(url: string) {
-  const source = URL.parse(url);
-  if (!source) throw new UdemyError("udemyUrl", "Invalid course URL");
+export function courseUrl(url: string) {
+  let source: URL;
+  try { source = new URL(url); } catch { throw new UdemyError("udemyUrl", "Invalid course URL"); }
   const slug = source.pathname.match(/^\/course\/([a-z0-9_-]+)\/?$/i)?.[1];
   if (!slug || !["www.udemy.com", "udemy.com"].includes(source.hostname) || source.protocol !== "https:") {
     throw new UdemyError("udemyUrl", "Invalid course URL");

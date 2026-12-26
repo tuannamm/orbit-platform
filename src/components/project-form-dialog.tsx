@@ -29,32 +29,31 @@ function ProjectFormDialogInner({
   const flight = useRef(false);
 
   const [course, setCourse] = useState(false);
-  const [source, setSource] = useState("outline");
-  const [outline, setOutline] = useState("");
+  const [source, setSource] = useState("udemy");
   const [url, setUrl] = useState("");
-  const [playlist, setPlaylist] = useState<Lesson[]>([]);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
   const [loading, setLoading] = useState(false);
   const [issue, setIssue] = useState("");
   const labels = m.projects;
-  const parsed = parseOutline(outline);
-  const lessons = source === "outline" ? parsed.lessons : playlist;
   const importing = course && source !== "manual";
-  const blocked = importing && (!validLessons(lessons) || (source === "outline" && parsed.unresolved.length > 0));
+  const blocked = importing && !validLessons(lessons);
 
   async function preview() {
     setLoading(true);
-    setPlaylist([]);
+    setLessons([]);
     setIssue("");
     try {
       if (source === "udemy") {
         const videos = await previewUdemy(url.trim());
-        if (Array.isArray(videos)) setPlaylist(videos);
-        else setIssue(labels[videos ?? "udemyError"]);
+        if (videos && typeof videos === "object") {
+          setLessons(videos.lessons);
+          if (videos.cached) setIssue(labels.udemyCached);
+        } else setIssue(labels[videos ?? "udemyError"]);
         return;
       }
       const rows = await previewPlaylist(url.trim());
       if (rows && rows !== "missingKey") {
-        setPlaylist(rows.lessons);
+        setLessons(rows.lessons);
         if (rows.skipped.length) setIssue(labels.skippedVideos(rows.skipped.join(", ")));
       } else setIssue(rows === "missingKey" ? labels.missingKey : labels.unavailable);
     } catch {
@@ -66,7 +65,7 @@ function ProjectFormDialogInner({
 
   async function readFile(file: File) {
     setLoading(true);
-    setPlaylist([]);
+    setLessons([]);
     setIssue("");
     try {
       const html = /\.html?$/i.test(file.name);
@@ -74,11 +73,11 @@ function ProjectFormDialogInner({
       const text = await file.text();
       if (html) {
         const { readCurriculum } = await import("@/lib/udemy");
-        setPlaylist(readCurriculum(text));
+        setLessons(readCurriculum(text));
       } else {
         const result = parseOutline(text);
         if (result.unresolved.length || !validLessons(result.lessons)) throw Error();
-        setPlaylist(result.lessons);
+        setLessons(result.lessons);
       }
       setUrl("");
     } catch {
@@ -205,31 +204,16 @@ function ProjectFormDialogInner({
           </label>
           {course && <>
             <label className="flex flex-col gap-1 font-semibold">{labels.source}
-              <select className="field font-normal" value={source} onChange={event => { setSource(event.target.value); setPlaylist([]); setUrl(""); setIssue(""); }}>
-                <option value="outline">{labels.outline}</option>
+              <select className="field font-normal" value={source} onChange={event => { setSource(event.target.value); setLessons([]); setUrl(""); setIssue(""); }}>
                 <option value="udemy">{labels.udemyLink}</option>
                 <option value="youtube">YouTube Playlist</option>
                 <option value="manual">{labels.manual}</option>
               </select>
             </label>
-            {source === "outline" && <>
-              <textarea className="field" rows={5} aria-label={labels.outline} placeholder={labels.example}
-                maxLength={200000} value={outline} onChange={event => setOutline(event.target.value)} />
-              {/^\s*\d+\s+(?:phần|sections?)\s*[•·]/i.test(outline) && parsed.lessons.length > 0 && !parsed.lessons.some(row => row.chapter) &&
-                <p className="text-muted">{labels.noChapters}</p>}
-              {parsed.skipped.length > 0 && <details className="text-muted">
-                <summary className="cursor-pointer">{labels.untimed} ({parsed.skipped.length})</summary>
-                <ul className="max-h-32 overflow-auto">{parsed.skipped.map((title, i) => <li key={i}>{title}</li>)}</ul>
-              </details>}
-              {parsed.unresolved.length > 0 && <p role="alert" className="wrap-anywhere text-warn-ink">
-                {labels.unresolved} · {parsed.unresolved.slice(0, 3).join(" / ")}
-              </p>}
-              {outline && !validLessons(lessons) && <p role="alert">{labels.invalid}</p>}
-            </>}
             {(source === "youtube" || source === "udemy") && <>
               <input className="field" type="url" aria-label={source === "udemy" ? labels.udemyLink : "YouTube Playlist"}
                 placeholder={source === "udemy" ? "https://www.udemy.com/course/…" : "https://www.youtube.com/playlist?list=…"}
-                value={url} onChange={event => { setUrl(event.target.value); setPlaylist([]); setIssue(""); }} />
+                value={url} onChange={event => { setUrl(event.target.value); setLessons([]); setIssue(""); }} />
               <button type="button" className="button button-quiet" disabled={!url.trim()} onClick={preview}>
                 {loading ? "…" : labels.preview}
               </button>

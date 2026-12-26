@@ -1,5 +1,7 @@
 import { AwsClient } from "aws4fetch";
 
+export const COURSE_PREVIEW_PREFIX = "course-previews/";
+export const COURSE_PREVIEW_TTL = 7 * 86400000;
 export const TASK_FILES_BUCKET = "task-files";
 export const SIGNED_URL_EXPIRES_SECONDS = 300;
 

@@ -16,6 +16,7 @@ import {
   type DeclaredFileInput,
 } from "./file-validation.ts";
 import {
+  COURSE_PREVIEW_PREFIX, COURSE_PREVIEW_TTL,
   SIGNED_URL_EXPIRES_SECONDS,
   StorageError,
   defaultStorage,
@@ -726,7 +727,7 @@ export async function purgeOrphanObjects(options: {
   const storage = options.storage ?? defaultStorage;
   if (!storage.isConfigured()) return { ok: true };
   const stopAt = options.stopAtMs ?? Number.POSITIVE_INFINITY;
-  const minAgeCutoffMs = (options.now ?? new Date()).getTime() - ORPHAN_MIN_AGE_MS;
+  const nowMs = (options.now ?? new Date()).getTime();
   let ok = true;
 
   let listed;
@@ -746,7 +747,8 @@ export async function purgeOrphanObjects(options: {
 
   for (const item of listed) {
     if (known.has(item.key)) continue;
-    if (!item.lastModified || item.lastModified.getTime() > minAgeCutoffMs) continue;
+    const ttl = item.key.startsWith(COURSE_PREVIEW_PREFIX) ? COURSE_PREVIEW_TTL : ORPHAN_MIN_AGE_MS;
+    if (!item.lastModified || item.lastModified.getTime() > nowMs - ttl) continue;
     if (Date.now() >= stopAt) {
       ok = false;
       break;
