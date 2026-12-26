@@ -1,7 +1,7 @@
 import { validLessons, type Lesson } from "./course.ts";
 
 // shortcut: public course pages embed the curriculum in Next.js data. Reject incomplete results if that format changes.
-function readCurriculum(html: string) {
+export function readCurriculum(html: string) {
   const data = Array.from(html.matchAll(/self\.__next_f\.push\((\[1,.*?\])\)<\/script>/g),
     match => JSON.parse(match[1])[1]).join("");
   const marker = '"curriculum":{"sections":';
@@ -28,16 +28,36 @@ function readCurriculum(html: string) {
   return lessons;
 }
 
-export async function udemyVideos(url: string) {
-  const source = new URL(url);
+export class UdemyError extends Error {
+  readonly code: "udemyUrl" | "udemyFetch" | "udemyFormat";
+  constructor(code: UdemyError["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function courseUrl(url: string) {
+  const source = URL.parse(url);
+  if (!source) throw new UdemyError("udemyUrl", "Invalid course URL");
   const slug = source.pathname.match(/^\/course\/([a-z0-9_-]+)\/?$/i)?.[1];
   if (!slug || !["www.udemy.com", "udemy.com"].includes(source.hostname) || source.protocol !== "https:") {
-    throw Error("Invalid course URL");
+    throw new UdemyError("udemyUrl", "Invalid course URL");
   }
-  const response = await fetch(`https://www.udemy.com/course/${slug}/`, {
-    redirect: "error", signal: AbortSignal.timeout(15000), cache: "no-store",
-  });
-  if (!response.ok || !response.body) throw Error("Course unavailable");
+  return `https://www.udemy.com/course/${slug}/`;
+}
+
+export async function udemyVideos(url: string) {
+  const signal = AbortSignal.timeout(15000);
+  const load = (address: string) => fetch(address, { redirect: "manual", signal, cache: "no-store" });
+  const address = courseUrl(url);
+  let response = await load(address);
+  const location = response.headers.get("location");
+  if (response.status >= 300 && response.status < 400 && location) {
+    await response.body?.cancel();
+    const next = courseUrl(new URL(location, address).href);
+    if (next !== address) response = await load(next);
+  }
+  if (!response.ok || !response.body) throw new UdemyError("udemyFetch", "Course unavailable");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let html = "", size = 0;
@@ -51,5 +71,9 @@ export async function udemyVideos(url: string) {
     }
     html += decoder.decode(value, { stream: true });
   }
-  return readCurriculum(html + decoder.decode());
+  try {
+    return readCurriculum(html + decoder.decode());
+  } catch {
+    throw new UdemyError("udemyFormat", "Incomplete chapter or unavailable curriculum");
+  }
 }

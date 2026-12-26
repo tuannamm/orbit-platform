@@ -62,3 +62,17 @@ test("Udemy keeps video order and seconds, omits articles and ignores coupon par
   await assert.rejects(udemyVideos(url), /Incomplete chapter/);
   await assert.rejects(udemyVideos("https://example.com/course/demo/"), /Invalid course URL/);
 });
+
+test("Udemy follows only public course redirects and reports blocked pages", async t => {
+  const url = "https://www.udemy.com/course/example/";
+  const urls: string[] = [];
+  let location = "/course/updated/";
+  t.mock.method(globalThis, "fetch", async (address: string) => {
+    urls.push(address);
+    return address === url ? new Response(null, { status: 301, headers: { location } }) : new Response(null, { status: 403 });
+  });
+  await assert.rejects(udemyVideos(url), { code: "udemyFetch" });
+  location = "https://example.org/course/test/";
+  await assert.rejects(udemyVideos(url), { code: "udemyUrl" });
+  assert.deepEqual(urls, [url, "https://www.udemy.com/course/updated/", url]);
+});

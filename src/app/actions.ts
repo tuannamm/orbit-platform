@@ -191,10 +191,10 @@ export async function previewPlaylist(url: string) {
 
 export async function previewUdemy(url: string) {
   if (!await getUser() || typeof url !== "string" || url.length > 2048) return null;
+  const { udemyVideos, UdemyError } = await import("@/lib/udemy");
   try {
-    const { udemyVideos } = await import("@/lib/udemy");
     return await udemyVideos(url);
-  } catch {
-    return null;
+  } catch (error) {
+    return error instanceof UdemyError ? error.code : "udemyFetch" as const;
   }
 }

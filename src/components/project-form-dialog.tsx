@@ -48,8 +48,8 @@ function ProjectFormDialogInner({
     try {
       if (source === "udemy") {
         const videos = await previewUdemy(url.trim());
-        if (videos) setPlaylist(videos);
-        else setIssue(labels.udemyError);
+        if (Array.isArray(videos)) setPlaylist(videos);
+        else setIssue(labels[videos ?? "udemyError"]);
         return;
       }
       const rows = await previewPlaylist(url.trim());
@@ -59,6 +59,30 @@ function ProjectFormDialogInner({
       } else setIssue(rows === "missingKey" ? labels.missingKey : labels.unavailable);
     } catch {
       setIssue(source === "udemy" ? labels.udemyError : labels.unavailable);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function readFile(file: File) {
+    setLoading(true);
+    setPlaylist([]);
+    setIssue("");
+    try {
+      const html = /\.html?$/i.test(file.name);
+      if (file.size > (html ? 8000000 : 800000)) throw Error();
+      const text = await file.text();
+      if (html) {
+        const { readCurriculum } = await import("@/lib/udemy");
+        setPlaylist(readCurriculum(text));
+      } else {
+        const result = parseOutline(text);
+        if (result.unresolved.length || !validLessons(result.lessons)) throw Error();
+        setPlaylist(result.lessons);
+      }
+      setUrl("");
+    } catch {
+      setIssue(labels.udemyFileError);
     } finally {
       setLoading(false);
     }
@@ -210,9 +234,18 @@ function ProjectFormDialogInner({
                 {loading ? "…" : labels.preview}
               </button>
               {issue && <p role="alert">{issue}</p>}
+              {source === "udemy" && <label className="block text-muted">
+                {labels.udemyFile}
+                <input type="file" className="mt-1 block w-full text-sm file:mr-2 file:cursor-pointer file:rounded-lg file:bg-surface-2 file:px-3 file:py-2 file:text-ink"
+                  accept=".txt,.html,.htm" onChange={event => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void readFile(file);
+                  }} />
+              </label>}
             </>}
             {importing && lessons.length > 0 && <div className="rounded-lg border border-line p-3">
-              <p className="font-semibold">{labels.preview} · {source === "udemy" && labels.chapterCount(new Set(lessons.map(row => row.chapter)).size)}{lessons.length} video · {clock(lessons.reduce((sum, row) => sum + row.seconds, 0))}</p>
+              <p className="font-semibold">{labels.preview} · {source === "udemy" && labels.chapterCount(new Set(lessons.map(row => row.chapter).filter(Boolean)).size)}{lessons.length} video · {clock(lessons.reduce((sum, row) => sum + row.seconds, 0))}</p>
               <ol className="mt-2 max-h-48 space-y-1 overflow-auto">
                 {lessons.map((row, i) => <li key={i}>
                   {row.chapter && lessons[i-1]?.chapter !== row.chapter && <strong>{row.chapter}</strong>}
