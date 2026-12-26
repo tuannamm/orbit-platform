@@ -160,6 +160,7 @@ export function ReviewFlow({
   const storageKey = decidedStorageKey(userId, review.reviewDay);
   const [decidedIds, setDecidedIds] = useState<string[]>([]);
   const [initialTotal, setInitialTotal] = useState(() => review.tasks.length);
+  const [selectedId, setSelectedId] = useState("");
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [tearing, setTearing] = useState(false);
   const [error, setError] = useState<(InlineError & { stale?: boolean }) | null>(null);
@@ -191,10 +192,10 @@ export function ReviewFlow({
 
   const tasks = review.tasks;
   const remaining = tasks.filter((task) => !decidedIds.includes(task.id));
-  const current = remaining[0];
-  const effectiveTotal = Math.max(initialTotal, tasks.length, decidedIds.length);
+  const current = remaining.find(task => task.id === selectedId) ?? remaining[0];
+  const effectiveTotal = Math.max(initialTotal, remaining.length + decidedIds.length);
   const remainingCount = remaining.length;
-  const currentIndex = Math.min(Math.max(effectiveTotal - remainingCount + 1, 1), Math.max(effectiveTotal, 1));
+  const processed = effectiveTotal - remainingCount;
 
   function updateDecidedIds(updater: (ids: string[]) => string[]) {
     setDecidedIds((prev) => {
@@ -311,7 +312,9 @@ export function ReviewFlow({
           return;
         }
 
-        const label = decisionUndoText(decision, task.title, review.nextDay, review.reviewDay, locale);
+        setSelectedId("");
+        const label = decision.to === "inbox" && task.projectId ? m.reviewFlow.cleared(task.title)
+          : decisionUndoText(decision, task.title, review.nextDay, review.reviewDay, locale);
         focusAfterDecisionRef.current = true;
         setAnnouncement(
           nextTaskAfter
@@ -360,7 +363,7 @@ export function ReviewFlow({
   const age = current ? reviewAgeLabel(current, review.reviewDay, locale) : null;
 
   return (
-    <div className={`mx-auto max-w-2xl space-y-5 ${tearing ? "review-tearing" : ""}`}>
+    <div className={`mx-auto max-w-2xl space-y-3 ${tearing ? "review-tearing" : ""}`}>
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
       </div>
@@ -387,9 +390,7 @@ export function ReviewFlow({
               >
                 {m.reviewFlow.heading(formatShortTaskDate(review.reviewDay, review.reviewDay, locale))}
               </h1>
-              <p className="mt-0.5 text-sm text-muted">
-                {m.reviewFlow.intro}
-              </p>
+              {current && <p className="mt-1 text-sm text-muted">{m.reviewFlow.intro}</p>}
             </div>
             <span className="text-sm font-medium text-muted tabular-nums">{m.reviewFlow.firstStep}</span>
           </header>
@@ -414,11 +415,28 @@ export function ReviewFlow({
 
           {current ? (
             <section className="rounded-xl border border-line bg-surface p-4 sm:p-6">
-              <div className="mb-3 flex items-center justify-between gap-2 text-sm text-muted tabular-nums">
-                <span>
-                  {m.reviewFlow.position(currentIndex, effectiveTotal)}
-                </span>
-                <span>{m.reviewFlow.remaining(remainingCount)}</span>
+              <div className="flex min-h-11 items-center justify-between gap-2 text-sm text-muted tabular-nums">
+                <span>{m.reviewFlow.progress(processed, effectiveTotal)}</span>
+                <label className="relative flex min-h-11 items-center gap-1 rounded-lg font-medium text-accent focus-within:ring-2">
+                  {m.reviewFlow.remaining(remainingCount)}
+                  {remainingCount > 1 && <>
+                    <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                    <select aria-label={m.reviewFlow.chooseTask} disabled={pending}
+                      className="absolute inset-0 w-full cursor-pointer bg-surface text-base text-ink opacity-0"
+                      value={current.id} onChange={event => {
+                        setSelectedId(event.target.value);
+                        setError(null);
+                      }}>
+                      {remaining.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}
+                    </select>
+                  </>}
+                </label>
+              </div>
+              <div role="progressbar" className="mb-4 h-1.5 overflow-hidden rounded-full bg-surface-2"
+                aria-valuenow={processed} aria-valuemax={effectiveTotal} aria-label={m.reviewFlow.progress(processed, effectiveTotal)}>
+                <div className="h-full rounded-full bg-accent" style={{ width: `${processed / effectiveTotal * 100}%` }} />
               </div>
 
               <h2
@@ -428,7 +446,10 @@ export function ReviewFlow({
               >
                 {current.title}
               </h2>
-              <ProjectLabel name={current.projectName} />
+              <div className="flex flex-wrap items-center gap-2">
+                <ProjectLabel name={current.projectName} />
+                <CategoryLabel categoryId={current.categoryId} />
+              </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
                 {current.repeatsWeekly && <RepeatMark />}
@@ -462,53 +483,20 @@ export function ReviewFlow({
               </div>
 
               <div
-                className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4"
+                className="mt-4 grid grid-cols-2 gap-2"
                 role="group"
                 aria-label={m.reviewFlow.chooseDecision}
               >
-                <button
-                  type="button"
-                  className="button button-primary min-h-14 min-w-0 whitespace-normal px-2 text-center aria-disabled:opacity-60"
-                  aria-disabled={pending}
-                  onClick={() => handleDecide(current, { to: "date", date: review.nextDay })}
-                >
-                  {m.reviewFlow.tomorrow}
-                </button>
-                <button
-                  ref={pickerBtnRef}
-                  type="button"
-                  className="button min-h-14 min-w-0 whitespace-normal px-2 text-center aria-disabled:opacity-60"
-                  aria-disabled={pending}
-                  onClick={() => {
-                    if (!pending) setPickerOpen(true);
-                  }}
-                >
-                  {m.reviewFlow.anotherDay}
-                </button>
-                <button
-                  type="button"
-                  className="button min-h-14 min-w-0 whitespace-normal px-2 text-center aria-disabled:opacity-60"
-                  aria-disabled={pending}
-                  onClick={() => handleDecide(current, { to: "inbox" })}
-                >
-                  {m.labels.inbox}
-                </button>
-                <button
-                  type="button"
-                  className="button min-h-14 min-w-0 whitespace-normal px-2 text-center aria-disabled:opacity-60"
-                  aria-disabled={pending}
-                  onClick={() => handleDecide(current, { to: "drop" })}
-                >
-                  {m.reviewFlow.drop}
-                </button>
-                <button
-                  type="button"
-                  className="button button-quiet col-span-2 min-h-12 min-w-0 whitespace-normal px-2 text-center aria-disabled:opacity-60 sm:col-span-4"
-                  aria-disabled={pending}
-                  onClick={() => handleDecide(current, { to: "done" })}
-                >
-                  {m.reviewFlow.done}
-                </button>
+                <button type="button" className="button button-primary min-h-12" disabled={pending}
+                  onClick={() => handleDecide(current, { to: "done" })}>{m.reviewFlow.done}</button>
+                <button type="button" className="button min-h-12" disabled={pending}
+                  onClick={() => handleDecide(current, { to: "date", date: review.nextDay })}>{m.reviewFlow.tomorrow}</button>
+                <button ref={pickerBtnRef} type="button" className="button min-h-12 px-1 text-sm" disabled={pending}
+                  onClick={() => setPickerOpen(true)}>{m.reviewFlow.anotherDay}</button>
+                <button type="button" className="button min-h-12 px-1 text-sm" disabled={pending}
+                  onClick={() => handleDecide(current, { to: "inbox" })}>{current.projectId ? m.reviewFlow.unschedule : m.labels.inbox}</button>
+                <button type="button" className="button button-quiet col-span-2 text-sm text-danger" disabled={pending}
+                  onClick={() => handleDecide(current, { to: "drop" })}>{m.reviewFlow.drop}</button>
               </div>
 
               {pending && (
@@ -564,9 +552,13 @@ export function ReviewFlow({
           )}
 
           <div className="flex flex-wrap gap-2">
+            {!current && <button type="button" className="button button-primary grow" onClick={handleFinish}>
+              {m.reviewFlow.finishReview}
+            </button>}
             <button
               type="button"
-              className={`button min-h-11 min-w-0 max-w-full whitespace-normal text-center ${current ? "button-quiet" : "button-primary"}`}
+              disabled={pending}
+              className="button grow"
               onClick={() => {
                 setError(null);
                 goToStep(2);
@@ -589,6 +581,7 @@ export function ReviewFlow({
           reviewDay={review.reviewDay}
           headingRef={step2HeadingRef}
           onBack={() => goToStep(1)}
+          remainingCount={remainingCount}
           onFinish={handleFinish}
           onCheckRollover={checkRollover}
         />
@@ -643,6 +636,7 @@ function ReviewPlanning({
   reviewDay,
   headingRef,
   onBack,
+  remainingCount,
   onFinish,
   onCheckRollover,
 }: {
@@ -652,6 +646,7 @@ function ReviewPlanning({
   reviewDay: string;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   onBack: () => void;
+  remainingCount: number;
   onFinish: () => void;
   onCheckRollover: () => boolean;
 }) {
@@ -900,12 +895,10 @@ function ReviewPlanning({
         )}
       </section>
 
-      <section>
-        <div className="bloc-heading-row">
-          <h2 className="bloc-heading">{m.reviewFlow.addFromInbox}</h2>
-          <span className="bloc-count">{m.common.tasks(inbox.length)}</span>
-        </div>
-
+      <details className="rounded-xl border border-line bg-surface">
+        <summary className="cursor-pointer px-3 py-3 font-medium">
+          {m.reviewFlow.addFromInbox} <span className="text-sm text-muted">({inbox.length})</span>
+        </summary>
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {inbox.map((task) => (
             <li key={task.id} className="flex items-center justify-between gap-3 px-3 py-3">
@@ -946,10 +939,10 @@ function ReviewPlanning({
             <li className="px-3 py-4 text-sm text-muted">{m.reviewFlow.emptyInbox}</li>
           )}
         </ul>
-      </section>
+      </details>
 
-      {projectTasks.length > 0 && <section>
-        <div className="bloc-heading-row"><h2 className="bloc-heading">{m.projectLinks.nextInProjects}</h2></div>
+      {projectTasks.length > 0 && <details className="rounded-xl border border-line bg-surface">
+        <summary className="cursor-pointer px-3 py-3 font-medium">{m.projectLinks.nextInProjects} <span className="text-sm text-muted">({projectTasks.length})</span></summary>
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {projectTasks.slice(0, 5).map(task => <li key={task.id} className="flex items-center justify-between gap-3 px-3 py-3">
             <div className="min-w-0">
@@ -978,14 +971,14 @@ function ReviewPlanning({
             <button type="button" className="button button-quiet shrink-0 px-3" disabled={pending} onClick={() => addFromInbox(task)}>{m.reviewFlow.add}</button>
           </li>)}
         </ul>
-      </section>}
+      </details>}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="button button-primary" onClick={onFinish}>
+        {remainingCount === 0 && <button type="button" disabled={pending} className="button button-primary grow" onClick={onFinish}>
           {m.reviewFlow.finishReview}
-        </button>
-        <button type="button" className="button button-quiet" onClick={onBack}>
-          {m.reviewFlow.backToFirstStep}
+        </button>}
+        <button type="button" disabled={pending} className={remainingCount ? "button button-primary grow" : "button button-quiet"} onClick={onBack}>
+          {m.reviewFlow.backToFirstStep}{remainingCount > 0 && ` · ${m.reviewFlow.remaining(remainingCount)}`}
         </button>
       </div>
     </div>

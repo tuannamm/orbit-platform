@@ -48,7 +48,7 @@ import {
   parseIsoDate,
 } from "@/lib/ui-dates";
 
-import { formatCompactDate, formatCountdown, formatDateCompact, formatFullDateAria, formatDuration, formatHours, formatTime } from "@/lib/i18n/format";
+import { formatCountdown, formatDateCompact, formatFullDateAria, formatDuration, formatHours, formatTime } from "@/lib/i18n/format";
 
 function hasTypedQuickAddText(): boolean {
   const el = document.querySelector<HTMLInputElement>('form input[name="title"]');
@@ -501,7 +501,7 @@ export function DayView({
         <header className="flex items-center justify-between gap-1.5 min-[360px]:gap-2">
           <h1
             aria-label={formatFullDateAria(data.date, data.today, undefined, true, locale)}
-            className="flex min-w-0 items-baseline gap-x-1 overflow-hidden whitespace-nowrap min-[360px]:gap-x-2"
+            className="flex min-w-0 flex-wrap items-baseline gap-x-1 min-[360px]:gap-x-2"
           >
             <span
               className={`${isToday ? "text-xl" : "text-sm min-[360px]:text-xl"} font-semibold tracking-tight min-[390px]:text-2xl ${
@@ -511,16 +511,16 @@ export function DayView({
               {isToday ? (
                 m.dayView.today
               ) : (
-                m.dates.weekdaysShort[parsed.dayOfWeek]
+                m.dates.weekdaysHeading[parsed.dayOfWeek]
               )}
             </span>
-            <span className="text-[11px] font-normal text-muted tabular-nums min-[360px]:text-sm">
+            <span className="text-xs font-normal text-muted tabular-nums min-[360px]:text-sm">
               {isToday ? (
                 <>
                   <span className={isSunday ? "text-sunday" : undefined}>
-                    {m.dates.weekdaysShort[parsed.dayOfWeek]}
+                    {m.dates.weekdaysHeading[parsed.dayOfWeek]}
                   </span>
-                  {formatCompactDate(data.date, locale, data.today).slice(m.dates.weekdaysShort[parsed.dayOfWeek].length)}
+                  {", "}{formatDateCompact(data.date, data.today, locale)}
                 </>
               ) : (
                 formatDateCompact(data.date, data.today, locale)
