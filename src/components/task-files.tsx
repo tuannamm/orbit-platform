@@ -871,17 +871,10 @@ export function TaskFilesEditor({
       data-task-files={hasContent ? "filled" : "empty"}
       role="region"
       aria-label={m.files.title}
-      style={{ minHeight: !reservationReleased && initialCount > 0 ? `${60 + Math.ceil(initialCount / 4) * 72}px` : "0px" }}
-      className={`flex flex-col gap-1.5 transition-[min-height,background-color,border-color] duration-180 motion-reduce:transition-none ${
-        dragOver
-          ? "rounded-xl border border-dashed border-accent bg-accent/5 p-2"
-          : hasContent
-            ? "rounded-xl border border-line/70 bg-bg p-2"
-            : ""
-      }`}
+      className="contents"
     >
-      <div className="flex min-h-11 items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      <div className="col-start-2 row-start-1 flex min-h-11 items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
           <span className="text-sm font-semibold text-ink">{m.files.title}</span>
           {(files.length > 0 || activeUploads.length > 0) && (
             <span className="text-xs font-medium text-muted tabular-nums">
@@ -919,8 +912,8 @@ export function TaskFilesEditor({
       />
 
       {hasContent && <div
-        className="grid transition-[grid-template-rows] duration-180 ease-out motion-reduce:transition-none"
-        style={{ gridTemplateRows: loading ? "0fr" : "1fr" }}
+        className={`col-span-2 grid min-w-0 rounded-xl border p-2 transition-[grid-template-rows,min-height,background-color,border-color] duration-180 ease-out motion-reduce:transition-none ${dragOver ? "border-dashed border-accent bg-accent/5" : "border-line/70 bg-bg"}`}
+        style={{ gridTemplateRows: loading ? "0fr" : "1fr", minHeight: !reservationReleased && initialCount > 0 ? `${16 + Math.ceil(initialCount / 4) * 72}px` : "0px" }}
         inert={!reservationReleased && initialCount > 0}
       ><div className="min-h-0 overflow-hidden"><div className="flex flex-col gap-1.5">
       {dragOver && (

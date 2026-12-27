@@ -470,10 +470,10 @@ export function TaskEditorForm({
                 maxLength={NOTES_MAX}
               />
             </label>
-          {creating ? <p className="text-sm text-muted">{m.calendarView.afterCreate}</p> : <>
+          {creating ? <p className="text-sm text-muted">{m.calendarView.afterCreate}</p> : <div className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-2">
             <ChecklistEditor taskId={task.id} initialItems={task.checklist} />
             <TaskFilesEditor taskId={task.id} initialCount={task.fileCount} />
-          </>}
+          </div>}
       </div>
       <div className="form-actions">
         {formError && <ActionAlert error={formError} className="w-full" />}

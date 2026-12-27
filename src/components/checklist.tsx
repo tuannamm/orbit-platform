@@ -821,13 +821,13 @@ export function ChecklistEditor({
   }
 
   return (
-    <div ref={editorRef} className="flex flex-col gap-1" data-checklist={isEmpty ? "empty" : "filled"} aria-busy={adding}>
+    <div ref={editorRef} className="contents" data-checklist={isEmpty ? "empty" : "filled"} aria-busy={adding}>
       <span role="status" aria-live="polite" className="sr-only">
         {announcement}
       </span>
 
       <div className="flex min-h-11 items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
           <span className="text-sm font-semibold text-ink">{m.checklist.title}</span>
           {adding && <span role="status" className="text-xs text-muted">{m.language.saving}</span>}
           {hasItems && (
@@ -854,6 +854,7 @@ export function ChecklistEditor({
         </button>
       </div>
 
+      {!isEmpty && <div className="col-span-2 flex min-w-0 flex-col gap-1">
       {hasItems && (
         <div ref={listRef} className="rounded-xl border border-line bg-surface">
           {items.map((item, index) => (
@@ -966,6 +967,7 @@ export function ChecklistEditor({
       )}
 
       {error && <ActionAlert error={error} />}
+      </div>}
     </div>
   );
 }
