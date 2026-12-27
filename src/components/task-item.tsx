@@ -1,6 +1,6 @@
 "use client";
 
-import { clock } from "@/lib/course";
+import { clock, videoSeconds } from "@/lib/course";
 
 import { useMessages, useLocale } from "@/lib/i18n/provider";
 import { ProjectLabel } from "./project-label";
@@ -12,6 +12,7 @@ import { ChecklistEditor, ChecklistMark, flushChecklist } from "./checklist";
 import { TaskFilesEditor, TaskFilesMark } from "./task-files";
 import { taskPriority } from "@/lib/matrix";
 
+import { EndTimeField } from "@/components/end-time-field";
 import { TravelSelect } from "@/components/travel-select";
 import { EstimateInput, isEstimateErrorKey } from "@/components/estimate-input";
 import type { ProjectReorder } from "./project-drag";
@@ -292,15 +293,25 @@ export function TaskEditorForm({
                 }}
               />
             </label>
-            <EstimateInput video={!!task.videoSeconds}
-              inputRef={estimateRef}
-              value={fields.durationMinutes}
+            <EndTimeField
+              start={fields.startTime}
+              minutes={task.videoSeconds ? Math.ceil(videoSeconds(fields.durationMinutes) / 60) : Number(fields.durationMinutes)}
+              fixed={!!task.videoSeconds}
               disabled={pending}
-              error={estimateError}
-              onChange={(durationMinutes) =>
-                updateTaskDraft(task.id, { durationMinutes })
-              }
+              onStart={startTime => updateTaskDraft(task.id, { startTime, plannedDate: fields.plannedDate ?? localDate() })}
+              onMinutes={minutes => updateTaskDraft(task.id, { durationMinutes: String(minutes) })}
             />
+            <div className="col-span-2">
+              <EstimateInput video={!!task.videoSeconds}
+                inputRef={estimateRef}
+                value={fields.durationMinutes}
+                disabled={pending}
+                error={estimateError}
+                onChange={(durationMinutes) =>
+                  updateTaskDraft(task.id, { durationMinutes })
+                }
+              />
+            </div>
         </div>
       {dateConflict && fields.plannedDate && fields.dueDate && (
         <p

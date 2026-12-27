@@ -43,6 +43,11 @@ export const en = {
     wholeDay: "Show the whole day",
   },
   editor: {
+    endTime: "End time",
+    endNextDay: "(next day)",
+    endRounded: "Rounded to 15-minute steps.",
+    endInvalid: "Must be after the start, up to 12 hours.",
+    endNeedsDuration: "Enter a duration first.",
     time: "Time",
     moreTime: "Reminder, travel, repeat",
     remindSummary: (minutes: string) => `Reminder ${minutes} min before`,

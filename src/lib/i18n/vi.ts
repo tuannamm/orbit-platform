@@ -45,6 +45,11 @@ export const vi: Messages = {
     wholeDay: "Xem cả ngày",
   },
   editor: {
+    endTime: "Giờ kết thúc",
+    endNextDay: "(hôm sau)",
+    endRounded: "Đã làm tròn theo bước 15 phút.",
+    endInvalid: "Phải sau giờ bắt đầu, tối đa 12 giờ.",
+    endNeedsDuration: "Nhập thời lượng trước.",
     time: "Thời gian",
     moreTime: "Nhắc, di chuyển, lặp lại",
     remindSummary: (minutes: string) => `Nhắc trước ${minutes} phút`,
