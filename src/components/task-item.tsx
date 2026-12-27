@@ -267,13 +267,13 @@ export function TaskEditorForm({
         onChange={event => updateTaskDraft(task.id, { title: event.target.value })} />
         : !inlineTitle && <ItemTitle open value={fields.title} savedValue={baselineTask.title} label={m.taskItem.title} onChange={title => updateTaskDraft(task.id, { title })} titleErrorVersion={stored?.titleErrorVersion} />}
       <fieldset className="min-w-0 space-y-3 [&_label]:font-medium [&_label]:text-muted">
-        <legend className="mb-2 flex w-full items-baseline justify-between gap-3 text-sm font-semibold text-ink">
-          {m.editor.time}
+        <legend className="mb-2 flex w-full items-center gap-1 text-sm font-semibold text-ink">
+          <span className="mr-auto">{m.editor.time}</span>
           {task.videoSeconds && <span className="inline-flex items-center gap-1 font-normal text-muted">
             <span className={youtube ? "sr-only" : undefined}>{m.projects.videoTime}</span>
             <span className="font-medium text-ink tabular-nums">{clock(task.videoSeconds)}</span>
           </span>}
-          {youtube && <span className="-my-3 inline-flex self-center"><YoutubeButton href={youtube} /></span>}
+          {youtube && <span className="-my-3 -mr-2 inline-flex"><YoutubeButton href={youtube} /></span>}
         </legend>
         <div className={`grid grid-cols-2 items-start gap-3 ${project?.course ? "[&>:first-child]:col-span-2" : ""}`}>
             <DatePickerField

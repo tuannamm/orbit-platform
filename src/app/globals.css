@@ -87,6 +87,8 @@ body {
   outline-offset: 2px;
 }
 
+[data-quick-add] .field:focus-visible { outline-offset: -2px; }
+
 /* Opening an editor moves focus to its title. On touch screens that ring looks like a selected field. */
 @media (hover: none) {
   [data-item-title]:focus-visible { outline: none; }

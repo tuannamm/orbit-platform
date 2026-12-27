@@ -4,8 +4,9 @@ import { EmptyState } from "@/components/empty-state";
 import { PageTabs } from "@/components/page-tabs";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useCategories } from "@/components/category-store";
+import { useProjectChoices } from "./project-store";
 import { ProjectRows } from "@/components/project-rows";
 import { ProjectFormDialog } from "@/components/project-form-dialog";
 import { useUndo } from "@/components/undo-toast";
@@ -147,7 +148,6 @@ export function ProjectList({
 
   const courses = useSearchParams().get("tab") === "courses";
   const visible = projects.filter(p => p.course === courses);
-  const courseCount = projects.filter(p => p.course).length;
   const quietSet = new Set(quietIds);
   const active = visible.filter((p) => p.status === "active");
   const paused = visible.filter((p) => p.status === "paused");
@@ -164,21 +164,8 @@ export function ProjectList({
   }
 
   return (
-    <div className="space-y-3">
-      <header className="flex items-center justify-between gap-3 border-b border-line pb-3">
-        <h1 className="min-w-0 text-2xl font-bold tracking-tight text-ink">{m.projects.tab}</h1>
-        <button
-          type="button"
-          className="button button-primary shrink-0 px-3 text-sm"
-          onClick={() => setFormOpen(true)}
-        >
-          {courses ? m.projects.newCourse : m.projects.newProject}
-        </button>
-      </header>
-      <PageTabs label={m.projects.tab} tabs={[
-        { id: "projects", label: <>{m.projects.tab} <span className="text-xs font-normal tabular-nums">{projects.length - courseCount}</span></> },
-        { id: "courses", label: <>{m.projects.courses} <span className="text-xs font-normal tabular-nums">{courseCount}</span></> },
-      ]}>
+    <>
+      <ProjectFrame projects={projects} courses={courses} onCreate={() => setFormOpen(true)}>
       {visible.length === 0 ? (
         <EmptyState label={courses ? m.projects.emptyCourses : m.projects.empty} />
       ) : (
@@ -227,7 +214,7 @@ export function ProjectList({
           )}
         </>
       )}
-      </PageTabs>
+      </ProjectFrame>
       <ProjectFormDialog
         initialCourse={courses}
         open={formOpen}
@@ -235,6 +222,50 @@ export function ProjectList({
         onClose={() => setFormOpen(false)}
         onSaved={handleCreated}
       />
+    </>
+  );
+}
+
+function ProjectFrame({ projects, courses, onCreate, children }: {
+  projects: { course: boolean }[];
+  courses: boolean;
+  onCreate?: () => void;
+  children: ReactNode;
+}) {
+  const m = useMessages();
+  const courseCount = projects.filter(p => p.course).length;
+  return (
+    <div className="space-y-3">
+      <header className="flex items-center justify-between gap-3 border-b border-line pb-3">
+        <h1 className="min-w-0 text-2xl font-bold tracking-tight text-ink">{m.projects.tab}</h1>
+        <button
+          type="button"
+          className="button button-primary shrink-0 px-3 text-sm"
+          disabled={!onCreate}
+          onClick={onCreate}
+        >
+          {courses ? m.projects.newCourse : m.projects.newProject}
+        </button>
+      </header>
+      <PageTabs label={m.projects.tab} tabs={[
+        { id: "projects", label: <>{m.projects.tab} <span className="text-xs font-normal tabular-nums">{projects.length - courseCount}</span></> },
+        { id: "courses", label: <>{m.projects.courses} <span className="text-xs font-normal tabular-nums">{courseCount}</span></> },
+      ]}>
+        {children}
+      </PageTabs>
     </div>
+  );
+}
+
+export function ProjectListLoading() {
+  const m = useMessages();
+  const projects = useProjectChoices();
+  const courses = useSearchParams().get("tab") === "courses";
+  return (
+    <ProjectFrame projects={projects} courses={courses}>
+      {projects.some(p => p.course === courses)
+        ? <div role="status" className="h-20 animate-pulse rounded-xl bg-surface"><span className="sr-only">{m.AppProjectsLoading.loading}</span></div>
+        : <EmptyState label={courses ? m.projects.emptyCourses : m.projects.empty} />}
+    </ProjectFrame>
   );
 }
