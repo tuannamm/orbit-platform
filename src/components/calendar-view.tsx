@@ -285,7 +285,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
         <ul className="calendar-agenda-list">
           {entries.map((item) => {
             const meta = itemMeta(item);
-            const checkable = view === "month" && item.kind === "task";
+            const checkable = item.kind === "task";
             return (
               <SwipeRow
                 task={item.kind === "task" ? item.task : undefined}
