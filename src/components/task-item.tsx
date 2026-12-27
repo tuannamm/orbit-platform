@@ -109,15 +109,16 @@ export function notifyTaskUpdate(
   notify(withReminderWarning(savedMessage, result.reminderWarning, m.actionAlert.reminderWarning));
 }
 
-function YoutubeButton({ href }: { href: string }) {
+function YoutubeButton({ href, seconds }: { href: string; seconds?: number }) {
   const label = useMessages().projects.watchYoutube;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} title={label}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-line">
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={seconds ? `${label} · ${clock(seconds)}` : label} title={label}
+      className={`inline-flex h-11 shrink-0 items-center justify-center rounded-lg hover:bg-line ${seconds ? "gap-1.5 px-2 text-sm font-medium tabular-nums text-muted [&_svg]:w-5" : "w-11"}`}>
       <svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true">
         <rect y="1" width="26" height="18" rx="5" fill="#f03" />
         <path fill="white" d="M10.5 6v8l7-4z" />
       </svg>
+      {seconds && clock(seconds)}
     </a>
   );
 }
@@ -489,6 +490,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
   const projects = useProjectChoices();
   const projectName = task.projectName === undefined ? projects.find(project => project.id === task.projectId)?.name : task.projectName;
   const youtube = youtubeLink(task.notes);
+  const lesson = !!task.videoSeconds;
   const locale = useLocale();
   const { notify } = useUndo();
   const { drafts, openTask, closeDraft, registerMounted, updateTaskDraft } = useDraftStore();
@@ -535,7 +537,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
 
   return (
     <SwipeRow task={task} courseId={courseId} reorder={reorder} editing={editing} id={task.id} title={task.title} kind="task" className={pending ? "opacity-60" : undefined}>
-      <div className="flex items-start gap-2 px-2 py-2">
+      <div className={lesson ? "grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start px-1 pt-1 pb-1 [&_[data-item-title]]:pt-2.5 [&_[data-item-title]]:pb-0" : "flex items-start gap-2 px-2 py-2"}>
         <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
@@ -546,7 +548,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
             onChange={() => handleRowAction(() => setTaskDone(task.id, !done))}
           />
         </label>
-        <div className="flex min-w-0 flex-1 items-start gap-2">
+        <div className={lesson ? "contents" : "flex min-w-0 flex-1 items-start gap-2"}>
           <ItemTitle
             closeOnTap
             open={editing}
@@ -557,11 +559,11 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
             onOpen={() => { setError(null); openTask(task, today); }}
             onChange={title => updateTaskDraft(task.id, { title })}
             titleErrorVersion={drafts[key]?.titleErrorVersion}
-            titleClassName={`font-medium ${done ? "text-muted line-through" : "text-ink"}`}
+            titleClassName={`font-medium ${lesson ? "text-pretty" : ""} ${done ? "text-muted line-through" : "text-ink"}`}
             badge={badge}
             metadata={(
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
-              {showProject && projectName && <span className="flex w-full"><ProjectLabel projectId={task.projectId} name={projectName} /></span>}
+              {!lesson && showProject && projectName && <span className="flex w-full"><ProjectLabel projectId={task.projectId} name={projectName} /></span>}
               {doneElsewhere && <span className="font-medium text-accent">{m.taskItem.doneOn(formatShortTaskDate(doneElsewhere, today, locale))}</span>}
               {task.repeatsWeekly && <RepeatMark />}
               <ChecklistMark items={task.checklist} />
@@ -574,7 +576,6 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
               )}
               <CategoryLabel categoryId={task.categoryId} />
               {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
-              {task.videoSeconds && <span title={m.projects.videoTime}>{clock(task.videoSeconds)}</span>}
               {task.durationMinutes ? (
                 <span>
                   {locale === "en" ? (
@@ -587,7 +588,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
                   )}
                 </span>
               ) : (
-                <span className="text-quiet">{m.estimate.missing}</span>
+                <span className={lesson ? "sr-only" : "text-quiet"}>{m.estimate.missing}</span>
               )}
               {task.dueDate && (
                 <span className={`inline-flex items-center gap-1 ${late ? "font-semibold text-warn-ink" : ""}`}>
@@ -601,9 +602,14 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
             </span>
           )}
           />
-          {!editing && youtube && <YoutubeButton href={youtube} />}
+          {!lesson && !editing && youtube && <YoutubeButton href={youtube} />}
           <button type="button" className="row-toggle" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         </div>
+        {task.videoSeconds && <div className="col-span-2 col-start-2 flex items-center justify-between gap-2 pr-2 py-1 has-[a]:py-0">
+          {showProject && projectName && <ProjectLabel projectId={task.projectId} name={projectName} compact />}
+          {!editing && (youtube ? <YoutubeButton href={youtube} seconds={task.videoSeconds} />
+            : <span className="text-sm text-muted tabular-nums" title={m.projects.videoTime}>{clock(task.videoSeconds)}</span>)}
+        </div>}
       </div>
 
       {error?.source === "row" && <ActionAlert error={error} className="mx-3 mb-3" />}
