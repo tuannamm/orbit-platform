@@ -278,14 +278,15 @@ export function TaskEditorForm({
         aria-label={m.taskItem.title} placeholder={m.taskItem.title} value={fields.title}
         onChange={event => updateTaskDraft(task.id, { title: event.target.value })} />
         : !inlineTitle && <ItemTitle open value={fields.title} savedValue={baselineTask.title} label={m.taskItem.title} onChange={title => updateTaskDraft(task.id, { title })} titleErrorVersion={stored?.titleErrorVersion} />}
+      {!inlineTitle && task.videoSeconds && <div className="-mt-4">
+        <LessonFooter seconds={task.videoSeconds} youtube={youtube}>
+          <ProjectLabel projectId={fields.projectId} name={project?.name} compact />
+        </LessonFooter>
+      </div>}
       <fieldset className="min-w-0 space-y-3 [&_label]:font-medium [&_label]:text-muted">
-        <legend className="mb-2 flex w-full items-center gap-1 text-sm font-semibold text-ink">
+        <legend className={task.videoSeconds ? "sr-only" : "mb-2 flex w-full items-center gap-1 text-sm font-semibold text-ink"}>
           <span className="mr-auto">{m.editor.time}</span>
-          {task.videoSeconds && <span className="inline-flex items-center gap-1 font-normal text-muted">
-            <span className={youtube ? "sr-only" : undefined}>{m.projects.videoTime}</span>
-            <span className="font-medium text-ink tabular-nums">{clock(task.videoSeconds)}</span>
-          </span>}
-          {youtube && <span className="-my-3 -mr-2 inline-flex"><YoutubeButton href={youtube} /></span>}
+          {!task.videoSeconds && youtube && <span className="-my-3 -mr-2 inline-flex"><YoutubeButton href={youtube} /></span>}
         </legend>
         <div className={`grid grid-cols-2 items-start gap-3 ${project?.course && !task.videoSeconds ? "[&>:first-child]:col-span-2" : ""}`}>
             <DatePickerField
@@ -500,14 +501,15 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
   const m = useMessages();
   const projects = useProjectChoices();
   const projectName = task.projectName === undefined ? projects.find(project => project.id === task.projectId)?.name : task.projectName;
-  const youtube = youtubeLink(task.notes);
   const lesson = !!task.videoSeconds;
   const locale = useLocale();
   const { notify } = useUndo();
   const { drafts, openTask, closeDraft, registerMounted, updateTaskDraft } = useDraftStore();
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const key = taskDraftKey(task.id);
-  const editing = Boolean(drafts[key]);
+  const draft = drafts[key];
+  const youtube = youtubeLink(draft?.kind === "task" ? draft.fields.notes : task.notes);
+  const editing = Boolean(draft);
 
   const [error, setError] = useState<TaskError | null>(null);
   const [pending, startTransition] = useTransition();
@@ -546,7 +548,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
     });
   }
 
-  const inlineMeta = !lesson || showProject || editing;
+  const inlineMeta = !lesson || showProject;
   const metadata = (
     <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
       {!lesson && showProject && projectName && <span className="flex w-full"><ProjectLabel projectId={task.projectId} name={projectName} /></span>}
@@ -605,8 +607,8 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
           <ItemTitle
             closeOnTap
             open={editing}
-            value={drafts[key]?.kind === "task" ? drafts[key].fields.title : task.title}
-            savedValue={drafts[key]?.kind === "task" ? drafts[key].item.title : task.title}
+            value={draft?.kind === "task" ? draft.fields.title : task.title}
+            savedValue={draft?.kind === "task" ? draft.item.title : task.title}
             label={m.taskItem.title}
             buttonRef={openButtonRef}
             onOpen={() => { setError(null); openTask(task, today); }}
@@ -619,7 +621,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
           {!lesson && !editing && youtube && <YoutubeButton href={youtube} />}
           <button type="button" className="row-toggle" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         </div>
-        {task.videoSeconds && !editing && <LessonFooter seconds={task.videoSeconds} youtube={youtube}>
+        {task.videoSeconds && <LessonFooter seconds={task.videoSeconds} youtube={youtube}>
           {showProject ? <ProjectLabel projectId={task.projectId} name={projectName} compact /> : metadata}
         </LessonFooter>}
       </div>

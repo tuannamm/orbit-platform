@@ -35,7 +35,8 @@ import { DatePickerDialog } from "@/components/date-picker";
 import { eventDraftKey, taskDraftKey, useDraftStore } from "@/components/draft-store";
 import { decidedStorageKey, readDecidedIds } from "@/components/review-storage";
 import { EventForm } from "@/components/event-form";
-import { TaskEditorForm } from "@/components/task-item";
+import { youtubeLink } from "@/lib/course";
+import { LessonFooter, TaskEditorForm } from "@/components/task-item";
 import { TaskList } from "@/components/task-list";
 import { useUndo } from "@/components/undo-toast";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
@@ -80,7 +81,7 @@ function TimedItemRow({
   const repeats = item.kind === "event" && item.event.repeatsWeekly;
   const metadata = (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
-              {item.kind === "task" && item.task.projectName && <span className="flex w-full"><ProjectLabel projectId={item.task.projectId} name={item.task.projectName} /></span>}
+              {item.kind === "task" && !item.task.videoSeconds && item.task.projectName && <span className="flex w-full"><ProjectLabel projectId={item.task.projectId} name={item.task.projectName} /></span>}
               {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}
               {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
               {item.kind === "task" && <TaskFilesMark count={item.task.fileCount} />}
@@ -184,6 +185,11 @@ function TimedItemRow({
               />
               <button type="button" className="row-toggle" aria-label={isEditing ? m.dayView.close : item.title} aria-expanded={isEditing} onClick={() => void toggleEdit()}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
             </div>
+            {item.kind === "task" && item.task.videoSeconds && (
+              <LessonFooter seconds={item.task.videoSeconds} youtube={youtubeLink(drafts[key]?.kind === "task" ? drafts[key].fields.notes : item.task.notes)}>
+                <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} compact />
+              </LessonFooter>
+            )}
           </div>
         </div>
       </div>
