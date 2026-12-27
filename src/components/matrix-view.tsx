@@ -94,7 +94,7 @@ export function MatrixView({ tasks, today, overview, listTarget, beforeNavigate 
   }, []);
 
   const list = selected ? <div id="matrix-list" className="space-y-2">
-    {overview && <button type="button" disabled={pending} className="button button-quiet" onClick={() => navigate("quadrant", "")}>{m.todayMatrix.wholeDay}</button>}
+    {overview && wide && <button type="button" disabled={pending} className="button button-quiet" onClick={() => navigate("quadrant", "")}>{m.todayMatrix.wholeDay}</button>}
     <TaskList title={m.matrix[selected]} description={selected !== "unsorted" ? m.matrix[`${selected}Description`] : undefined} tasks={groups[selected]} today={today} empty={m.matrix.empty} rowActions={selected === "unsorted" ? task => <div className="grid grid-cols-2 gap-2 px-3 pb-3">
       {QUADRANTS.map(key => <button key={key} type="button" disabled={pending} className="button button-quiet min-w-0 px-1"
         aria-label={m.matrix.sortTask(task.title, m.matrix[key])} onClick={() => sort(task, key)}>{m.matrix[key]}</button>)}
