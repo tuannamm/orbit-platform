@@ -410,6 +410,8 @@ export const en = {
     categoryTime: (name: string, done: string, total: string) => `${name}: ${done} done of ${total}`,
   },
   quickAdd: {
+    add: "Add a task or appointment",
+    projects: "Projects & courses",
     taskAdded: "Task added.",
     savedToInbox: "Saved to Inbox.",
     titleLabel: "Quickly add a new task",

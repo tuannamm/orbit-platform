@@ -20,6 +20,19 @@ function searchable(text: string) {
 
 type Choices = Awaited<ReturnType<typeof calendarTasks>>;
 
+export function useCalendarChoices(enabled: boolean) {
+  const [rows, setRows] = useState<Choices>();
+  useEffect(() => {
+    if (!enabled) return;
+    let stale = false;
+    calendarTasks().catch(() => null).then(result => {
+      if (!stale) setRows(result);
+    });
+    return () => { stale = true; };
+  }, [enabled]);
+  return rows;
+}
+
 export type Editor = { item: Item } | { date: string; time?: string };
 
 export function CalendarDialog({ editor, today, close }: { editor: Editor; today: string; close: () => void }) {
@@ -30,15 +43,7 @@ export function CalendarDialog({ editor, today, close }: { editor: Editor; today
   const { registerMounted } = useDraftStore();
   const item = "item" in editor ? editor.item : null;
   const key = item ? (item.kind === "task" ? taskDraftKey(item.id) : eventDraftKey(item.id)) : null;
-  const [rows, setRows] = useState<Choices>();
-  useEffect(() => {
-    if (item) return;
-    let stale = false;
-    calendarTasks().catch(() => null).then(result => {
-      if (!stale) setRows(result);
-    });
-    return () => { stale = true; };
-  }, [item]);
+  const rows = useCalendarChoices(!item);
   const waiting = !item && rows === undefined;
   useEffect(() => {
     if (!waiting) dialog.current?.showModal();
@@ -61,9 +66,9 @@ export function CalendarDialog({ editor, today, close }: { editor: Editor; today
   </dialog>;
 }
 
-function CalendarAdd({ rows, date, time, today, close, appointment }: {
+export function CalendarAdd({ rows, date, time, today, close, appointment }: {
   rows: Choices;
-  date: string; time?: string; today: string; close: () => void; appointment: () => void;
+  date: string; time?: string; today: string; close: () => void; appointment?: () => void;
 }) {
   const m = useMessages();
   const locale = useLocale();
@@ -127,7 +132,7 @@ function CalendarAdd({ rows, date, time, today, close, appointment }: {
   });
 
   return <div ref={picker} className="p-4">
-    <div className="mb-3 grid grid-cols-2 gap-2">
+    {appointment && <div className="mb-3 grid grid-cols-2 gap-2">
       <button type="button" className="button px-1" disabled={!!selection} onClick={() => setCreating(true)}>
         <svg className="size-4 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
         {m.calendarView.newTask}
@@ -136,7 +141,7 @@ function CalendarAdd({ rows, date, time, today, close, appointment }: {
         <svg className="size-4 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18" /></svg>
         {m.calendarView.appointment}
       </button>
-    </div>
+    </div>}
     <div className="sticky top-0 z-10 flex items-center gap-1 bg-surface py-1">
       <input type="search" className="field min-w-0" aria-label={m.calendarView.search} placeholder={m.calendarView.search}
         value={query} onChange={event => { setQuery(event.target.value); setLimit(30); event.currentTarget.closest("dialog")?.scrollTo(0, 0); }} />

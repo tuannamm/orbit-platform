@@ -5,13 +5,14 @@ import type { ReactNode } from "react";
 
 type Tab = { id: string; label: ReactNode; content?: ReactNode };
 
-export function PageTabs({ label, tabs, children }: {
+export function PageTabs({ label, tabs, children, local }: {
   label: string;
   tabs: Tab[];
   children?: ReactNode;
+  local?: { id: string; select: (id: string) => void };
 }) {
   const param = useSearchParams().get("tab");
-  const active = tabs.find(tab => tab.id === param) ?? tabs[0];
+  const active = tabs.find(tab => tab.id === (local?.id ?? param)) ?? tabs[0];
 
   return <>
     <div role="tablist" aria-label={label} className="flex rounded-xl border border-line bg-surface p-1">
@@ -26,6 +27,7 @@ export function PageTabs({ label, tabs, children }: {
           tabIndex={active.id === id ? 0 : -1}
           className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-lg text-xs text-muted aria-selected:bg-surface-2 aria-selected:font-semibold aria-selected:text-accent min-[390px]:text-sm"
           onClick={() => {
+            if (local) return local.select(id);
             const url = new URL(window.location.href);
             if (index === 0) url.searchParams.delete("tab");
             else url.searchParams.set("tab", id);

@@ -14,9 +14,25 @@ import {
 import { DatePickerField } from "@/components/date-picker";
 import { useUndo } from "@/components/undo-toast";
 import { usePathname } from "next/navigation";
-import { useDraftStore } from "@/components/draft-store";
+import { resolveActiveDate } from "@/lib/ui-dates";
+import { CalendarAdd, useCalendarChoices } from "./calendar-add";
+import { EventForm } from "./event-form";
+import { PageTabs } from "./page-tabs";
+import { DraftProvider, useDraftStore } from "@/components/draft-store";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
 import { ACTION_ERROR, callTaskAction, localDate, TASK_ESTIMATE_DEFAULT, TITLE_MAX } from "@/lib/tasks";
+
+function ProjectPicker({ date, today, close }: { date: string; today: string; close: () => void }) {
+  const m = useMessages();
+  const rows = useCalendarChoices(true);
+  if (rows === undefined) return <div className="flex items-center justify-between p-4">
+    <span role="status" className="text-sm text-muted">{m.AppProjectsLoading.loading}</span>
+    <button type="button" className="button" onClick={close}>{m.projects.cancel}</button>
+  </div>;
+  return <DraftProvider>
+    <CalendarAdd rows={rows} date={date} today={today} close={close} />
+  </DraftProvider>;
+}
 
 export function QuickAdd({ today }: { today: string }) {
   const m = useMessages();
@@ -25,6 +41,9 @@ export function QuickAdd({ today }: { today: string }) {
   const { acquireFlight, releaseFlight } = useDraftStore();
   const { notify } = useUndo();
   const pathname = usePathname();
+  const [date, setDate] = useState<string | null>(null);
+  const [tab, setTab] = useState("quick-task");
+  const close = () => dialog.current?.close();
   const draftIdRef = useRef<string>("");
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -85,19 +104,8 @@ export function QuickAdd({ today }: { today: string }) {
 
   if (pathname === "/calendar" || pathname === "/settings" || pathname === "/projects" || pathname.startsWith("/projects/")) return null;
 
-  return <>
-    <button type="button" className="quick-add-trigger fixed right-4 z-30 size-11 cursor-pointer items-center justify-center rounded-full text-on-accent opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 active:opacity-100 lg:right-6"
-      aria-label={m.quickAdd.titleLabel} aria-haspopup="dialog" onClick={() => {
-        dialog.current?.showModal();
-        titleInput.current?.focus();
-      }}>
-      <svg className="size-8 rounded-full bg-accent p-1 shadow-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-    </button>
-    <dialog ref={dialog} aria-label={m.quickAdd.titleLabel}
-      className="m-auto max-h-[90dvh] w-[min(94vw,28rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 text-ink backdrop:bg-black/50"
-      onCancel={event => { if (pending) event.preventDefault(); }}>
-      <form noValidate data-quick-add="true" onSubmit={handleSubmit} className="space-y-4">
-        <h2 className="text-lg font-semibold">{m.quickAdd.titleLabel}</h2>
+  const quickForm = (
+      <form noValidate data-quick-add="true" onSubmit={handleSubmit} className="space-y-4 px-4 pb-4">
         <input
           ref={titleInput}
           className="field"
@@ -154,10 +162,40 @@ export function QuickAdd({ today }: { today: string }) {
         </div>
         {error && <ActionAlert error={error} />}
         <div className="flex gap-2">
-          <button type="button" className="button flex-1" disabled={pending} onClick={() => dialog.current?.close()}>{m.taskItem.close}</button>
+          <button type="button" className="button flex-1" disabled={pending} onClick={close}>{m.taskItem.close}</button>
           <button type="submit" className="button button-primary flex-1" disabled={pending}>{m.quickAdd.save}</button>
         </div>
       </form>
+  );
+
+  return <>
+    <button type="button" className="quick-add-trigger fixed right-4 z-30 size-11 cursor-pointer items-center justify-center rounded-full text-on-accent opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 active:opacity-100 lg:right-6"
+      aria-label={m.quickAdd.add} aria-haspopup="dialog" onClick={() => {
+        const day = pathname === "/" ? resolveActiveDate(new URLSearchParams(window.location.search).get("date") ?? undefined, today) : null;
+        setDate(day ?? today);
+        if (!title && !startTime && !categoryId) setPlannedDate(day);
+        dialog.current?.showModal();
+        titleInput.current?.focus();
+      }}>
+      <svg className="size-8 rounded-full bg-accent p-1 shadow-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    </button>
+    <dialog ref={dialog} aria-label={m.quickAdd.add}
+      className="m-auto max-h-[90dvh] w-[min(94vw,28rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink backdrop:bg-black/50 [&>[role=tablist]]:m-3 [&>[role=tablist]]:mb-4"
+      onClose={() => { setDate(null); setTab("quick-task"); }}
+      onCancel={event => {
+        const cancel = event.currentTarget.querySelector<HTMLButtonElement>("[data-close-task]");
+        if (pending || cancel) event.preventDefault();
+        if (!pending) cancel?.click();
+      }}>
+      <PageTabs label={m.quickAdd.add} local={{ id: tab, select: id => {
+        if (pending) return;
+        setTab(id);
+        dialog.current?.scrollTo(0, 0);
+      } }} tabs={[
+        { id: "quick-task", label: m.calendarView.newTask, content: quickForm },
+        { id: "quick-project", label: m.quickAdd.projects, content: date && <ProjectPicker date={date} today={today} close={close} /> },
+        { id: "quick-event", label: m.calendarView.appointment, content: date && <EventForm initialDate={date} today={today} onDone={close} onCancel={close} /> },
+      ]} />
     </dialog>
   </>;
 }

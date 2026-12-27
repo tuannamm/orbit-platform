@@ -19,7 +19,6 @@ import { OverlapWarning } from "./overlap-warning";
 import { uniqueOverlaps } from "@/lib/overlaps";
 import { TITLE_DOUBLE_TAP_MS } from "@/lib/item-title";
 import { revealInColumn } from "@/lib/scroll-column";
-import { CalendarDialog } from "./calendar-add";
 import { DayStats } from "./day-stats";
 import { useSaveDrafts } from "./use-save-drafts";
 import { dayTabs, dayTabContents, resolveDayTab, type DayTab } from "@/lib/day-tabs";
@@ -243,7 +242,6 @@ export function DayView({
   const [nowMs, setNowMs] = useState(initialNowMs);
   const [addingEvent, setAddingEvent] = useState(false);
   const newEventSave = useRef<(() => Promise<boolean>) | null>(null);
-  const [addingDate, setAddingDate] = useState<string | null>(null);
   const [jumpOpen, setJumpOpen] = useState(false);
   const jumpBtnRef = useRef<HTMLButtonElement | null>(null);
   const refreshedNextRef = useRef<string>("");
@@ -368,7 +366,6 @@ export function DayView({
   useEffect(() => {
     if (previousDay.current === data.date) return;
     previousDay.current = data.date;
-    setAddingDate(null);
     const next = new URL(window.location.href);
     if (next.searchParams.has("quadrant")) {
       next.searchParams.delete("quadrant");
@@ -561,16 +558,8 @@ export function DayView({
                 <polyline points="9 18 15 12 9 6" />
               </svg>
             </Link>
-            {contained && <button type="button" aria-label={m.calendarView.add} aria-haspopup="dialog"
-              className="button button-primary size-11 p-0"
-              onClick={() => setAddingDate(data.date)}
-              onKeyDown={event => { if (event.key === "Escape") setAddingDate(null); }}>
-              <svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M11 21H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5M8 3v4m8-4v4M3 10h18m-3 4v8m-4-4h8" /></svg>
-            </button>}
           </div>
         </header>
-        {addingDate === data.date && <CalendarDialog editor={{ date: addingDate }} today={data.today}
-          close={() => { setAddingDate(null); router.refresh(); }} />}
 
         {/* Next leave / start readout (today only) */}
         {isToday && (

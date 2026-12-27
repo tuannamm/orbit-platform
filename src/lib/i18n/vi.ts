@@ -412,6 +412,8 @@ export const vi: Messages = {
     categoryTime: (name: string, done: string, total: string) => `${name}: đã xong ${done} trong tổng ${total}`,
   },
   quickAdd: {
+    add: "Thêm việc hoặc lịch hẹn",
+    projects: "Dự án & Khóa học",
     taskAdded: "Đã thêm việc.",
     savedToInbox: "Đã lưu vào Inbox.",
     titleLabel: "Ghi nhanh việc mới",
