@@ -42,7 +42,7 @@ export type Overview = {
   courses: Awaited<ReturnType<typeof courseProgress>>;
   today: string; next: Next | null; openToday: number; doneToday: number; overlapsToday: number;
   upcoming: CalendarItem[];
-  load: { date: string; minutes: number; items: number }[];
+  load: { date: string; minutes: number; taskCount: number; courseSeconds: number }[];
   week: { from: string; to: string; doneTasks: number; minutesByCategory: CategoryTime[] };
   attention: { quietProjects: Project[]; overdueCount: number; overdue: Task[]; oldInboxCount: number; oldInbox: Task[] };
 };
@@ -72,21 +72,29 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
     byCategory.set(categoryId, row);
   }
   let doneTasks = 0;
-  const load = Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, i), minutes: 0, items: 0 }));
+  const load = Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, i), minutes: 0, taskCount: 0, courseSeconds: 0 }));
   const upcoming: CalendarItem[] = [];
+  const courseIds = new Set(courses.map(course => course.id));
   for (const item of items) {
     // A completed task's date is its completion day, so each item counts once, in one week.
     if (item.kind === "task" && item.date <= to) {
       if (item.done) doneTasks++;
       if (item.task.durationMinutes) credit(item.categoryId, item.task.durationMinutes, item.done);
     }
-    if (!item.startTime || !item.durationMinutes) continue;
     const slot = load.find(slot => slot.date === item.date);
-    if (slot) {
-      slot.items++;
-      slot.minutes += item.durationMinutes + (item.kind === "task" ? item.task : item.event).travelMinutes;
-    }
-    if (item.kind === "event") {
+    if (item.kind === "task") {
+      if (!slot) continue;
+      const task = item.task;
+      slot.taskCount++;
+      // A task finished on a different date no longer occupies its planned time.
+      if (task.plannedDate !== item.date) continue;
+      if (task.videoSeconds || (task.projectId && courseIds.has(task.projectId))) {
+        slot.courseSeconds += task.videoSeconds ?? (task.durationMinutes ?? 0) * 60;
+      } else {
+        slot.minutes += (task.durationMinutes ?? 0) + task.travelMinutes;
+      }
+    } else if (item.startTime && item.durationMinutes) {
+      if (slot) slot.minutes += item.durationMinutes + item.event.travelMinutes;
       const ended = vietnamInstant(item.date, timeToMinutes(item.startTime) + item.durationMinutes) <= now;
       if (item.date <= to) credit(item.categoryId, item.durationMinutes, ended);
       if (slot && !ended && upcoming.length < 10) upcoming.push(item);

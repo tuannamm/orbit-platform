@@ -39,7 +39,7 @@ test("English plural forms cover zero, one, and many without changing Vietnamese
   assert.equal(en.common.items(1), "1 item");
   assert.equal(en.common.overdue(1), "Overdue by 1 day");
   assert.equal(en.common.overdue(2), "Overdue by 2 days");
-  assert.equal(en.common.daysScheduled(1), "1 day has scheduled time in the next 7 days.");
+  assert.equal(en.overviewView.taskCount, "Tasks");
   assert.equal(vi.common.tasks(1), "1 việc");
   assert.equal(vi.common.tasks(2), "2 việc");
 });

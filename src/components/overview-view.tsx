@@ -7,7 +7,6 @@ import { TaskFilesMark } from "./task-files";
 import Link from "next/link";
 import type { Category } from "@/lib/categories";
 import { topCategories, type Overview } from "@/lib/overview";
-import { parseIsoDate } from "@/lib/ui-dates";
 import { formatCompactDate, formatDuration, formatScheduledDuration, formatDateCompact, formatTime } from "@/lib/i18n/format";
 import { OverviewAddEvent } from "./overview-add-event";
 
@@ -28,10 +27,10 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
   });
   const categoryMax = Math.max(1, ...categoryRows.map((row) => row.totalMinutes));
   const loadMax = Math.max(480, ...data.load.map((day) => day.minutes));
-  const hasLoad = data.load.filter((day) => day.minutes > 0).length >= 2;
+  const hasLoad = data.load.some(day => day.taskCount > 0 || day.minutes > 0);
   const attentionCount = attention.overdueCount + attention.oldInboxCount + attention.quietProjects.length;
   const hasAttention = attentionCount > 0;
-  const isEmpty = !data.projects.length && !data.courses.length && !data.next && !data.openToday && !data.doneToday && !data.overlapsToday && !data.upcoming.length && !data.load.some(day => day.items > 0) && !week.doneTasks && !categoryRows.length && !hasAttention;
+  const isEmpty = !data.projects.length && !data.courses.length && !data.next && !data.openToday && !data.doneToday && !data.overlapsToday && !data.upcoming.length && !hasLoad && !week.doneTasks && !categoryRows.length && !hasAttention;
   const calendarHref = `/calendar?view=week&date=${data.today}`;
   const weekHref = `/calendar?view=week&date=${week.from}`;
 
@@ -74,21 +73,34 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
 
           <section aria-labelledby="overview-load">
             <div className="bloc-heading-row"><h2 id="overview-load" className="bloc-heading">{m.overviewView.nextSevenDays}</h2></div>
-            {hasLoad ? <div className={`${surface} p-3`}>
-              <p id="overview-load-note" className="mb-3 text-xs leading-relaxed text-muted">{m.overviewView.scheduledTimeHint}</p>
-              <ul className="grid grid-cols-7 gap-1" aria-describedby="overview-load-note">
-                {data.load.map((day) => <li key={day.date} className="min-w-0">
-                  <Link href={dayHref(day.date)} aria-current={day.date === data.today ? "date" : undefined} aria-label={m.common.dayLoad(dayLabel(day.date), day.date === data.today, formatScheduledDuration(day.minutes, locale, "long"), day.items, day.minutes >= 480)} className={`flex h-full min-w-0 flex-col items-center rounded-lg px-0.5 py-2 text-center hover:bg-surface-2 active:bg-surface-2 ${day.date === data.today ? "bg-surface-2" : ""}`}>
-                    <span className={`text-xs ${day.date === data.today ? "font-bold text-accent" : "text-muted"}`}>{m.dates.weekdaysShort[parseIsoDate(day.date).dayOfWeek]}</span>
-                    <span className="mt-1 min-h-8 text-xs tabular-nums text-muted wrap-anywhere">{day.date === data.today ? m.overviewView.today : formatDateCompact(day.date, day.date, locale)}</span>
-                    <span aria-hidden="true" className="mt-3 flex h-20 w-full max-w-6 items-end border-b border-line"><span className={`w-full rounded-t-sm ${day.minutes >= 480 ? "bg-warn-ink" : "bg-accent"}`} style={{ height: `${day.minutes / loadMax * 100}%` }} /></span>
-                    <span className={`mt-2 text-xs font-medium tabular-nums wrap-anywhere ${day.minutes ? "" : "text-muted"}`}>{formatScheduledDuration(day.minutes, locale, "compact")}</span>
-                    <span className={`mt-1 text-xs leading-tight wrap-anywhere ${day.minutes >= 480 ? "text-warn-ink" : "text-muted"}`}>{day.minutes >= 480 ? m.overviewView.veryBusy : "\u00a0"}</span>
+            {hasLoad ? <div className={`${surface} text-sm tabular-nums`}>
+              <div className="grid grid-cols-[1.3fr_.6fr_1fr_1fr] items-center gap-x-2 px-3 py-2 text-right text-xs text-muted">
+                <span className="text-left">{m.overviewView.day}</span>
+                <span>{m.overviewView.taskCount}</span>
+                <span>{m.overviewView.total}</span>
+                <span>{m.projects.courses}</span>
+              </div>
+              <ul className="divide-y divide-line" aria-describedby="overview-load-note">
+                {data.load.map(day => <li key={day.date}>
+                  <Link href={dayHref(day.date)} aria-current={day.date === data.today ? "date" : undefined}
+                    className="grid min-h-11 grid-cols-[1.3fr_.6fr_1fr_1fr] items-center gap-x-2 px-3 py-2 text-right text-xs hover:bg-surface-2 aria-[current=date]:bg-surface-2 sm:text-sm">
+                    <span className={`text-left ${day.date === data.today ? "font-semibold text-accent" : ""}`}>
+                      {day.date === data.today ? m.overviewView.today : formatCompactDate(day.date, locale, day.date)}
+                    </span>
+                    <span><span className="sr-only">{m.overviewView.taskCount} </span>{day.taskCount}</span>
+                    <span className={day.minutes >= 480 ? "text-warn-ink" : "font-medium"}>
+                      <span className="sr-only">{m.overviewView.total} </span>{formatScheduledDuration(day.minutes, locale, "compact")}
+                      {day.minutes >= 480 && <span className="block text-xs">{m.overviewView.veryBusy}</span>}
+                      <span aria-hidden="true" className="mt-1 block h-1 overflow-hidden rounded-full bg-line">
+                        <span className={`block h-full rounded-full ${day.minutes >= 480 ? "bg-warn-ink" : "bg-accent"}`} style={{ width: `${day.minutes / loadMax * 100}%` }} />
+                      </span>
+                    </span>
+                    <span className="text-muted"><span className="sr-only">{m.projects.courses} </span>{day.courseSeconds ? clock(day.courseSeconds) : "—"}</span>
                   </Link>
                 </li>)}
               </ul>
-            </div> : !data.load.some(day => day.minutes > 0) ? <EmptyState compact label={m.overviewView.noScheduledTime} />
-              : <p className="text-sm text-muted">{m.common.daysScheduled(data.load.filter(day => day.minutes > 0).length)} <Link href={calendarHref} className="rounded text-accent underline">{m.overviewView.openCalendar}</Link></p>}
+              <p id="overview-load-note" className="border-t border-line px-3 py-2 text-xs text-muted">{m.overviewView.scheduledTimeHint}</p>
+            </div> : <EmptyState compact label={m.overviewView.noScheduledTime} />}
           </section>
         <div className="grid items-start gap-5 lg:grid-cols-2 lg:gap-6">
           <div className="min-w-0 space-y-5">

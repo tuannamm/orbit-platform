@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { eq, inArray, sql } from "drizzle-orm";
-import { events, tasks, user, eventCancellations } from "../db/schema.ts";
+import { events, projects, tasks, user, eventCancellations } from "../db/schema.ts";
 import { exportData } from "./export.ts";
 
 const url = new URL(process.env.TEST_DATABASE_URL!);
@@ -207,6 +207,22 @@ test("weekly time per category counts done and total once, by Vietnam week", asy
   assert.deepEqual(top[5], { categoryId: "other", doneMinutes: 3, totalMinutes: 30 });
 });
 
+test("Sunday overview counts untimed Monday tasks and separates course time", async t => {
+  const { a } = await setup(t);
+  const [{ id: projectId }] = await db.insert(projects).values({ userId: a, name: "Gin", course: true, position: 1 }).returning();
+  const task = { userId: a, title: "x", plannedDate: "2026-12-28" };
+  await db.insert(tasks).values([
+    { ...task, projectId, videoSeconds: 1004, durationMinutes: 17 },
+    { ...task, projectId, durationMinutes: 15, startTime: "09:00" },
+    { ...task, durationMinutes: 30 },
+    task,
+    { ...task, plannedDate: "2026-12-29", projectId, videoSeconds: 61, durationMinutes: 2 },
+  ]);
+  const { load } = await getOverview(a, new Date("2026-12-27T03:00:00Z"));
+  assert.deepEqual(load[1], { date: "2026-12-28", taskCount: 4, minutes: 30, courseSeconds: 1904 });
+  assert.deepEqual(load[2], { date: "2026-12-29", taskCount: 1, minutes: 0, courseSeconds: 61 });
+});
+
 test("overview excludes ended appointments and caps the next seven days", async t => {
   const { a, b } = await setup(t);
   const date = "2027-01-04";
@@ -228,7 +244,7 @@ test("overview excludes ended appointments and caps the next seven days", async 
   assert.equal(data.openToday, 2);
   assert.equal(data.overlapsToday, 2);
   assert.equal(data.load.length, 7);
-  assert.equal(data.load[0].items, 13);
+  assert.equal(data.load[0].taskCount, 2);
   assert.equal(data.load[0].minutes, 735);
 });
 
