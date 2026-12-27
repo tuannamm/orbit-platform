@@ -553,7 +553,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
 
   const inlineMeta = !lesson || showProject;
   const metadata = (
-    <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
+    <span className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums ${inlineMeta ? "mt-0.5" : ""}`}>
       {!lesson && showProject && projectName && <span className="flex w-full"><ProjectLabel projectId={task.projectId} name={projectName} /></span>}
       {doneElsewhere && <span className="font-medium text-accent">{m.taskItem.doneOn(formatShortTaskDate(doneElsewhere, today, locale))}</span>}
       {task.repeatsWeekly && <RepeatMark />}
