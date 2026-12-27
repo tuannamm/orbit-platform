@@ -568,14 +568,14 @@ export function ReviewFlow({
             />
           )}
 
-          <div className="flex flex-wrap gap-2">
-            {remainingCount === 0 && <button type="button" className="button button-primary grow" onClick={handleFinish}>
+          <div className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col">
+            {remainingCount === 0 && <button type="button" className="button button-primary min-h-12 text-base" onClick={handleFinish}>
               {m.reviewFlow.finishReview}
             </button>}
             <button
               type="button"
               disabled={pending}
-              className="button grow"
+              className="button min-h-12 text-base"
               onClick={() => {
                 setError(null);
                 goToStep(2);
@@ -583,10 +583,10 @@ export function ReviewFlow({
             >
               {m.reviewFlow.planningTitle}
             </button>
-            <Link className="button button-quiet min-h-11" href="/">
-              {m.reviewFlow.backToToday}
-            </Link>
           </div>
+          <Link className="mx-auto flex min-h-11 w-fit items-center rounded-lg px-4 text-sm font-medium text-muted hover:text-ink" href="/">
+            {m.reviewFlow.backToToday}
+          </Link>
         </>
       )}
 
