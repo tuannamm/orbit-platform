@@ -86,12 +86,12 @@ export function QuickAdd({ today }: { today: string }) {
   if (pathname === "/calendar" || pathname === "/settings" || pathname === "/projects" || pathname.startsWith("/projects/")) return null;
 
   return <>
-    <button type="button" className="quick-add-trigger fixed right-4 z-30 size-14 cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent shadow-lg transition-colors hover:bg-accent/90 lg:right-6"
+    <button type="button" className="quick-add-trigger fixed right-4 z-30 size-11 cursor-pointer items-center justify-center rounded-full text-on-accent opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 active:opacity-100 lg:right-6"
       aria-label={m.quickAdd.titleLabel} aria-haspopup="dialog" onClick={() => {
         dialog.current?.showModal();
         titleInput.current?.focus();
       }}>
-      <svg className="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      <svg className="size-8 rounded-full bg-accent p-1 shadow-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
     </button>
     <dialog ref={dialog} aria-label={m.quickAdd.titleLabel}
       className="m-auto max-h-[90dvh] w-[min(94vw,28rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 text-ink backdrop:bg-black/50"
