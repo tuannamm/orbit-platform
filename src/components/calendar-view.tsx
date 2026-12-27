@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/empty-state";
 import { clock as videoClock } from "@/lib/course";
 
 import { useLocale, useMessages } from "@/lib/i18n/provider";
@@ -281,7 +282,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
         {close && <button type="button" className="calendar-icon" style={{ width: 44 }} aria-label={m.taskItem.close} onClick={close}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></button>}
       </div>
       {entries.length === 0 ? (
-        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-base text-muted">{m.calendarView.emptyDay}</p>
+        <EmptyState label={m.calendarView.emptyDay} />
       ) : (
         <ul className="calendar-agenda-list">
           {entries.map((item) => {
@@ -349,7 +350,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
       </div>
       <button type="button" className="calendar-icon calendar-add" aria-label={m.calendarView.add} onClick={() => setEditor({ date: selectedDate })}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
     </header>
-    {items.length === 0 && <p className="calendar-empty-range mb-2 text-sm text-muted">{m.calendarView.empty}</p>}
+    {items.length === 0 && <p className="sr-only">{m.calendarView.empty}</p>}
     <span className="sr-only" aria-live="polite">{m.calendarView.selectedTime(`${String(Math.floor(selectedHalf / 2)).padStart(2, "0")}:${selectedHalf % 2 ? "30" : "00"}`)}</span>
     {view === "month" ? <>
       <div className="calendar-month calendar-frame" {...touchHandlers}>

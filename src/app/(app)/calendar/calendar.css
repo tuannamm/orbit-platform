@@ -2,8 +2,6 @@
 .calendar-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-height: 44px; margin-bottom: 8px; flex: none; }
 .calendar-heading { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .calendar-heading-short { display: none; }
-.calendar-empty-range { display: none; }
-.calendar-screen.is-week .calendar-empty-range { display: block; }
 .calendar-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; min-width: 28px; height: 44px; flex: none; border-radius: 8px; color: var(--muted); cursor: pointer; }
 .calendar-icon:hover { background: var(--surface-2); color: var(--ink); }
 .calendar-today { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; flex: none; padding: 0; background: transparent; border: 0; cursor: pointer; }
@@ -118,5 +116,4 @@
   .calendar-dots { display: none; }
   .calendar-month-entries { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; min-width: 0; }
   .calendar-agenda { display: none; }
-  .calendar-empty-range { display: block; }
 }

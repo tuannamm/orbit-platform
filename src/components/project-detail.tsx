@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/empty-state";
 import { clock } from "@/lib/course";
 
 import Link from "next/link";
@@ -652,7 +653,7 @@ export function ProjectDetailView({
             {expanded && (
               <div className="border-t border-line">
                 {stage.tasks.length === 0 ? (
-                  <p className="px-3.5 py-2.5 text-sm text-muted">{m.projects.emptyStage}</p>
+                  <EmptyState compact label={m.projects.emptyStage} />
                 ) : (
                   <ul className="divide-y divide-line">
                     {stage.tasks.map((task, idx) =>
@@ -679,7 +680,7 @@ export function ProjectDetailView({
           )}
           <div className={project.stages.length > 0 ? "border-t border-line" : ""}>
             {project.unstaged.length === 0 ? (
-              <p className="px-3.5 py-2.5 text-sm text-muted">{dragging ? m.projects.emptyStage : m.projects.emptyProject}</p>
+              <EmptyState compact label={dragging ? m.projects.emptyStage : m.projects.emptyProject} />
             ) : (
               <ul className="divide-y divide-line">
                 {project.unstaged.map((task, idx) =>

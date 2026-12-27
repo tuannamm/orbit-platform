@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/empty-state";
 import { clock } from "@/lib/course";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { ProjectLabel } from "./project-label";
@@ -42,9 +43,9 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
       </header>
       {isEmpty ? (
         <section className={`${surface} p-4 sm:p-5`} aria-labelledby="overview-welcome">
-          <h2 id="overview-welcome" className="text-lg font-semibold">{m.overviewView.emptyTitle}</h2>
-          <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted">{m.overviewView.emptyHint}</p>
-          <div className="mt-4 flex flex-wrap items-start gap-2">
+          <h2 id="overview-welcome" className="sr-only">{m.overviewView.emptyTitle}</h2>
+          <EmptyState label={m.overviewView.emptyHint} />
+          <div className="flex flex-wrap items-start justify-center gap-2">
             <OverviewAddEvent today={data.today} />
             <Link href="/inbox" className="button">{m.overviewView.openInbox}</Link>
           </div>
@@ -63,7 +64,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                 <ProjectLabel projectId={data.next.projectId} name={data.next.projectName} />
                 {data.next.until === "leave" && <p className="mt-1 text-sm text-muted">{m.common.appointmentTravel(formatTime(data.next.startTime, locale), formatDuration(data.next.travelMinutes, locale))}</p>}
               </Link>
-            ) : <p className="mt-2 text-base">{m.overviewView.noUpcoming}</p>}
+            ) : <EmptyState compact label={m.overviewView.noUpcoming} />}
             {(data.openToday > 0 || data.doneToday > 0 || data.overlapsToday > 0) && <div className="mt-2 flex flex-wrap gap-x-4">
               {data.openToday > 0 && <Link className={linkClass} href={dayHref(data.today)}>{m.common.tasksLeft(data.openToday)}</Link>}
               {data.doneToday > 0 && <Link className={linkClass} href={`${dayHref(data.today)}&tab=done`}>{m.overviewView.doneToday(data.doneToday)}</Link>}
@@ -86,7 +87,8 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                   </Link>
                 </li>)}
               </ul>
-            </div> : <p className="text-sm text-muted">{data.load.some(day => day.minutes > 0) ? m.common.daysScheduled(data.load.filter(day => day.minutes > 0).length) : m.overviewView.noScheduledTime} <Link href={calendarHref} className="rounded text-accent underline">{m.overviewView.openCalendar}</Link></p>}
+            </div> : !data.load.some(day => day.minutes > 0) ? <EmptyState compact label={m.overviewView.noScheduledTime} />
+              : <p className="text-sm text-muted">{m.common.daysScheduled(data.load.filter(day => day.minutes > 0).length)} <Link href={calendarHref} className="rounded text-accent underline">{m.overviewView.openCalendar}</Link></p>}
           </section>
         <div className="grid items-start gap-5 lg:grid-cols-2 lg:gap-6">
           <div className="min-w-0 space-y-5">
@@ -158,7 +160,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                   <ul>{attention.quietProjects.map(project => <li key={project.id}><Link href={`/projects/${project.id}`} className="flex min-h-11 items-center rounded py-1 hover:bg-surface-2 active:bg-surface-2"><ProjectLabel projectId={project.id} name={project.name} /></Link></li>)}</ul>
                 </div>}
               </div>
-            </section> : <p className="text-sm text-muted">{m.projectLinks.noAttention}</p>}
+            </section> : <p className="sr-only">{m.projectLinks.noAttention}</p>}
 
             <section aria-labelledby="overview-upcoming">
               <div className="bloc-heading-row"><h2 id="overview-upcoming" className="bloc-heading">{m.overviewView.upcomingAppointments}</h2><Link href={calendarHref} className={linkClass}>{m.overviewView.viewCalendar}</Link></div>
@@ -169,7 +171,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                     <span className="min-w-0 flex-1"><span className="line-clamp-2 text-sm font-medium wrap-anywhere">{item.title}</span><span className="mt-1 block text-xs text-muted">{m.common.endsAt(item.endTime ? formatTime(item.endTime, locale) : "", item.endsNextDay)}</span></span>
                   </Link>
                 </li>)}
-              </ul> : <p className="text-sm text-muted">{m.overviewView.noAppointments}</p>}
+              </ul> : <EmptyState compact label={m.overviewView.noAppointments} />}
             </section>
           </div>
 
@@ -187,7 +189,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                     </Link>
                   </li>)}
                 </ul>
-              </div> : <p className="text-sm text-muted">{m.overviewView.noEstimates}</p>}
+              </div> : <EmptyState compact label={m.overviewView.noEstimates} />}
             </section>
           </div>
         </div>

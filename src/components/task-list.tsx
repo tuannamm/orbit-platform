@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/empty-state";
 import { useMessages } from "@/lib/i18n/provider";
 
 import type { Task } from "@/db/schema";
@@ -38,7 +39,7 @@ export function TaskList({
       {description && <p className="mb-2 text-sm text-muted">{description}</p>}
       {tasks.length === 0 ? (
         empty ? (
-          <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">{empty}</p>
+          <EmptyState label={empty} />
         ) : null
       ) : (
         <ul className="divide-y divide-line overflow-clip rounded-xl border border-line bg-surface">

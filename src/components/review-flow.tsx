@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/empty-state";
 import { clock, videoSeconds } from "@/lib/course";
 
 import { OverlapWarning } from "./overlap-warning";
@@ -524,14 +525,14 @@ export function ReviewFlow({
                 </div>
               </div>
             </>
-          ) : (
+          ) : effectiveTotal === 0 ? <EmptyState label={m.reviewFlow.noneToReview} /> : (
             <section className="rounded-xl border border-line bg-surface p-5">
               <h2
                 ref={doneHeadingRef}
                 tabIndex={-1}
                 className="text-xl font-bold text-ink focus:outline-none"
               >
-                {effectiveTotal > 0 ? m.reviewFlow.reviewed : m.reviewFlow.noneToReview}
+                {m.reviewFlow.reviewed}
               </h2>
               <p className="mt-1 text-sm text-muted">
                 {m.reviewFlow.continuePlanning}
@@ -762,9 +763,7 @@ function ReviewPlanning({
         </div>
 
         {timelineRows.length === 0 ? (
-          <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">
-            {m.reviewFlow.noTimedItems}
-          </p>
+          <EmptyState label={m.reviewFlow.noTimedItems} />
         ) : (
           <ol className="overflow-hidden rounded-xl border border-line bg-surface">
             {timelineRows.map((row) => {
@@ -873,9 +872,7 @@ function ReviewPlanning({
         </div>
 
         {day.untimed.length === 0 ? (
-          <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">
-            {m.reviewFlow.noUntimedTasks}
-          </p>
+          <EmptyState label={m.reviewFlow.noUntimedTasks} />
         ) : (
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
             {day.untimed.map((task) => (
@@ -953,7 +950,7 @@ function ReviewPlanning({
             </li>
           ))}
           {inbox.length === 0 && (
-            <li className="px-3 py-4 text-sm text-muted">{m.reviewFlow.emptyInbox}</li>
+            <li><EmptyState compact label={m.reviewFlow.emptyInbox} /></li>
           )}
         </ul>
       </details>

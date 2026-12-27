@@ -297,7 +297,6 @@ export const en = {
     backToToday: "Back to today",
     nextLeave: "Next leave time",
     nextItem: "Next item",
-    noUpcoming: "No more timed items coming up today.",
     addAppointment: "Add appointment",
     pendingReview: "Tasks still need review",
     goToDate: "Go to date",

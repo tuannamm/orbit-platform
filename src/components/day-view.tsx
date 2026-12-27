@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/empty-state";
 import { clock } from "@/lib/course";
 
 import { useMessages, useLocale } from "@/lib/i18n/provider";
@@ -589,9 +590,7 @@ export function DayView({
                 </p>
               )}
             </div>
-          ) : (
-            <p className="text-sm text-muted">{m.dayView.noUpcoming}</p>
-          )
+          ) : null
         )}
 
         {desktop && desktopTabsTarget ? createPortal(tabList, desktopTabsTarget) : tabList}
@@ -669,9 +668,7 @@ export function DayView({
         {/* Timeline — leave rows, start rows, and gaps sorted independently by real moment */}
         <section>
           {rows.length === 0 ? (
-            <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">
-              {m.common.emptyTimed(isToday)}
-            </p>
+            <EmptyState label={m.common.emptyTimed(isToday)} />
           ) : (
             <ol className="overflow-clip rounded-xl border border-line bg-surface">
               {rows.map((row) => {

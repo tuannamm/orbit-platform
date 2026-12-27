@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/empty-state";
 import { PageTabs } from "@/components/page-tabs";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -179,17 +180,13 @@ export function ProjectList({
         { id: "courses", label: <>{m.projects.courses} <span className="text-xs font-normal tabular-nums">{courseCount}</span></> },
       ]}>
       {visible.length === 0 ? (
-        <div className="rounded-xl border border-line bg-surface px-4 py-5">
-          <p className="text-sm text-muted">{courses ? m.projects.emptyCourses : m.projects.empty}</p>
-        </div>
+        <EmptyState label={courses ? m.projects.emptyCourses : m.projects.empty} />
       ) : (
         <>
           <section>
             <h2 className="mb-1.5 text-sm font-semibold text-muted">{courses ? m.projects.learning : m.projects.activeSection}</h2>
             {active.length === 0 ? (
-              <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
-                {courses ? m.projects.noLearning : m.projects.noActive}
-              </p>
+              <EmptyState label={courses ? m.projects.noLearning : m.projects.noActive} />
             ) : (
               <ProjectRows projects={active}>{project => <ProjectRow project={project} today={today} quiet={quietSet.has(project.id)} />}</ProjectRows>
             )}

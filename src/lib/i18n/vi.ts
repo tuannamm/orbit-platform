@@ -299,7 +299,6 @@ export const vi: Messages = {
     backToToday: "Về hôm nay",
     nextLeave: "Giờ xuất phát tiếp theo",
     nextItem: "Mục tiếp theo",
-    noUpcoming: "Hôm nay không còn mục có giờ nào sắp tới.",
     addAppointment: "Thêm lịch hẹn",
     pendingReview: "Còn việc chưa chốt",
     goToDate: "Chuyển tới ngày",

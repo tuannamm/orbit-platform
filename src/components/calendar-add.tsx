@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/empty-state";
 import { useEffect, useState } from "react";
 import { calendarTask, calendarTasks } from "@/app/actions";
 import type { Task } from "@/db/schema";
@@ -89,7 +90,7 @@ export function CalendarAdd({ date, time, today, close, appointment }: {
           <option value="">{m.calendarView[mode]}</option>
           {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        {!projects.length || rows?.length === 0 ? <p className="text-sm text-muted">{m.calendarView.noOpen}</p>
+        {!projects.length || rows?.length === 0 ? <EmptyState compact label={m.calendarView.noOpen} />
           : rows === null ? <p role="alert">{m.errors.projectInvalid}</p>
           : projectId && !rows ? <p role="status">{m.AppProjectsLoading.loading}</p>
           : rows && <>

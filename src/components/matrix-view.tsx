@@ -122,8 +122,8 @@ export function MatrixView({ tasks, today, overview, listTarget, beforeNavigate 
       </Fragment>)}
     </div>
     {error && <ActionAlert error={error} />}
-    {overview && filtered.length === 0 && <p className="text-sm text-muted">{overview === "today" ? m.matrix.emptyToday : m.todayMatrix.emptyDay}</p>}
-    {!overview && todayOnly && filtered.length === 0 && <p className="rounded-xl border border-line bg-surface px-4 py-2 text-sm text-muted">{m.matrix.emptyToday} <button type="button" className="min-h-11 cursor-pointer font-medium text-accent underline" disabled={pending} onClick={() => navigate("scope", "all")}>{m.matrix.showAll}</button></p>}
+    {overview && filtered.length === 0 && <p className="sr-only">{overview === "today" ? m.matrix.emptyToday : m.todayMatrix.emptyDay}</p>}
+    {!overview && todayOnly && filtered.length === 0 && <p className="text-center text-sm"><span className="sr-only">{m.matrix.emptyToday}</span> <button type="button" className="min-h-11 cursor-pointer font-medium text-accent" disabled={pending} onClick={() => navigate("scope", "all")}>{m.matrix.showAll}</button></p>}
     {overview && wide ? listTarget && createPortal(list, listTarget) : list}
   </div>;
 }

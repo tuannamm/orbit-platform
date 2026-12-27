@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/components/empty-state";
 import { useMessages } from "@/lib/i18n/provider";
 
 import { useId, useRef, useState, useTransition } from "react";
@@ -96,7 +97,7 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
         <h2 id={headingId} ref={heading} tabIndex={-1} className="bloc-heading">{m.categoryManager.title}</h2>
         <span className="text-sm text-muted">{categories.length}/{CATEGORY_LIMIT}</span>
       </div>
-      {categories.length === 0 ? <p className="text-sm text-muted">{m.categoryManager.empty}</p> : (
+      {categories.length === 0 ? <EmptyState compact label={m.categoryManager.empty} /> : (
         <ul className="divide-y divide-line">
           {categories.map(category => (
             <SwipeRow key={category.id} id={category.id} title={category.name} kind="category" onDelete={async () => {
