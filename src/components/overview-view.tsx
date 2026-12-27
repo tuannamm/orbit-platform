@@ -50,6 +50,24 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
           </div>
         </section>
       ) : (
+        <>
+          <section aria-labelledby="overview-load">
+            <div className="bloc-heading-row"><h2 id="overview-load" className="bloc-heading">{m.overviewView.nextSevenDays}</h2></div>
+            {hasLoad ? <div className={`${surface} p-3`}>
+              <p id="overview-load-note" className="mb-3 text-xs leading-relaxed text-muted">{m.overviewView.scheduledTimeHint}</p>
+              <ul className="grid grid-cols-7 gap-1" aria-describedby="overview-load-note">
+                {data.load.map((day) => <li key={day.date} className="min-w-0">
+                  <Link href={dayHref(day.date)} aria-current={day.date === data.today ? "date" : undefined} aria-label={m.common.dayLoad(dayLabel(day.date), day.date === data.today, formatScheduledDuration(day.minutes, locale, "long"), day.items, day.minutes >= 480)} className={`flex h-full min-w-0 flex-col items-center rounded-lg px-0.5 py-2 text-center hover:bg-surface-2 active:bg-surface-2 ${day.date === data.today ? "bg-surface-2" : ""}`}>
+                    <span className={`text-xs ${day.date === data.today ? "font-bold text-accent" : "text-muted"}`}>{m.dates.weekdaysShort[parseIsoDate(day.date).dayOfWeek]}</span>
+                    <span className="mt-1 min-h-8 text-xs tabular-nums text-muted wrap-anywhere">{day.date === data.today ? m.overviewView.today : formatDateCompact(day.date, day.date, locale)}</span>
+                    <span aria-hidden="true" className="mt-3 flex h-20 w-full max-w-6 items-end border-b border-line"><span className={`w-full rounded-t-sm ${day.minutes >= 480 ? "bg-warn-ink" : "bg-accent"}`} style={{ height: `${day.minutes / loadMax * 100}%` }} /></span>
+                    <span className={`mt-2 text-xs font-medium tabular-nums wrap-anywhere ${day.minutes ? "" : "text-muted"}`}>{formatScheduledDuration(day.minutes, locale, "compact")}</span>
+                    <span className={`mt-1 text-xs leading-tight wrap-anywhere ${day.minutes >= 480 ? "text-warn-ink" : "text-muted"}`}>{day.minutes >= 480 ? m.overviewView.veryBusy : "\u00a0"}</span>
+                  </Link>
+                </li>)}
+              </ul>
+            </div> : <p className="text-sm text-muted">{data.load.some(day => day.minutes > 0) ? m.common.daysScheduled(data.load.filter(day => day.minutes > 0).length) : m.overviewView.noScheduledTime} <Link href={calendarHref} className="rounded text-accent underline">{m.overviewView.openCalendar}</Link></p>}
+          </section>
         <div className="grid items-start gap-5 lg:grid-cols-2 lg:gap-6">
           <div className="min-w-0 space-y-5">
             <section className={`${surface} p-4`} aria-labelledby="overview-next">
@@ -156,24 +174,6 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
           </div>
 
           <div className="min-w-0 space-y-5">
-            <section aria-labelledby="overview-load">
-              <div className="bloc-heading-row"><h2 id="overview-load" className="bloc-heading">{m.overviewView.nextSevenDays}</h2></div>
-              {hasLoad ? <div className={`${surface} p-3`}>
-                <p id="overview-load-note" className="mb-3 text-xs leading-relaxed text-muted">{m.overviewView.scheduledTimeHint}</p>
-                <ul className="grid grid-cols-7 gap-1" aria-describedby="overview-load-note">
-                  {data.load.map((day) => <li key={day.date} className="min-w-0">
-                    <Link href={dayHref(day.date)} aria-current={day.date === data.today ? "date" : undefined} aria-label={m.common.dayLoad(dayLabel(day.date), day.date === data.today, formatScheduledDuration(day.minutes, locale, "long"), day.items, day.minutes >= 480)} className={`flex h-full min-w-0 flex-col items-center rounded-lg px-0.5 py-2 text-center hover:bg-surface-2 active:bg-surface-2 ${day.date === data.today ? "bg-surface-2" : ""}`}>
-                      <span className={`text-xs ${day.date === data.today ? "font-bold text-accent" : "text-muted"}`}>{m.dates.weekdaysShort[parseIsoDate(day.date).dayOfWeek]}</span>
-                      <span className="mt-1 min-h-14 text-xs tabular-nums text-muted wrap-anywhere">{day.date === data.today ? m.overviewView.today : formatDateCompact(day.date, data.today, locale)}</span>
-                      <span aria-hidden="true" className="mt-3 flex h-20 w-full max-w-6 items-end border-b border-line"><span className={`w-full rounded-t-sm ${day.minutes >= 480 ? "bg-warn-ink" : "bg-accent"}`} style={{ height: `${day.minutes / loadMax * 100}%` }} /></span>
-                      <span className={`mt-2 text-xs font-medium tabular-nums wrap-anywhere ${day.minutes ? "" : "text-muted"}`}>{formatScheduledDuration(day.minutes, locale, "compact")}</span>
-                      <span className={`mt-1 text-xs leading-tight wrap-anywhere ${day.minutes >= 480 ? "text-warn-ink" : "text-muted"}`}>{day.minutes >= 480 ? m.overviewView.veryBusy : "\u00a0"}</span>
-                    </Link>
-                  </li>)}
-                </ul>
-              </div> : <p className="text-sm text-muted">{data.load.some(day => day.minutes > 0) ? m.common.daysScheduled(data.load.filter(day => day.minutes > 0).length) : m.overviewView.noScheduledTime} <Link href={calendarHref} className="rounded text-accent underline">{m.overviewView.openCalendar}</Link></p>}
-            </section>
-
             <section aria-labelledby="overview-week">
               <div className="bloc-heading-row flex-wrap"><h2 id="overview-week" className="bloc-heading">{m.overviewView.thisWeek}</h2><div className="flex flex-wrap items-center gap-x-3">{week.doneTasks > 0 && <Link href={weekHref} className={linkClass}>{m.common.tasksDone(week.doneTasks)}</Link>}<Link href={weekHref} className={linkClass}>{formatDateCompact(week.from, data.today, locale)}–{formatDateCompact(week.to, data.today, locale)}</Link></div></div>
               {categoryRows.length ? <div className={`${surface} p-4`}>
@@ -191,6 +191,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
             </section>
           </div>
         </div>
+        </>
       )}
     </div>
   );
