@@ -51,6 +51,26 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
         </section>
       ) : (
         <>
+          <section className={`${surface} p-4`} aria-labelledby="overview-next">
+            <h2 id="overview-next" className="text-sm font-medium text-muted">{m.overviewView.nextToday}</h2>
+            {data.next ? (
+              <Link href={dayHref(data.today)} className="mt-2 block rounded hover:bg-surface-2 active:bg-surface-2">
+                <p className="flex flex-wrap items-baseline gap-x-2 text-accent">
+                  <span className="text-3xl font-semibold tabular-nums">{formatTime((data.next.until === "leave" ? data.next.leaveTime : data.next.startTime)!, locale)}</span>
+                  <span className="text-sm font-medium">{data.next.until === "leave" ? m.overviewView.leave : m.overviewView.start}</span>
+                </p>
+                <p className="mt-1 line-clamp-2 text-base font-semibold wrap-anywhere">{data.next.title}</p>
+                <ProjectLabel projectId={data.next.projectId} name={data.next.projectName} />
+                {data.next.until === "leave" && <p className="mt-1 text-sm text-muted">{m.common.appointmentTravel(formatTime(data.next.startTime, locale), formatDuration(data.next.travelMinutes, locale))}</p>}
+              </Link>
+            ) : <p className="mt-2 text-base">{m.overviewView.noUpcoming}</p>}
+            {(data.openToday > 0 || data.doneToday > 0 || data.overlapsToday > 0) && <div className="mt-2 flex flex-wrap gap-x-4">
+              {data.openToday > 0 && <Link className={linkClass} href={dayHref(data.today)}>{m.common.tasksLeft(data.openToday)}</Link>}
+              {data.doneToday > 0 && <Link className={linkClass} href={`${dayHref(data.today)}&tab=done`}>{m.overviewView.doneToday(data.doneToday)}</Link>}
+              {data.overlapsToday > 0 && <Link className={`${linkClass} text-warn-ink`} href={dayHref(data.today)}>{m.common.overlaps(data.overlapsToday)}</Link>}
+            </div>}
+          </section>
+
           <section aria-labelledby="overview-load">
             <div className="bloc-heading-row"><h2 id="overview-load" className="bloc-heading">{m.overviewView.nextSevenDays}</h2></div>
             {hasLoad ? <div className={`${surface} p-3`}>
@@ -70,26 +90,6 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
           </section>
         <div className="grid items-start gap-5 lg:grid-cols-2 lg:gap-6">
           <div className="min-w-0 space-y-5">
-            <section className={`${surface} p-4`} aria-labelledby="overview-next">
-              <h2 id="overview-next" className="text-sm font-medium text-muted">{m.overviewView.nextToday}</h2>
-              {data.next ? (
-                <Link href={dayHref(data.today)} className="mt-2 block rounded hover:bg-surface-2 active:bg-surface-2">
-                  <p className="flex flex-wrap items-baseline gap-x-2 text-accent">
-                    <span className="text-3xl font-semibold tabular-nums">{formatTime((data.next.until === "leave" ? data.next.leaveTime : data.next.startTime)!, locale)}</span>
-                    <span className="text-sm font-medium">{data.next.until === "leave" ? m.overviewView.leave : m.overviewView.start}</span>
-                  </p>
-                  <p className="mt-1 line-clamp-2 text-base font-semibold wrap-anywhere">{data.next.title}</p>
-                  <ProjectLabel projectId={data.next.projectId} name={data.next.projectName} />
-                  {data.next.until === "leave" && <p className="mt-1 text-sm text-muted">{m.common.appointmentTravel(formatTime(data.next.startTime, locale), formatDuration(data.next.travelMinutes, locale))}</p>}
-                </Link>
-              ) : <p className="mt-2 text-base">{m.overviewView.noUpcoming}</p>}
-              {(data.openToday > 0 || data.doneToday > 0 || data.overlapsToday > 0) && <div className="mt-2 flex flex-wrap gap-x-4">
-                {data.openToday > 0 && <Link className={linkClass} href={dayHref(data.today)}>{m.common.tasksLeft(data.openToday)}</Link>}
-                {data.doneToday > 0 && <Link className={linkClass} href={`${dayHref(data.today)}&tab=done`}>{m.overviewView.doneToday(data.doneToday)}</Link>}
-                {data.overlapsToday > 0 && <Link className={`${linkClass} text-warn-ink`} href={dayHref(data.today)}>{m.common.overlaps(data.overlapsToday)}</Link>}
-              </div>}
-            </section>
-
             {(["projects", "courses"] as const).map(kind => data[kind].length > 0 && <section key={kind} aria-labelledby={`overview-${kind}`}>
               <div className="bloc-heading-row">
                 <h2 id={`overview-${kind}`} className="bloc-heading">{m.overviewView[kind]}</h2>
