@@ -565,7 +565,7 @@ export function DayView({
               className="button button-primary size-11 p-0"
               onClick={() => setAddingDate(data.date)}
               onKeyDown={event => { if (event.key === "Escape") setAddingDate(null); }}>
-              <svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              <svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M11 21H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5M8 3v4m8-4v4M3 10h18m-3 4v8m-4-4h8" /></svg>
             </button>}
           </div>
         </header>

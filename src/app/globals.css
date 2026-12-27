@@ -177,6 +177,17 @@ dialog.dp-dialog::backdrop {
   .row-toggle {
     @apply inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-default disabled:opacity-60;
   }
+  .quick-add-trigger { display: flex; bottom: calc(5rem + env(safe-area-inset-bottom) + var(--toast-space, 0px)); }
+  .app-content:has(.quick-add-trigger) .app-main { padding-bottom: 4.5rem; }
+  .app-content:has(.form-actions, [data-review-actions]) .quick-add-trigger { display: none; }
+  @media (min-width: 960px) {
+    .app-content:has(.quick-add-trigger) .app-main:has(.day-workspace) { padding-bottom: 0; }
+    .app-content:has(.day-workspace) .quick-add-trigger { bottom: calc(1.5rem + var(--toast-space, 0px)); }
+    .app-content:has(.quick-add-trigger) .day-workspace .day-agenda-body { padding-bottom: calc(5rem + var(--toast-space, 0px)); }
+  }
+  @media (min-width: 1024px) {
+    .quick-add-trigger { bottom: calc(1.5rem + var(--toast-space, 0px)); }
+  }
   /* Close and save stay in reach while a long form scrolls. The phone navigation covers the page bottom, not dialogs. */
   .form-actions {
     @apply sticky z-20 -mx-3 -mb-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-bg px-3 py-3 sm:-mx-4 sm:px-4;

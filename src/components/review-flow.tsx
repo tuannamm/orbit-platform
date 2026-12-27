@@ -508,6 +508,7 @@ export function ReviewFlow({
               <div
                 className={`z-10 space-y-2 rounded-xl border border-line bg-surface p-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom)+var(--toast-space,0px))] lg:bottom-[calc(1rem+var(--toast-space,0px))] ${selected.length || error ? "shadow-lg [@media(min-height:600px)]:sticky" : ""}`}
                 role="group"
+                data-review-actions={selected.length || error ? "" : undefined}
                 aria-label={m.reviewFlow.chooseDecision}
               >
                 {errorAlert}
