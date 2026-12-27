@@ -1,6 +1,6 @@
 "use client";
 
-import { clock, videoSeconds } from "@/lib/course";
+import { clock } from "@/lib/course";
 
 import { useMessages, useLocale } from "@/lib/i18n/provider";
 import { ProjectLabel } from "./project-label";
@@ -251,7 +251,10 @@ export function TaskEditorForm({
         onChange={event => updateTaskDraft(task.id, { title: event.target.value })} />
         : !inlineTitle && <ItemTitle open value={fields.title} savedValue={baselineTask.title} label={m.taskItem.title} onChange={title => updateTaskDraft(task.id, { title })} titleErrorVersion={stored?.titleErrorVersion} />}
       <fieldset className="min-w-0 space-y-3 [&_label]:font-medium [&_label]:text-muted">
-        <legend className="mb-2 text-sm font-semibold text-ink">{m.editor.time}</legend>
+        <legend className="mb-2 flex w-full items-baseline justify-between gap-3 text-sm font-semibold text-ink">
+          {m.editor.time}
+          {task.videoSeconds && <span className="font-normal text-muted">{m.projects.videoTime} <span className="font-medium text-ink tabular-nums">{clock(task.videoSeconds)}</span></span>}
+        </legend>
         <div className="grid grid-cols-2 items-start gap-3">
             <DatePickerField
               name="plannedDate"
@@ -295,14 +298,14 @@ export function TaskEditorForm({
             </label>
             <EndTimeField
               start={fields.startTime}
-              minutes={task.videoSeconds ? Math.ceil(videoSeconds(fields.durationMinutes) / 60) : Number(fields.durationMinutes)}
+              minutes={task.videoSeconds ? Math.ceil(task.videoSeconds / 60) : Number(fields.durationMinutes)}
               fixed={!!task.videoSeconds}
               disabled={pending}
               onStart={startTime => updateTaskDraft(task.id, { startTime, plannedDate: fields.plannedDate ?? localDate() })}
               onMinutes={minutes => updateTaskDraft(task.id, { durationMinutes: String(minutes) })}
             />
-            <div className="col-span-2">
-              <EstimateInput video={!!task.videoSeconds}
+            {!task.videoSeconds && <div className="col-span-2">
+              <EstimateInput
                 inputRef={estimateRef}
                 value={fields.durationMinutes}
                 disabled={pending}
@@ -311,7 +314,7 @@ export function TaskEditorForm({
                   updateTaskDraft(task.id, { durationMinutes })
                 }
               />
-            </div>
+            </div>}
         </div>
       {dateConflict && fields.plannedDate && fields.dueDate && (
         <p
