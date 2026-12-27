@@ -123,6 +123,17 @@ function YoutubeButton({ href, seconds }: { href: string; seconds?: number }) {
   );
 }
 
+export function LessonFooter({ seconds, youtube, children }: {
+  seconds: number; youtube: string | null; children: React.ReactNode;
+}) {
+  const m = useMessages();
+  return <div className="col-span-2 col-start-2 flex min-w-0 items-center justify-between gap-2 pr-2 py-1 has-[a]:py-0">
+    <div className="min-w-0">{children}</div>
+    {youtube ? <YoutubeButton href={youtube} seconds={seconds} />
+      : <span className="text-sm text-muted tabular-nums" title={m.projects.videoTime}>{clock(seconds)}</span>}
+  </div>;
+}
+
 export function TaskEditorForm({
   task,
   today,
@@ -535,6 +546,48 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
     });
   }
 
+  const inlineMeta = !lesson || showProject || editing;
+  const metadata = (
+    <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
+      {!lesson && showProject && projectName && <span className="flex w-full"><ProjectLabel projectId={task.projectId} name={projectName} /></span>}
+      {doneElsewhere && <span className="font-medium text-accent">{m.taskItem.doneOn(formatShortTaskDate(doneElsewhere, today, locale))}</span>}
+      {task.repeatsWeekly && <RepeatMark />}
+      <ChecklistMark items={task.checklist} />
+      <TaskFilesMark count={task.fileCount} />
+      {task.plannedDate && task.plannedDate !== today && (
+        <span>
+          <span className="sr-only">{m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale))}</span>
+          <span aria-hidden="true">{doneElsewhere ? m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale)) : formatShortTaskDate(task.plannedDate, today, locale)}</span>
+        </span>
+      )}
+      <CategoryLabel categoryId={task.categoryId} />
+      {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
+      {task.durationMinutes ? (
+        <span>
+          {locale === "en" ? (
+            <>
+              <span className="sr-only">{formatHours(task.durationMinutes, locale, "long")}</span>
+              <span aria-hidden="true">{formatHours(task.durationMinutes, locale)}</span>
+            </>
+          ) : (
+            formatHours(task.durationMinutes, locale)
+          )}
+        </span>
+      ) : (
+        <span className={lesson ? "sr-only" : "text-quiet"}>{m.estimate.missing}</span>
+      )}
+      {task.dueDate && (
+        <span className={`inline-flex items-center gap-1 ${late ? "font-semibold text-warn-ink" : ""}`}>
+          <FlagIcon />
+          <span className="sr-only">
+            {m.taskItem.dueLabel(formatShortTaskDate(task.dueDate, today, locale), late)}
+          </span>
+          <span aria-hidden="true">{formatShortTaskDate(task.dueDate, today, locale)}</span>
+        </span>
+      )}
+    </span>
+  );
+
   return (
     <SwipeRow task={task} courseId={courseId} reorder={reorder} editing={editing} id={task.id} title={task.title} kind="task" className={pending ? "opacity-60" : undefined}>
       <div className={lesson ? "grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start px-1 pt-1 pb-1 [&_[data-item-title]]:pt-2.5 [&_[data-item-title]]:pb-0" : "flex items-start gap-2 px-2 py-2"}>
@@ -559,57 +612,16 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
             onOpen={() => { setError(null); openTask(task, today); }}
             onChange={title => updateTaskDraft(task.id, { title })}
             titleErrorVersion={drafts[key]?.titleErrorVersion}
-            titleClassName={`font-medium ${lesson ? "text-pretty" : ""} ${done ? "text-muted line-through" : "text-ink"}`}
+            titleClassName={`font-medium ${lesson ? "text-pretty" : ""} ${done ? "text-muted" : "text-ink"} ${done && !lesson ? "line-through" : ""}`}
             badge={badge}
-            metadata={(
-            <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
-              {!lesson && showProject && projectName && <span className="flex w-full"><ProjectLabel projectId={task.projectId} name={projectName} /></span>}
-              {doneElsewhere && <span className="font-medium text-accent">{m.taskItem.doneOn(formatShortTaskDate(doneElsewhere, today, locale))}</span>}
-              {task.repeatsWeekly && <RepeatMark />}
-              <ChecklistMark items={task.checklist} />
-              <TaskFilesMark count={task.fileCount} />
-              {task.plannedDate && task.plannedDate !== today && (
-                <span>
-                  <span className="sr-only">{m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale))}</span>
-                  <span aria-hidden="true">{doneElsewhere ? m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale)) : formatShortTaskDate(task.plannedDate, today, locale)}</span>
-                </span>
-              )}
-              <CategoryLabel categoryId={task.categoryId} />
-              {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
-              {task.durationMinutes ? (
-                <span>
-                  {locale === "en" ? (
-                    <>
-                      <span className="sr-only">{formatHours(task.durationMinutes, locale, "long")}</span>
-                      <span aria-hidden="true">{formatHours(task.durationMinutes, locale)}</span>
-                    </>
-                  ) : (
-                    formatHours(task.durationMinutes, locale)
-                  )}
-                </span>
-              ) : (
-                <span className={lesson ? "sr-only" : "text-quiet"}>{m.estimate.missing}</span>
-              )}
-              {task.dueDate && (
-                <span className={`inline-flex items-center gap-1 ${late ? "font-semibold text-warn-ink" : ""}`}>
-                  <FlagIcon />
-                  <span className="sr-only">
-                    {m.taskItem.dueLabel(formatShortTaskDate(task.dueDate, today, locale), late)}
-                  </span>
-                  <span aria-hidden="true">{formatShortTaskDate(task.dueDate, today, locale)}</span>
-                </span>
-              )}
-            </span>
-          )}
+            metadata={inlineMeta ? metadata : undefined}
           />
           {!lesson && !editing && youtube && <YoutubeButton href={youtube} />}
           <button type="button" className="row-toggle" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         </div>
-        {task.videoSeconds && <div className="col-span-2 col-start-2 flex items-center justify-between gap-2 pr-2 py-1 has-[a]:py-0">
-          {showProject && projectName && <ProjectLabel projectId={task.projectId} name={projectName} compact />}
-          {!editing && (youtube ? <YoutubeButton href={youtube} seconds={task.videoSeconds} />
-            : <span className="text-sm text-muted tabular-nums" title={m.projects.videoTime}>{clock(task.videoSeconds)}</span>)}
-        </div>}
+        {task.videoSeconds && !editing && <LessonFooter seconds={task.videoSeconds} youtube={youtube}>
+          {showProject ? <ProjectLabel projectId={task.projectId} name={projectName} compact /> : metadata}
+        </LessonFooter>}
       </div>
 
       {error?.source === "row" && <ActionAlert error={error} className="mx-3 mb-3" />}

@@ -10,6 +10,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
 import { CalendarDialog, type Editor } from "./calendar-add";
 import { SwipeRow } from "@/components/swipe-row";
+import { LessonFooter } from "./task-item";
+import { youtubeLink } from "@/lib/course";
+import { CategoryLabel } from "./category-label";
 import { ProjectLabel } from "./project-label";
 import { useProjectChoices } from "./project-store";
 import { RepeatMark } from "./repeat-mark";
@@ -51,7 +54,7 @@ function AgendaCheckbox({ item }: { item: Item }) {
     });
   }
 
-  return <label className="absolute left-3 top-0 flex h-11 w-[46px] cursor-pointer items-center justify-center">
+  return <label className={`flex size-11 cursor-pointer items-center justify-center ${item.kind === "task" && item.task.videoSeconds ? "" : "absolute left-3 top-0 w-[46px]"}`}>
     <input type="checkbox" className="size-5 accent-accent" aria-label={m.taskItem.doneLabel(item.title)}
       checked={checked} disabled={pending} onChange={toggle} />
   </label>;
@@ -295,6 +298,29 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                 onCancelOccurrence={() => void handleCancelOccurrence(item)}
                 className="calendar-agenda-item"
               >
+                {checkable && item.task.videoSeconds ? (
+                  <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start p-1">
+                    <AgendaCheckbox item={item} />
+                    <button type="button" aria-label={itemLabel(item)} onClick={() => setEditor({ item })}
+                      className="col-span-2 flex min-h-11 min-w-0 cursor-pointer items-start text-left">
+                      <span className="min-w-0 flex-1 pt-2.5">
+                        <span className={`block text-pretty wrap-anywhere text-base font-medium leading-snug ${item.done ? "text-muted" : "text-ink"}`}>{item.title}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
+                          <ChecklistMark items={item.task.checklist} />
+                          <TaskFilesMark count={item.task.fileCount} />
+                          <CategoryLabel category={color(item)} />
+                          {item.startTime && <time>{item.startTime}</time>}
+                          {item.endsNextDay && item.endTime && <span>{m.common.endsAt(item.endTime, true)}</span>}
+                          {item.durationMinutes && <span>{formatHours(item.durationMinutes, locale)}</span>}
+                        </span>
+                      </span>
+                      <span className="row-toggle"><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></span>
+                    </button>
+                    <LessonFooter seconds={item.task.videoSeconds} youtube={youtubeLink(item.task.notes)}>
+                      <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} compact />
+                    </LessonFooter>
+                  </div>
+                ) : <>
                 {checkable && <AgendaCheckbox item={item} />}
                 <button
                   type="button"
@@ -318,6 +344,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                     )}
                   </span>
                 </button>
+                </>}
               </SwipeRow>
             );
           })}
