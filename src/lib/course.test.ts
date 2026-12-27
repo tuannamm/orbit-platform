@@ -1,7 +1,7 @@
 import { udemyVideos } from "./udemy.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clock, parseOutline, parseTimeline, validLessons, videoSeconds } from "./course.ts";
+import { clock, parseOutline, parseTimeline, validLessons, videoSeconds, youtubeLink } from "./course.ts";
 import { playlist } from "./youtube.ts";
 
 test("course durations preserve seconds, including short lessons and hours", () => {
@@ -14,6 +14,16 @@ test("course durations preserve seconds, including short lessons and hours", () 
   assert(!validLessons([{ ...lessons[0], seconds: 1.2 }]));
 });
 
+test("YouTube links in notes open only the matching video on YouTube", () => {
+  const url = "https://www.youtube.com/watch?v=abc-DEF_123";
+  assert.equal(youtubeLink(url + "&list=xyz"), url);
+  assert.equal(youtubeLink("Intro https://youtu.be/abc-DEF_123?si=xyz"), url);
+  assert.equal(youtubeLink("https://youtube.com/shorts/abc-DEF_123"), url);
+  assert.equal(youtubeLink("https://youtube.com.example.org/watch?v=abc-DEF_123"), null);
+  assert.equal(youtubeLink(""), null);
+  assert(!validLessons([{ title: "Intro", seconds: 1, chapter: "", youtubeId: "bad&list=x" }]));
+});
+
 test("playlist keeps order across pages and reports unavailable positions", async t => {
   const id = "abcdefghijk";
   const pages = [{ items: [{ snippet: { resourceId: { videoId: "missing" } } }, { snippet: { resourceId: { videoId: id } } }], nextPageToken: "next" },
@@ -22,7 +32,7 @@ test("playlist keeps order across pages and reports unavailable positions", asyn
     { items: [{ id, snippet: { title: "Intro" }, contentDetails: { duration: "PT5M20S" } }] }];
   t.mock.method(globalThis, "fetch", async () => Response.json(pages.shift() ?? { items: [] }));
   const url = "https://www.youtube.com/playlist?list=abc";
-  assert.deepEqual(await playlist(url, "test"), { lessons: Array(2).fill({ title: "Intro", seconds: 320, chapter: "" }), skipped: [1, 3] });
+  assert.deepEqual(await playlist(url, "test"), { lessons: Array(2).fill({ title: "Intro", seconds: 320, chapter: "", youtubeId: id }), skipped: [1, 3] });
   pages.push({ items: [{ snippet: { resourceId: { videoId: id } } }] }, { items: [] });
   await assert.rejects(playlist(url, "test"), /Invalid playlist/);
   await assert.rejects(playlist("https://example.com/?list=abc", "test"));

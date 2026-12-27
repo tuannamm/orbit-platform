@@ -285,7 +285,7 @@ test("task reassignment preserves its own category and rejects foreign and delet
 test("course imports are atomic and video tasks retain exact seconds through edits", async t => {
   const x = await setup(t);
   const create = (seconds: number) => x.addProject(form({ name: "Videos", course: "true", lessons: JSON.stringify([
-    { title: "Intro", chapter: "First", seconds: 320 }, { title: "Practice", chapter: "First", seconds },
+    { title: "Intro", chapter: "First", seconds: 320, youtubeId: "abcdefghijk" }, { title: "Practice", chapter: "First", seconds },
   ]) }));
   assert(!(await create(0)).ok);
   assert.equal((await getProjects(x.a)).length, 1);
@@ -294,6 +294,7 @@ test("course imports are atomic and video tasks retain exact seconds through edi
   assert(detail?.course);
   assert.deepEqual(detail.stages[0].tasks.map(row => [row.title, row.videoSeconds, row.durationMinutes]),
     [["Intro", 320, 6], ["Practice", 8, 1]]);
+  assert.deepEqual(detail.stages[0].tasks.map(row => row.notes), ["https://www.youtube.com/watch?v=abcdefghijk", ""]);
   const id = detail.stages[0].tasks[0].id;
   assert((await x.updateTask(id, form({ notes: "review", plannedDate: today, videoDuration: "5:20" }))).ok);
   assert.equal((await x.read(id)).videoSeconds, 320);

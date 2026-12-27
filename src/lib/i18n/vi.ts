@@ -865,6 +865,7 @@ export const vi: Messages = {
     skippedVideos: (positions: string) => `Orbit sẽ bỏ qua các vị trí sau vì YouTube không trả đủ tên và thời lượng (${positions}).`,
     missingKey: "Chưa cấu hình YouTube.",
     unavailable: "Không đọc được toàn bộ playlist. Kiểm tra link, quyền xem và thời lượng.",
+    watchYoutube: "Xem trên YouTube",
     videoTime: "Thời lượng video",
     courseLimit: "Mỗi khóa học có tối đa 100 chương.",
     tab: "Dự án",

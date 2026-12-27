@@ -1,6 +1,6 @@
 "use client";
 
-import { clock } from "@/lib/course";
+import { clock, youtubeLink } from "@/lib/course";
 
 import { useMessages, useLocale } from "@/lib/i18n/provider";
 import { ProjectLabel } from "./project-label";
@@ -109,6 +109,19 @@ export function notifyTaskUpdate(
   notify(withReminderWarning(savedMessage, result.reminderWarning, m.actionAlert.reminderWarning));
 }
 
+function YoutubeButton({ href }: { href: string }) {
+  const label = useMessages().projects.watchYoutube;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} title={label}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-line">
+      <svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true">
+        <rect y="1" width="26" height="18" rx="5" fill="#f03" />
+        <path fill="white" d="M10.5 6v8l7-4z" />
+      </svg>
+    </a>
+  );
+}
+
 export function TaskEditorForm({
   task,
   today,
@@ -148,6 +161,7 @@ export function TaskEditorForm({
 
   const projects = useProjectChoices();
   const project = projects.find(project => project.id === fields.projectId);
+  const youtube = youtubeLink(fields.notes);
   const baseline = taskSnapshotFromItem(baselineTask);
   // Online lessons need no reminder, travel or repeat. Values set earlier stay visible so they can be cleared.
   const showMoreTime = !(task.videoSeconds || project?.course) || Number(fields.travelMinutes) > 0 || fields.repeatsWeekly
@@ -256,7 +270,11 @@ export function TaskEditorForm({
       <fieldset className="min-w-0 space-y-3 [&_label]:font-medium [&_label]:text-muted">
         <legend className="mb-2 flex w-full items-baseline justify-between gap-3 text-sm font-semibold text-ink">
           {m.editor.time}
-          {task.videoSeconds && <span className="font-normal text-muted">{m.projects.videoTime} <span className="font-medium text-ink tabular-nums">{clock(task.videoSeconds)}</span></span>}
+          {task.videoSeconds && <span className="inline-flex items-center gap-1 font-normal text-muted">
+            <span className={youtube ? "sr-only" : undefined}>{m.projects.videoTime}</span>
+            <span className="font-medium text-ink tabular-nums">{clock(task.videoSeconds)}</span>
+          </span>}
+          {youtube && <span className="-my-3 inline-flex self-center"><YoutubeButton href={youtube} /></span>}
         </legend>
         <div className="grid grid-cols-2 items-start gap-3">
             <DatePickerField
@@ -478,6 +496,7 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
   const m = useMessages();
   const projects = useProjectChoices();
   const projectName = task.projectName === undefined ? projects.find(project => project.id === task.projectId)?.name : task.projectName;
+  const youtube = youtubeLink(task.notes);
   const locale = useLocale();
   const { notify } = useUndo();
   const { drafts, openTask, closeDraft, registerMounted, updateTaskDraft } = useDraftStore();
@@ -589,6 +608,7 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
             </span>
           )}
           />
+          {!editing && youtube && <YoutubeButton href={youtube} />}
           <button type="button" className="row-toggle" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         </div>
       </div>

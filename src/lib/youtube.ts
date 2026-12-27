@@ -28,7 +28,7 @@ export async function playlist(url: string, key: string) {
         skipped.push(lessons.length + skipped.length + 1);
         continue;
       }
-      lessons.push({ title: video.snippet.title, seconds, chapter: "" });
+      lessons.push({ title: video.snippet.title, seconds, chapter: "", youtubeId });
     }
     pageToken = page.nextPageToken;
   } while (pageToken);

@@ -273,6 +273,7 @@ export function createProjectActions(deps: {
           await tx.insert(tasks).values(lessons.map((lesson, projectPosition) => ({
             userId, projectId: project.id, projectPosition, categoryId: values.categoryId,
             stageId: chapters.get(lesson.chapter), title: parseTitle(lesson.title),
+            notes: lesson.youtubeId ? "https://www.youtube.com/watch?v=" + lesson.youtubeId : "",
             videoSeconds: lesson.seconds, durationMinutes: Math.ceil(lesson.seconds / 60),
           })));
         }

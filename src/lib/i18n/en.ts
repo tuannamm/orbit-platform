@@ -863,6 +863,7 @@ export const en = {
     skippedVideos: (positions: string) => `YouTube did not return titles and durations for the following positions. Orbit will skip them (${positions}).`,
     missingKey: "YouTube is not configured.",
     unavailable: "Could not read the full playlist. Check the link, access and durations.",
+    watchYoutube: "Watch on YouTube",
     videoTime: "Video duration",
     courseLimit: "Courses support up to 100 chapters.",
     tab: "Projects",

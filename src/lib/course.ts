@@ -1,4 +1,9 @@
-export type Lesson = { title: string; seconds: number; chapter: string };
+export type Lesson = { title: string; seconds: number; chapter: string; youtubeId?: string };
+
+export function youtubeLink(notes: string) {
+  const match = notes.match(/\bhttps?:\/\/(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})(?![\w-])/i);
+  return match ? "https://www.youtube.com/watch?v=" + match[1] : null;
+}
 
 export function clock(seconds: number) {
   const minutes = Math.floor(seconds / 60);
@@ -18,6 +23,7 @@ export function validLessons(rows: unknown): rows is Lesson[] {
   return Array.isArray(rows) && rows.length > 0 && rows.length <= 1000 &&
     rows.every(row => row && typeof row.title === "string" && row.title.trim() && row.title.length <= 500 &&
       typeof row.chapter === "string" && [...row.chapter].length <= 80 &&
+      (row.youtubeId === undefined || (typeof row.youtubeId === "string" && /^[\w-]{11}$/.test(row.youtubeId))) &&
       Number.isInteger(row.seconds) && row.seconds > 0 && row.seconds <= 86400) &&
     new Set(rows.map(row => row.chapter)).size <= 100;
 }
