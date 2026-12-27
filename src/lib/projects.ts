@@ -105,6 +105,19 @@ export async function courseForTask(tx: Tx, userId: string, taskId: string) {
   return course?.id;
 }
 
+export async function getCalendarTasks(userId: string, today = localDate()) {
+  const rows = await db.select({
+    id: tasks.id, title: tasks.title, projectId: projects.id, stage: stages.name,
+    plannedDate: tasks.plannedDate, startTime: tasks.startTime, videoSeconds: tasks.videoSeconds,
+    seriesId: tasks.seriesId, seriesDate: tasks.seriesDate, completedAt: tasks.completedAt, dueDate: tasks.dueDate,
+  }).from(tasks).innerJoin(projects, eq(projects.id, tasks.projectId)).leftJoin(stages, eq(tasks.stageId, stages.id))
+    .where(and(activeRows(userId), eq(tasks.userId, userId), sql`${projects.status} <> 'done'`,
+      isNull(tasks.completedAt), isNull(tasks.deletedAt)))
+    .orderBy(...projectOrder, ...taskOrder);
+  return collapseSeriesTasks(rows, today).map(({ id, title, projectId, stage, plannedDate, videoSeconds }) =>
+    ({ id, title, projectId, stage, plannedDate, videoSeconds }));
+}
+
 export async function getCalendarTask(userId: string, projectId: string, id: string) {
   const [task] = await db.select(taskColumns).from(tasks).innerJoin(projects, eq(projects.id, tasks.projectId))
     .where(and(activeRows(userId), eq(projects.id, requiredId(projectId)), sql`${projects.status} <> 'done'`,

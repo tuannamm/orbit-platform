@@ -1,7 +1,7 @@
 "use client";
 
 import { EmptyState } from "@/components/empty-state";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { calendarTask, calendarTasks } from "@/app/actions";
 import type { Task } from "@/db/schema";
 import { clock } from "@/lib/course";
@@ -12,7 +12,10 @@ import { DraftProvider, taskDraftKey, useDraftStore } from "./draft-store";
 import { useProjectChoices } from "./project-store";
 import { TaskEditorForm } from "./task-item";
 
-type Mode = "newTask" | "fromProject" | "fromCourse";
+function searchable(text: string) {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+}
+
 type Choices = Awaited<ReturnType<typeof calendarTasks>>;
 
 export function CalendarAdd({ date, time, today, close, appointment }: {
@@ -21,12 +24,14 @@ export function CalendarAdd({ date, time, today, close, appointment }: {
   const m = useMessages();
   const locale = useLocale();
   const { openTask, updateTaskDraft, registerMounted } = useDraftStore();
-  const [mode, setMode] = useState<Mode | null>(null);
-  const projects = useProjectChoices().filter(p => p.status !== "done" && p.course === (mode === "fromCourse"));
-  const [projectId, setProjectId] = useState("");
+  const picker = useRef<HTMLDivElement>(null);
+  const [creating, setCreating] = useState(false);
+  const projects = useProjectChoices();
   const [rows, setRows] = useState<Choices>();
   const [query, setQuery] = useState("");
-  const [taskId, setTaskId] = useState("");
+  const [expanded, setExpanded] = useState("");
+  const [limit, setLimit] = useState(30);
+  const [selection, setSelection] = useState<{ projectId: string; id: string }>();
   const [task, setTask] = useState<Task | null>();
   const [blank] = useState<Task>(() => ({
     id: crypto.randomUUID(), userId: "", createdAt: new Date(), completedAt: null, deletedAt: null,
@@ -37,37 +42,32 @@ export function CalendarAdd({ date, time, today, close, appointment }: {
   }));
 
   useEffect(() => {
-    if (!projectId) return;
     let stale = false;
-    calendarTasks(projectId).catch(() => null).then(result => {
+    calendarTasks().catch(() => null).then(result => {
       if (!stale) setRows(result);
     });
     return () => { stale = true; };
-  }, [projectId]);
+  }, []);
 
   useEffect(() => {
-    if (!taskId) return;
+    if (!selection) return;
+    const { projectId, id: taskId } = selection;
     let stale = false;
     const unregister = registerMounted(taskDraftKey(taskId));
     calendarTask(projectId, taskId).catch(() => null).then(item => {
       if (stale) return;
       if (item) {
+        picker.current?.closest("dialog")?.scrollTo(0, 0);
         openTask(item, today);
         updateTaskDraft(item.id, { plannedDate: date, ...(time && { startTime: time }) });
       }
+      if (!item) setSelection(undefined);
       setTask(item);
     });
     return () => { stale = true; unregister(); };
-  }, [projectId, taskId, today, date, time, openTask, updateTaskDraft, registerMounted]);
+  }, [selection, today, date, time, openTask, updateTaskDraft, registerMounted]);
 
-  if (!mode) return <div className="grid gap-2 p-4">
-    {(["newTask", "fromProject", "fromCourse"] as const).map(key =>
-      <button type="button" key={key} className="button justify-start" onClick={() => setMode(key)}>{m.calendarView[key]}</button>)}
-    <button type="button" className="button justify-start" onClick={appointment}>{m.calendarView.addAppointment}</button>
-    <button type="button" className="button button-quiet" onClick={close}>{m.projects.cancel}</button>
-  </div>;
-
-  if (mode === "newTask") return <DraftProvider>
+  if (creating) return <DraftProvider>
     <TaskEditorForm creating task={blank} today={today} onSaved={close} onCancel={close} />
   </DraftProvider>;
 
@@ -78,32 +78,69 @@ export function CalendarAdd({ date, time, today, close, appointment }: {
     <TaskEditorForm task={task} today={today} onSaved={close} onCancel={close} />
   </>;
 
-  return <div className="space-y-3 p-4">
-    <fieldset disabled={!!taskId && task === undefined} className="min-w-0 space-y-3">
-        <select className="field" aria-label={m.calendarView[mode]} value={projectId} onChange={event => {
-          setProjectId(event.target.value);
-          setRows(undefined);
-          setQuery("");
-          setTaskId("");
-          setTask(undefined);
-        }}>
-          <option value="">{m.calendarView[mode]}</option>
-          {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        {!projects.length || rows?.length === 0 ? <EmptyState compact label={m.calendarView.noOpen} />
-          : rows === null ? <p role="alert">{m.errors.projectInvalid}</p>
-          : projectId && !rows ? <p role="status">{m.AppProjectsLoading.loading}</p>
-          : rows && <>
-            <input type="search" className="field" aria-label={m.calendarView.search} placeholder={m.calendarView.search}
-              value={query} onChange={event => { setQuery(event.target.value); setTaskId(""); }} />
-            <select className="field" aria-label={m.calendarView.chooseTask} value={taskId} onChange={event => { setTask(undefined); setTaskId(event.target.value); }}>
-              <option value="">{m.calendarView.chooseTask}</option>
-              {rows.filter(row => (row.stage + " " + row.title).toLowerCase().includes(query.trim().toLowerCase())).map(row =>
-                <option key={row.id} value={row.id}>{row.stage ? row.stage + " · " : ""}{row.title}{row.videoSeconds ? " · " + clock(row.videoSeconds) : ""}{row.plannedDate ? " · " + formatCompactDate(row.plannedDate, locale, today) : ""}</option>)}
-            </select>
-          </>}
+  const terms = searchable(query).split(/\s+/).filter(Boolean);
+  const byProject = Map.groupBy(rows ?? [], row => row.projectId);
+  const groups = projects.flatMap(project => {
+    if (expanded && expanded !== project.id) return [];
+    const items = byProject.get(project.id) ?? [];
+    const matches = terms.length ? items.filter(row => {
+      const text = searchable([project.name, row.stage, row.title].join(" "));
+      return terms.every(term => text.includes(term));
+    }) : items;
+    if (!matches.length && !expanded) return [];
+    return [{ project, matches }];
+  });
+
+  return <div ref={picker} className="p-4">
+    <div className="mb-3 grid grid-cols-2 gap-2">
+      <button type="button" className="button px-1" disabled={!!selection} onClick={() => setCreating(true)}>
+        <svg className="size-4 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
+        {m.calendarView.newTask}
+      </button>
+      <button type="button" className="button px-1" disabled={!!selection} onClick={appointment}>
+        <svg className="size-4 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18" /></svg>
+        {m.calendarView.appointment}
+      </button>
+    </div>
+    <div className="sticky top-0 z-10 flex items-center gap-1 bg-surface py-1">
+      <input type="search" className="field min-w-0" aria-label={m.calendarView.search} placeholder={m.calendarView.search}
+        value={query} onChange={event => { setQuery(event.target.value); setLimit(30); event.currentTarget.closest("dialog")?.scrollTo(0, 0); }} />
+      <button type="button" className="button button-quiet border-0 px-2" onClick={close}>{m.projects.cancel}</button>
+    </div>
+    {(rows === null || task === null) && <p role="alert">{m.errors.projectInvalid}</p>}
+    {rows === undefined && <p className="py-3 text-sm text-muted" role="status">{m.AppProjectsLoading.loading}</p>}
+    {rows && !groups.length && <EmptyState label={m.calendarView.noOpen} />}
+    <fieldset className="min-w-0 divide-y divide-line" disabled={!!selection} aria-busy={!!selection}>
+      {groups.map(({ project, matches }) => {
+        const open = expanded === project.id;
+        const preview = !open && !terms.length;
+        const visible = preview ? [matches.find(row => !row.plannedDate) ?? matches[0]] : matches.slice(0, limit);
+        return <section key={project.id} className="pb-1">
+          <button type="button" aria-expanded={open} className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-accent"
+            onClick={event => {
+              setExpanded(open ? "" : project.id);
+              setLimit(30);
+              event.currentTarget.closest("dialog")?.scrollTo(0, 0);
+            }}>
+            <span className="truncate">{project.name}</span>
+            <span className="ml-auto text-xs font-normal tabular-nums text-muted">{matches.length}</span>
+            <svg className={open ? "size-4 rotate-180" : "size-4"} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          {!matches.length && <EmptyState compact label={m.calendarView.noOpen} />}
+          {visible.map(row => <button type="button" key={row.id} onClick={() => { setTask(undefined); setSelection(row); }}
+            className="flex min-h-11 w-full items-center gap-3 rounded-lg py-2 text-left hover:bg-surface-2 active:bg-surface-2">
+            <span className="min-w-0 flex-1">
+              <span className={`text-sm font-medium break-words ${preview ? "line-clamp-2" : "block"}`}>{row.title}</span>
+              {(row.stage || row.plannedDate) && <span className="mt-0.5 block truncate text-xs text-muted">
+                {[row.plannedDate && formatCompactDate(row.plannedDate, locale, today), row.stage].filter(Boolean).join(" · ")}
+              </span>}
+            </span>
+            {selection?.id === row.id ? <span role="status" className="text-xs text-muted">{m.AppProjectsLoading.loading}</span>
+              : row.videoSeconds && <span className="text-xs tabular-nums text-muted">{clock(row.videoSeconds)}</span>}
+          </button>)}
+          {!preview && matches.length > limit && <button type="button" className="button button-quiet w-full" onClick={() => setLimit(limit + 30)}>{m.calendarView.showMore}</button>}
+        </section>;
+      })}
     </fieldset>
-    {taskId && (task === null ? <p role="alert">{m.errors.projectInvalid}</p> : <p role="status">{m.AppProjectsLoading.loading}</p>)}
-    <button type="button" className="button button-quiet" onClick={close}>{m.projects.cancel}</button>
   </div>;
 }
