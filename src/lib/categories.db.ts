@@ -207,7 +207,7 @@ test("weekly time per category counts done and total once, by Vietnam week", asy
   assert.deepEqual(top[5], { categoryId: "other", doneMinutes: 3, totalMinutes: 30 });
 });
 
-test("Sunday overview counts untimed Monday tasks and separates course time", async t => {
+test("Sunday overview includes course estimates and separates only video time", async t => {
   const { a } = await setup(t);
   const [{ id: projectId }] = await db.insert(projects).values({ userId: a, name: "Gin", course: true, position: 1 }).returning();
   const task = { userId: a, title: "x", plannedDate: "2026-12-28" };
@@ -219,8 +219,8 @@ test("Sunday overview counts untimed Monday tasks and separates course time", as
     { ...task, plannedDate: "2026-12-29", projectId, videoSeconds: 61, durationMinutes: 2 },
   ]);
   const { load } = await getOverview(a, new Date("2026-12-27T03:00:00Z"));
-  assert.deepEqual(load[1], { date: "2026-12-28", taskCount: 4, minutes: 30, courseSeconds: 1904 });
-  assert.deepEqual(load[2], { date: "2026-12-29", taskCount: 1, minutes: 0, courseSeconds: 61 });
+  assert.deepEqual(load[1], { date: "2026-12-28", taskCount: 4, minutes: 45, videoSeconds: 1004 });
+  assert.deepEqual(load[2], { date: "2026-12-29", taskCount: 1, minutes: 0, videoSeconds: 61 });
 });
 
 test("overview excludes ended appointments and caps the next seven days", async t => {

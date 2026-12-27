@@ -42,7 +42,7 @@ export type Overview = {
   courses: Awaited<ReturnType<typeof courseProgress>>;
   today: string; next: Next | null; openToday: number; doneToday: number; overlapsToday: number;
   upcoming: CalendarItem[];
-  load: { date: string; minutes: number; taskCount: number; courseSeconds: number }[];
+  load: { date: string; minutes: number; taskCount: number; videoSeconds: number }[];
   week: { from: string; to: string; doneTasks: number; minutesByCategory: CategoryTime[] };
   attention: { quietProjects: Project[]; overdueCount: number; overdue: Task[]; oldInboxCount: number; oldInbox: Task[] };
 };
@@ -72,9 +72,8 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
     byCategory.set(categoryId, row);
   }
   let doneTasks = 0;
-  const load = Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, i), minutes: 0, taskCount: 0, courseSeconds: 0 }));
+  const load = Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, i), minutes: 0, taskCount: 0, videoSeconds: 0 }));
   const upcoming: CalendarItem[] = [];
-  const courseIds = new Set(courses.map(course => course.id));
   for (const item of items) {
     // A completed task's date is its completion day, so each item counts once, in one week.
     if (item.kind === "task" && item.date <= to) {
@@ -88,8 +87,8 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
       slot.taskCount++;
       // A task finished on a different date no longer occupies its planned time.
       if (task.plannedDate !== item.date) continue;
-      if (task.videoSeconds || (task.projectId && courseIds.has(task.projectId))) {
-        slot.courseSeconds += task.videoSeconds ?? (task.durationMinutes ?? 0) * 60;
+      if (task.videoSeconds) {
+        slot.videoSeconds += task.videoSeconds;
       } else {
         slot.minutes += (task.durationMinutes ?? 0) + task.travelMinutes;
       }

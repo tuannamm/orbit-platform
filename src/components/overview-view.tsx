@@ -92,10 +92,10 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                     const busy = day.minutes >= 480;
                     const id = `load-${day.date}`;
                     const duration = formatDuration(day.minutes, locale);
-                    const courseTime = day.courseSeconds ? clock(day.courseSeconds) : "—";
+                    const videoTime = day.videoSeconds ? clock(day.videoSeconds) : "—";
                     return <li key={day.date} className="min-w-0">
                       <button type="button" popoverTarget={id} aria-current={today ? "date" : undefined}
-                        aria-label={`${dayLabel(day.date)}, ${m.overviewView.taskCount} ${day.taskCount}, ${m.overviewView.total} ${duration}, ${m.projects.courses} ${courseTime}`}
+                        aria-label={`${dayLabel(day.date)}, ${m.overviewView.taskCount} ${day.taskCount}, ${m.overviewView.total} ${duration}, ${m.projects.videoTime} ${videoTime}`}
                         className="relative flex w-full cursor-pointer flex-col items-center rounded-lg pb-2 hover:bg-accent/10 aria-[current=date]:bg-accent/10 aria-[current=date]:text-accent">
                         <span className={`h-8 pt-1 font-semibold ${day.taskCount ? "" : "text-muted"}`}>{day.taskCount}</span>
                         <span className="flex h-28 w-full max-w-12 items-end px-1.5">
@@ -111,7 +111,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                         <dl className="grid grid-cols-[1fr_auto] gap-y-1 text-right tabular-nums [&>dt]:text-left [&>dt]:text-muted">
                           <dt>{m.overviewView.taskCount}</dt><dd>{day.taskCount}</dd>
                           <dt>{m.overviewView.total}</dt><dd className={busy ? "text-warn-ink" : ""}>{duration}</dd>
-                          <dt>{m.projects.courses}</dt><dd>{courseTime}</dd>
+                          <dt>{m.projects.videoTime}</dt><dd>{videoTime}</dd>
                         </dl>
                       </div>
                     </li>;

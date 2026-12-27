@@ -401,7 +401,6 @@ export const en = {
     day: "Day",
     taskCount: "Tasks",
     total: "Total",
-    scheduledTimeHint: "Total includes regular tasks, appointments and travel. Course time is separate.",
     today: "Today",
     veryBusy: "Very busy",
     noScheduledTime: "No tasks or appointments in the next 7 days.",

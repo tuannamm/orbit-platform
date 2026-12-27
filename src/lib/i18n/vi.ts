@@ -403,7 +403,6 @@ export const vi: Messages = {
     day: "Ngày",
     taskCount: "Việc",
     total: "Tổng",
-    scheduledTimeHint: "Tổng gồm việc thường, lịch hẹn và di chuyển. Giờ học tính riêng.",
     today: "Hôm nay",
     veryBusy: "Rất kín",
     noScheduledTime: "Chưa có việc hoặc lịch hẹn trong 7 ngày tới.",
