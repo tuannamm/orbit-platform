@@ -41,7 +41,7 @@ export function TaskList({
           <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-muted">{empty}</p>
         ) : null
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+        <ul className="divide-y divide-line overflow-clip rounded-xl border border-line bg-surface">
           {tasks.map((task) => (
             <TaskItem key={task.id} task={task} today={today} showProject={showProject} actions={rowActions?.(task)} />
           ))}

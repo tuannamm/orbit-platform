@@ -92,7 +92,7 @@ export function SwipeRow({ reorder, children, id, title, kind, editing = false, 
         blockClick.current = true;
       });
     } : undefined}
-    data-overlap={overlap ? "" : undefined} tabIndex={0} className={`group relative overflow-hidden ${canHold ? "select-none [-webkit-touch-callout:none]" : ""} ${className}`}
+    data-overlap={overlap ? "" : undefined} tabIndex={0} className={`group relative overflow-clip ${canHold ? "select-none [-webkit-touch-callout:none]" : ""} ${className}`}
     onPointerEnter={event => {
       if (reorder || editing || event.pointerType === "touch") return;
       setPointerArmed(false);

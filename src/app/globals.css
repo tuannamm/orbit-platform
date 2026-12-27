@@ -172,6 +172,15 @@ dialog.dp-dialog::backdrop {
   .row-toggle {
     @apply inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-default disabled:opacity-60;
   }
+  /* Close and save stay in reach while a long form scrolls. The phone navigation covers the page bottom, not dialogs. */
+  .form-actions {
+    @apply sticky z-20 -mx-3 -mb-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-bg px-3 py-3 sm:-mx-4 sm:px-4;
+    bottom: calc(4.75rem + env(safe-area-inset-bottom) + var(--toast-space, 0px));
+  }
+  dialog .form-actions { bottom: 0; }
+  @media (min-width: 960px) { .day-workspace .form-actions { bottom: 0; } }
+  @media (min-width: 1024px) { .form-actions { bottom: 0; } }
+  form:has(> .form-actions) :is(input, select, textarea, summary, button) { scroll-margin-bottom: 6rem; }
   .bloc-heading-row {
     @apply mb-2 flex items-baseline justify-between gap-3 border-b border-line pb-2;
   }
@@ -286,7 +295,8 @@ input[type="checkbox"]:not([role="switch"]):checked::after {
   transition-duration: 220ms;
   transition-timing-function: cubic-bezier(.16, 1, .3, 1);
 }
-.row-editor-clip { min-height: 0; overflow: hidden; }
+/* clip, unlike hidden, lets the form actions stick to the page. */
+.row-editor-clip { min-height: 0; overflow: clip; }
 .row-editor-content {
   opacity: 0;
   transform: translateY(-4px);

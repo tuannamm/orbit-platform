@@ -328,7 +328,7 @@ export const vi: Messages = {
     repeatsWeekly: "Lặp hằng tuần",
     repeatUntil: "Lặp đến ngày (không bắt buộc)",
     chooseRepeatUntil: "Chọn ngày kết thúc lặp",
-    save: "Lưu lịch hẹn",
+    save: "Lưu",
     add: "Thêm lịch hẹn",
     close: "Đóng",
     cancel: "Hủy",
@@ -617,7 +617,7 @@ export const vi: Messages = {
     remindBefore: "Nhắc trước (phút)",
     noReminder: "Không nhắc",
     notes: "Ghi chú",
-    saveChanges: "Lưu thay đổi",
+    saveChanges: "Lưu",
     close: "Đóng",
   },
   undoToast: {

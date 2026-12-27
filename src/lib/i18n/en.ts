@@ -326,7 +326,7 @@ export const en = {
     repeatsWeekly: "Repeats weekly",
     repeatUntil: "Repeat until (optional)",
     chooseRepeatUntil: "Choose last repeat date",
-    save: "Save appointment",
+    save: "Save",
     add: "Add appointment",
     close: "Close",
     cancel: "Cancel",
@@ -615,7 +615,7 @@ export const en = {
     remindBefore: "Remind before (min)",
     noReminder: "No reminder",
     notes: "Notes",
-    saveChanges: "Save changes",
+    saveChanges: "Save",
     close: "Close",
   },
   undoToast: {

@@ -673,7 +673,7 @@ export function DayView({
               {m.common.emptyTimed(isToday)}
             </p>
           ) : (
-            <ol className="overflow-hidden rounded-xl border border-line bg-surface">
+            <ol className="overflow-clip rounded-xl border border-line bg-surface">
               {rows.map((row) => {
                 if (row.kind === "gap") {
                   return (

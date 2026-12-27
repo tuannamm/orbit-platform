@@ -432,10 +432,9 @@ export function TaskEditorForm({
             <TaskFilesEditor taskId={task.id} initialCount={task.fileCount} />
           </>}
       </div>
-      {formError && <ActionAlert error={formError} />}
-
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {onCancel && !inlineTitle && (
+      <div className="form-actions">
+        {formError && <ActionAlert error={formError} className="w-full" />}
+        {onCancel && (
           <button
             data-close-task=""
             type="button"

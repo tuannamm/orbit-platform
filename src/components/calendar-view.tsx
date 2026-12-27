@@ -5,7 +5,7 @@ import { clock as videoClock } from "@/lib/course";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { cancelOccurrence, restoreOccurrence } from "@/app/actions";
 import { CalendarAdd } from "./calendar-add";
@@ -64,6 +64,20 @@ function CalendarDialog({ editor, today, close }: { editor: Editor; today: strin
   </dialog>;
 }
 
+/** Not a native modal: undo toasts must stay visible and usable above the list. */
+function DayListPanel({ label, close, children }: { label: string; close: () => void; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    panel.current?.focus({ preventScroll: true });
+    return () => opener?.focus({ preventScroll: true });
+  }, []);
+  return <div className="fixed inset-0 z-[45] flex items-center justify-center bg-black/50 p-3" onClick={event => { if (event.target === event.currentTarget) close(); }}
+    onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) close(); }}>
+    <div ref={panel} role="dialog" aria-label={label} tabIndex={-1} className="max-h-[80dvh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-xl border border-line bg-bg px-3 pb-3 outline-none [&>.calendar-agenda-head]:sticky [&>.calendar-agenda-head]:top-0 [&>.calendar-agenda-head]:z-20 [&>.calendar-agenda-head]:bg-bg [&>.calendar-agenda-head]:py-3">{children}</div>
+  </div>;
+}
+
 export function CalendarView({ items, categories, date, today, view, nowMinutes }: { items: Item[]; categories: Category[]; date: string; today: string; view: "week" | "month"; nowMinutes: number }) {
   const m = useMessages();
   const projects = useProjectChoices();
@@ -72,6 +86,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
   const searchParams = useSearchParams();
   const { notify } = useUndo();
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [listDay, setListDay] = useState<string | null>(null);
   const [mobile, setMobile] = useState(false);
   const rawDate = searchParams.get("date");
   const selectedDate = isValidIsoDate(rawDate) ? rawDate : date;
@@ -200,8 +215,8 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
     resize();
     return () => { observer.disconnect(); window.removeEventListener("resize", resize); document.body.style.overflow = previous; };
   }, [view, mobile, date]); // eslint-disable-line react-hooks/exhaustive-deps
-  const selectedEntries = items
-    .filter((item) => item.date === selectedDate)
+  const entriesOf = (day: string) => items
+    .filter((item) => item.date === day)
     .sort((a, b) => {
       const aTimed = a.startTime !== null;
       const bTimed = b.startTime !== null;
@@ -251,6 +266,66 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
     }
   }
 
+  function agenda(day: string, close?: () => void) {
+    const entries = entriesOf(day);
+    return <>
+      <div className="calendar-agenda-head">
+        <div className="calendar-agenda-meta-head">
+          <h3 className="calendar-agenda-title" aria-live="polite">{formatCalendarDayHeading(day, today, locale)}</h3>
+          <div className="calendar-agenda-sub">
+            <span className="calendar-agenda-count">{m.common.items(entries.length)}</span>
+            <Link href={`/?date=${day}`} prefetch={false} className="calendar-agenda-link">{m.calendarView.openInToday} →</Link>
+          </div>
+        </div>
+        <button type="button" className="calendar-agenda-add" aria-label={m.calendarView.add} onClick={() => setEditor({ date: day })}><svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+        {close && <button type="button" className="calendar-icon" style={{ width: 44 }} aria-label={m.taskItem.close} onClick={close}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></button>}
+      </div>
+      {entries.length === 0 ? (
+        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-base text-muted">{m.calendarView.emptyDay}</p>
+      ) : (
+        <ul className="calendar-agenda-list">
+          {entries.map((item) => {
+            const meta = itemMeta(item);
+            return (
+              <SwipeRow
+                key={`${item.kind}:${item.id}`}
+                id={item.id}
+                title={item.title}
+                kind={item.kind}
+                weekly={item.repeatsWeekly}
+                onCancelOccurrence={() => void handleCancelOccurrence(item)}
+                className="calendar-agenda-item"
+              >
+                <button
+                  type="button"
+                  className="calendar-agenda-row"
+                  style={itemStyle(item)}
+                  aria-label={itemLabel(item)}
+                  onClick={() => setEditor({ item })}
+                >
+                  <time className="calendar-agenda-time">{item.startTime || "—"}</time>
+                  <span className={`calendar-agenda-bar ${item.done ? "is-done" : ""}`} aria-hidden="true" />
+                  <span className="calendar-agenda-body">
+                    <span className={`calendar-agenda-item-title ${item.done ? "is-done" : ""}`}>{item.title}</span>
+                    {item.kind === "task" && <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} />}
+                    {(meta || (item.kind === "task" && (item.task.repeatsWeekly || (item.task.checklist?.length ?? 0) > 0 || (item.task.fileCount ?? 0) > 0))) && (
+                      <span className="calendar-agenda-item-meta flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}
+                        {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
+                        {item.kind === "task" && <TaskFilesMark count={item.task.fileCount} />}
+                        {meta && <span>{meta}</span>}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </SwipeRow>
+            );
+          })}
+        </ul>
+      )}
+    </>;
+  }
+
   const headingFrom = view === "month" ? date : days[0];
   const headingTo = days[days.length - 1];
   const fullHeading = calendarHeading(headingFrom, headingTo, today, view, locale, false);
@@ -285,7 +360,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
           const label = mobile
             ? formatFullDateAria(cell.iso, today, entries.length, undefined, locale)
             : `${formatFullDateAria(cell.iso, today, entries.length, undefined, locale)}${entries.length ? `. ${entries.map(itemLabel).join("; ")}` : ""}`;
-          return <button type="button" key={cell.iso} data-day={cell.iso} aria-pressed={isSelected} aria-current={cell.isToday ? "date" : undefined} onKeyDown={(e) => handleDayKeyDown(e, cell.iso)} onClick={() => selectDay(cell.iso)} aria-label={label} className={`calendar-day ${cell.inMonth ? "" : "calendar-other-month"} ${cell.isToday ? "is-today" : ""}`}>
+          return <button type="button" key={cell.iso} data-day={cell.iso} aria-pressed={isSelected} aria-current={cell.isToday ? "date" : undefined} onKeyDown={(e) => handleDayKeyDown(e, cell.iso)} onClick={() => { selectDay(cell.iso); if (!mobile) setListDay(cell.iso); }} aria-label={label} className={`calendar-day ${cell.inMonth ? "" : "calendar-other-month"} ${cell.isToday ? "is-today" : ""}`}>
             <span className={`calendar-date ${!cell.isToday && cell.isSunday ? "text-sunday" : ""}`}>{cell.day}</span>
             <span className="calendar-dots" aria-hidden="true">{entries.slice(0, 3).map((item) => <span key={`${item.kind}:${item.id}`} className={`calendar-dot ${item.done ? "is-done" : ""}`} style={itemStyle(item)} />)}{entries.length > 3 && <span className="calendar-dot-more">{m.calendarView.moreCount(entries.length - 3)}</span>}</span>
             <span className="calendar-month-entries" aria-hidden="true">{entries.slice(0, monthLimit).map((item) => <span key={`${item.kind}:${item.id}`} className={`calendar-month-item ${item.startTime ? "is-timed" : "is-untimed"} ${item.done ? "is-done" : ""}`} style={itemStyle(item)}><span className="calendar-month-time">{item.startTime || "—"}</span><span className="calendar-month-title">{item.title}</span></span>)}{entries.length > monthLimit && <span className="calendar-more">+{m.common.items(entries.length - monthLimit)}</span>}</span>
@@ -293,63 +368,14 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
         })}</div>
       </div>
       <section className="calendar-agenda" aria-label={m.calendarView.dayAgendaLabel(formatCalendarDayHeading(selectedDate, today, locale))}>
-        <div className="calendar-agenda-head">
-          <div className="calendar-agenda-meta-head">
-            <h3 className="calendar-agenda-title" aria-live="polite">{formatCalendarDayHeading(selectedDate, today, locale)}</h3>
-            <div className="calendar-agenda-sub">
-              <span className="calendar-agenda-count">{m.common.items(selectedEntries.length)}</span>
-              <Link href={`/?date=${selectedDate}`} prefetch={false} className="calendar-agenda-link">{m.calendarView.openInToday} →</Link>
-            </div>
-          </div>
-          <button type="button" className="calendar-agenda-add" aria-label={m.calendarView.add} onClick={() => setEditor({ date: selectedDate })}><svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
-        </div>
-        {selectedEntries.length === 0 ? (
-          <p className="rounded-xl border border-line bg-surface px-4 py-3 text-base text-muted">{m.calendarView.emptyDay}</p>
-        ) : (
-          <ul className="calendar-agenda-list">
-            {selectedEntries.map((item) => {
-              const meta = itemMeta(item);
-              return (
-                <SwipeRow
-                  key={`${item.kind}:${item.id}`}
-                  id={item.id}
-                  title={item.title}
-                  kind={item.kind}
-                  weekly={item.repeatsWeekly}
-                  onCancelOccurrence={() => void handleCancelOccurrence(item)}
-                  className="calendar-agenda-item"
-                >
-                  <button
-                    type="button"
-                    className="calendar-agenda-row"
-                    style={itemStyle(item)}
-                    aria-label={itemLabel(item)}
-                    onClick={() => setEditor({ item })}
-                  >
-                    <time className="calendar-agenda-time">{item.startTime || "—"}</time>
-                    <span className={`calendar-agenda-bar ${item.done ? "is-done" : ""}`} aria-hidden="true" />
-                    <span className="calendar-agenda-body">
-                      <span className={`calendar-agenda-item-title ${item.done ? "is-done" : ""}`}>{item.title}</span>
-                      {item.kind === "task" && <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} />}
-                      {(meta || (item.kind === "task" && (item.task.repeatsWeekly || (item.task.checklist?.length ?? 0) > 0 || (item.task.fileCount ?? 0) > 0))) && (
-                        <span className="calendar-agenda-item-meta flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}
-                          {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
-                          {item.kind === "task" && <TaskFilesMark count={item.task.fileCount} />}
-                          {meta && <span>{meta}</span>}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                </SwipeRow>
-              );
-            })}
-          </ul>
-        )}
+        {agenda(selectedDate)}
       </section>
     </> : <div className="calendar-frame calendar-week" {...touchHandlers}>
-      <div className="grid shrink-0 border-b border-line" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0, 1fr))` }}><div />{days.map((day) => { const d = parseIsoDate(day); return <button type="button" key={day} aria-label={m.calendarView.add + " · " + formatCalendarDayHeading(day, today, locale)} onClick={() => setEditor({ date: day })} className={`relative cursor-pointer border-l border-line p-2 text-center text-sm hover:bg-surface-2 ${d.dayOfWeek === 0 ? "text-sunday" : ""}`}><span className="block text-xs">{m.dates.weekdaysShort[d.dayOfWeek]}</span><span className={`inline-flex size-8 items-center justify-center rounded-full ${day === today ? "bg-accent font-semibold text-on-accent" : ""}`}>{d.day}</span><span aria-hidden="true" className="absolute right-2 top-1/2 text-lg text-accent">+</span></button>; })}</div>
-      <div className="calendar-all-day grid border-b border-line" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0, 1fr))` }}><span className="p-1 text-xs text-muted">{m.calendarView.allDay}</span>{days.map((day) => <div key={day} className="min-w-0 border-l border-line p-1">{items.filter((item) => item.date === day && !item.startTime).map((item) => <button key={item.id} type="button" onClick={() => setEditor({ item })} aria-label={itemLabel(item)} style={itemStyle(item)} className={`calendar-untimed block min-h-8 w-full truncate rounded px-1 text-left ${item.done ? "is-done" : ""}`}>{item.title}{item.done ? ` ${m.calendarView.done}` : ""}</button>)}</div>)}</div>
+      <div className="grid shrink-0 border-b border-line" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0, 1fr))` }}><div />{days.map((day) => { const d = parseIsoDate(day); return <div key={day} className={`relative border-l border-line text-sm ${d.dayOfWeek === 0 ? "text-sunday" : ""}`}>
+        <button type="button" aria-label={m.calendarView.dayAgendaLabel(formatCalendarDayHeading(day, today, locale))} onClick={() => setListDay(day)} className="w-full cursor-pointer p-2 text-center hover:bg-surface-2"><span className="block text-xs">{m.dates.weekdaysShort[d.dayOfWeek]}</span><span className={`inline-flex size-8 items-center justify-center rounded-full ${day === today ? "bg-accent font-semibold text-on-accent" : ""}`}>{d.day}</span></button>
+        <button type="button" aria-label={m.calendarView.add + " · " + formatCalendarDayHeading(day, today, locale)} onClick={() => setEditor({ date: day })} className="absolute inset-y-0 right-0 w-8 cursor-pointer text-lg text-accent hover:bg-surface-2"><span aria-hidden="true">+</span></button>
+      </div>; })}</div>
+      <div className="calendar-all-day grid border-b border-line" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0, 1fr))` }}><span className="p-1 text-xs text-muted">{m.calendarView.allDay}</span>{days.map((day) => <div key={day} className="min-w-0 border-l border-line p-1">{items.filter((item) => item.date === day && !item.startTime).map((item) => <button key={item.id} type="button" onClick={() => setListDay(day)} aria-label={itemLabel(item)} style={itemStyle(item)} className={`calendar-untimed block min-h-8 w-full truncate rounded px-1 text-left ${item.done ? "is-done" : ""}`}>{item.title}{item.done ? ` ${m.calendarView.done}` : ""}</button>)}</div>)}</div>
       <div ref={scroll} className="calendar-hours"><div className="grid" style={{ gridTemplateColumns: `44px repeat(${days.length}, minmax(0, 1fr))` }}><div className="relative" style={{ height: HOUR * 24 }}>{Array.from({ length: 24 }, (_, h) => <span key={h} className="absolute right-1 text-xs text-muted tabular-nums" style={{ top: h * HOUR }}>{String(h).padStart(2, "0")}:00</span>)}</div>{days.map((day) => <div key={day} tabIndex={0} role="group" onFocus={(e) => { if (e.target !== e.currentTarget) return; const viewport = scroll.current; if (viewport) { const y = selectedHalf * HOUR / 2; if (y < viewport.scrollTop || y + HOUR / 2 > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = Math.max(0, y - HOUR); } }} aria-label={m.calendarView.selectedSlot(formatFullDateAria(day, today, undefined, undefined, locale), String(Math.floor(selectedHalf / 2)).padStart(2, "0"), selectedHalf % 2 ? "30" : "00")} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const next = Math.max(0, Math.min(47, selectedHalf + (e.key === "ArrowDown" ? 1 : -1))); setSelectedHalf(next); const viewport = scroll.current; if (viewport) { const y = next * HOUR / 2; if (y < viewport.scrollTop) viewport.scrollTop = y; else if (y + HOUR / 2 > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = y + HOUR / 2 - viewport.clientHeight; } } else if (e.key === "Enter") { e.preventDefault(); setEditor({ date: day, time: `${String(Math.floor(selectedHalf / 2)).padStart(2, "0")}:${selectedHalf % 2 ? "30" : "00"}` }); } }} className="group relative border-l border-line" style={{ height: HOUR * 24 }}><div aria-hidden="true" className="pointer-events-none absolute left-0 z-20 hidden w-full border-2 border-accent group-focus:block" style={{ top: selectedHalf * HOUR / 2, height: HOUR / 2 }} />{Array.from({ length: 48 }, (_, half) => <button key={half} type="button" tabIndex={-1} aria-label={m.calendarView.addAt(formatFullDateAria(day, today, undefined, undefined, locale), String(Math.floor(half / 2)).padStart(2, "0"), half % 2 ? "30" : "00")} className={`absolute left-0 w-full hover:bg-surface-2 ${half % 2 === 0 ? "border-t border-line" : ""}`} style={{ top: half * HOUR / 2, height: HOUR / 2 }} onClick={() => { if (!moved.current) setEditor({ date: day, time: `${String(Math.floor(half / 2)).padStart(2, "0")}:${half % 2 ? "30" : "00"}` }); moved.current = false; }} />)}{layoutCalendarItems(items, day).map(({ item, start, end, travelEnd, lane, lanes }) => {
         const travelHeight = (travelEnd - start) / 60 * HOUR;
         const appointmentHeight = (end - travelEnd) / 60 * HOUR;
@@ -359,6 +385,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
         </button>;
       })}{day === today && <div aria-label={m.calendarView.currentTime} className="pointer-events-none absolute z-20 w-full border-t-2 border-danger" style={{ top: clock / 60 * HOUR }} />}</div>)}</div></div>
     </div>}
+    {listDay && <DayListPanel label={m.calendarView.dayAgendaLabel(formatCalendarDayHeading(listDay, today, locale))} close={() => setListDay(null)}>{agenda(listDay, () => setListDay(null))}</DayListPanel>}
     {editor && <CalendarDialog editor={editor} today={today} close={() => { setEditor(null); router.refresh(); }} />}
   </section>;
 }

@@ -335,10 +335,9 @@ export function EventForm({
               />
             )}
           </div>
-      {shownError && <ActionAlert error={shownError} />}
-
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {onCancel && !inlineTitle && (
+      <div className="form-actions">
+        {shownError && <ActionAlert error={shownError} className="w-full" />}
+        {onCancel && (
           <button
             type="button"
             className="button button-quiet"
@@ -351,7 +350,7 @@ export function EventForm({
             {isEditing ? m.eventForm.close : m.eventForm.cancel}
           </button>
         )}
-        <button type="submit" className="button button-primary" disabled={pending}>
+        <button type="submit" className="button button-primary grow sm:grow-0" disabled={pending}>
           {isEditing ? m.eventForm.save : m.eventForm.add}
         </button>
       </div>

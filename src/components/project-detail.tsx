@@ -577,7 +577,7 @@ export function ProjectDetailView({
           <section
             key={stage.id}
             data-project-stage={stage.id}
-            className="overflow-hidden rounded-xl border border-line bg-surface"
+            className="overflow-clip rounded-xl border border-line bg-surface"
           >
             <div className="flex items-center gap-1 pr-1">
               {renaming ? (
@@ -668,7 +668,7 @@ export function ProjectDetailView({
       })}
 
       {showUnstaged && (
-        <section data-project-stage="" className="overflow-hidden rounded-xl border border-line bg-surface">
+        <section data-project-stage="" className="overflow-clip rounded-xl border border-line bg-surface">
           {project.stages.length > 0 && (
             <div className="flex min-h-11 items-center justify-between gap-2 px-3.5 py-2">
               <h2 className="text-sm font-semibold text-muted">{m.projects.unstaged}</h2>
