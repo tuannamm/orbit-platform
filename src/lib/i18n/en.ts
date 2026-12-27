@@ -266,7 +266,6 @@ export const en = {
     nextMonth: "Next month",
     unavailable: (date: string | number) => `${date}, unavailable`,
     countsFailed: "Could not load daily task counts. You can still select a date.",
-    help: "Small numbers show scheduled tasks and appointments. A bold outline marks today; a filled background marks the selected date.",
   },
   dayView: {
     doneLabel: (title: string) => `Done: ${title}`,

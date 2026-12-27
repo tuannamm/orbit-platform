@@ -500,7 +500,7 @@ export function TaskEditorForm({
   );
 }
 
-export function TaskItem({ task, courseId, today, actions, badge, reorder, showProject = true }: { task: Task; courseId?: string; today: string; actions?: React.ReactNode; badge?: React.ReactNode; reorder?: ProjectReorder; showProject?: boolean }) {
+export function TaskItem({ task, courseId, today, listDate = today, actions, badge, reorder, showProject = true }: { task: Task; courseId?: string; today: string; listDate?: string; actions?: React.ReactNode; badge?: React.ReactNode; reorder?: ProjectReorder; showProject?: boolean }) {
   const m = useMessages();
   const projects = useProjectChoices();
   const projectName = task.projectName === undefined ? projects.find(project => project.id === task.projectId)?.name : task.projectName;
@@ -559,7 +559,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
       {task.repeatsWeekly && <RepeatMark />}
       <ChecklistMark items={task.checklist} />
       <TaskFilesMark count={task.fileCount} />
-      {task.plannedDate && task.plannedDate !== today && (
+      {task.plannedDate && task.plannedDate !== listDate && (
         <span>
           <span className="sr-only">{m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale))}</span>
           <span aria-hidden="true">{doneElsewhere ? m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale)) : formatShortTaskDate(task.plannedDate, today, locale)}</span>

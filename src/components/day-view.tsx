@@ -756,6 +756,7 @@ export function DayView({
         <TaskList
           title={m.dayView.untimedTasks}
           tasks={data.untimed}
+          listDate={data.date}
           today={data.today}
           empty={
             isToday
@@ -767,7 +768,7 @@ export function DayView({
         {isToday && hasOpenReview && <Link href="/review" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">{m.dayView.pendingReview}</Link>}
         </div>
         <div id="day-panel-done" role="tabpanel" aria-labelledby="day-tab-done" tabIndex={0} className={panelClass("done")}>
-          <TaskList title={m.dayTabs.completed} tasks={contents.done} today={data.today} empty={m.dayTabs.emptyDone} />
+          <TaskList title={m.dayTabs.completed} tasks={contents.done} listDate={data.date} today={data.today} empty={m.dayTabs.emptyDone} />
         </div>
         </div>
       </div>

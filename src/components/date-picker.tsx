@@ -409,11 +409,9 @@ export function DatePickerDialog({
           })}
         </div>
 
-        <p className="mt-3 text-xs text-muted">
-          {countsState === "error"
-            ? m.datePicker.countsFailed
-            : m.datePicker.help}
-        </p>
+        {countsState === "error" && (
+          <p className="mt-3 text-xs text-muted">{m.datePicker.countsFailed}</p>
+        )}
       </div>
     </dialog>
   );

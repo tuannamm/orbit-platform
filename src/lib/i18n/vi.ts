@@ -268,7 +268,6 @@ export const vi: Messages = {
     nextMonth: "Tháng sau",
     unavailable: (date: string | number) => `${date}, không khả dụng`,
     countsFailed: "Không tải được số lượng việc theo ngày, bạn vẫn chọn ngày bình thường.",
-    help: "Số nhỏ dưới ngày là số việc và lịch đã xếp. Viền đậm là hôm nay, nền đậm là ngày đang chọn.",
   },
   dayView: {
     doneLabel: (title: string) => `Xong: ${title}`,

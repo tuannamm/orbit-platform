@@ -10,6 +10,7 @@ export function TaskList({
   title,
   tasks,
   today,
+  listDate,
   empty,
   countLabel,
   rowActions,
@@ -21,6 +22,7 @@ export function TaskList({
   title: string;
   tasks: Task[];
   today: string;
+  listDate?: string;
   empty?: string;
   countLabel?: string;
   rowActions?: (task: Task) => React.ReactNode;
@@ -44,7 +46,7 @@ export function TaskList({
       ) : (
         <ul className="divide-y divide-line overflow-clip rounded-xl border border-line bg-surface">
           {tasks.map((task) => (
-            <TaskItem key={task.id} task={task} today={today} showProject={showProject} actions={rowActions?.(task)} />
+            <TaskItem key={task.id} task={task} today={today} listDate={listDate} showProject={showProject} actions={rowActions?.(task)} />
           ))}
         </ul>
       )}
