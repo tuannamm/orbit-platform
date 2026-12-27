@@ -827,6 +827,7 @@ export const vi: Messages = {
     orange: "Cam",
   },
   projects: {
+    reorderHint: "Giữ và kéo để đổi thứ tự, hoặc dùng phím lên và xuống.",
     courses: "Khóa học",
     newCourse: "Khóa học mới",
     courseName: "Tên khóa học",

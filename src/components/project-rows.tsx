@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useOptimistic, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { moveProject } from "@/app/actions";
 import { useMessages } from "@/lib/i18n/provider";
 import type { ProjectSummary } from "@/lib/projects";
 import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
 import { ActionAlert, type InlineError } from "./action-alert";
-import { findScrollContainer, GripIcon, scrollAtEdge } from "./drag-handle";
+import { findScrollContainer, scrollAtEdge } from "./drag-handle";
 
 type Drag = { from: number; to: number; offset: number; height: number };
 
@@ -25,6 +25,8 @@ export function ProjectRows({ projects, children }: { projects: ProjectSummary[]
   const [error, setError] = useState<InlineError | null>(null);
   const [notice, setNotice] = useState("");
   const list = useRef<HTMLUListElement>(null);
+  const hintId = useId();
+  const blockClick = useRef(false);
   const cancel = useRef<(() => void) | null>(null);
   useEffect(() => () => cancel.current?.(), []);
 
@@ -40,9 +42,11 @@ export function ProjectRows({ projects, children }: { projects: ProjectSummary[]
     });
   }
 
-  function start(event: ReactPointerEvent<HTMLButtonElement>, from: number) {
-    if (pending || cancel.current || !event.isPrimary || event.button !== 0 || !list.current) return;
-    const { pointerId, clientY: origin } = event;
+  function start(event: ReactPointerEvent<HTMLLIElement>, from: number) {
+    blockClick.current = false;
+    if (rows.length < 2 || pending || cancel.current || !event.isPrimary || event.button !== 0 || !list.current) return;
+    const row = event.currentTarget;
+    const { pointerId, clientX: startX, clientY: origin } = event;
     const container = findScrollContainer(list.current);
     const scrolled = () => container ? container.scrollTop : window.scrollY;
     const startScroll = scrolled();
@@ -51,7 +55,7 @@ export function ProjectRows({ projects, children }: { projects: ProjectSummary[]
     const middle = bounds.map(rect => rect.top + rect.height / 2);
     const controller = new AbortController();
     const options = { signal: controller.signal, capture: true };
-    let y = origin, to = from, frame = 0;
+    let y = origin, to = from, frame = 0, held = false;
 
     function update() {
       const offset = y - origin + scrolled() - startScroll;
@@ -66,22 +70,35 @@ export function ProjectRows({ projects, children }: { projects: ProjectSummary[]
       frame = requestAnimationFrame(tick);
     }
     function stop() {
+      clearTimeout(hold);
       controller.abort();
       cancelAnimationFrame(frame);
       cancel.current = null;
       setDrag(null);
     }
     cancel.current = stop;
-    event.currentTarget.setPointerCapture(pointerId);
-    update();
+    // Until the hold ends, the touch still belongs to scrolling and to the link.
+    const hold = window.setTimeout(() => {
+      if (!row.isConnected) return stop();
+      held = blockClick.current = true;
+      row.setPointerCapture(pointerId);
+      update();
+    }, 400);
+    row.addEventListener("touchmove", e => { if (held && e.cancelable) e.preventDefault(); }, { signal: controller.signal, passive: false });
+    row.addEventListener("contextmenu", e => e.preventDefault(), options);
     window.addEventListener("pointermove", e => {
       if (e.pointerId !== pointerId) return;
       y = e.clientY;
+      if (!held) {
+        if (Math.hypot(e.clientX - startX, y - origin) > 8) stop();
+        return;
+      }
       if (!frame && Math.abs(y - origin) > 5) frame = requestAnimationFrame(tick);
       update();
     }, options);
     window.addEventListener("pointerup", e => {
       if (e.pointerId !== pointerId) return;
+      if (!held) return stop();
       y = e.clientY;
       update();
       stop();
@@ -103,22 +120,27 @@ export function ProjectRows({ projects, children }: { projects: ProjectSummary[]
 
   return <>
     <span role="status" className="sr-only">{notice}</span>
+    <span id={hintId} hidden>{m.projects.reorderHint}</span>
     {error && <ActionAlert error={error} className="mb-1.5" />}
     <ul ref={list} aria-busy={pending} className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
       {rows.map((project, index) => <li key={project.id} style={{ transform: shift(index) }}
-        className={`flex bg-surface ${drag?.from === index ? "relative z-10 rounded-lg shadow-lg outline-1 -outline-offset-1 outline-accent" : drag ? "transition-transform duration-150 motion-reduce:transition-none" : ""}`}>
-        {rows.length > 1 && <button type="button" aria-label={m.checklist.dragLabel(project.name)} aria-disabled={pending}
-          className="flex w-11 shrink-0 cursor-grab touch-none select-none items-center justify-center text-muted hover:bg-surface-2 hover:text-ink active:cursor-grabbing"
-          onPointerDown={event => start(event, index)}
-          onKeyDown={event => {
-            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-            event.preventDefault();
-            const grip = event.currentTarget;
-            move(index, index + (event.key === "ArrowUp" ? -1 : 1));
-            requestAnimationFrame(() => grip.focus());
-          }}><GripIcon /></button>}
-        <div className={`min-w-0 flex-1 ${rows.length > 1 ? "[&>a]:pl-0" : ""}`}>{children(project)}</div>
-      </li>)}
+        aria-describedby={rows.length > 1 ? hintId : undefined}
+        className={`select-none bg-surface [&_a]:[-webkit-touch-callout:none] ${drag?.from === index ? "relative z-10 cursor-grabbing rounded-lg shadow-lg outline-1 -outline-offset-1 outline-accent" : drag ? "transition-transform duration-150 motion-reduce:transition-none" : ""}`}
+        onPointerDown={event => start(event, index)}
+        onDragStart={event => event.preventDefault()}
+        onClickCapture={event => {
+          if (!blockClick.current || event.detail === 0) return;
+          blockClick.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        onKeyDown={event => {
+          if (rows.length < 2 || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+          event.preventDefault();
+          const link = event.target as HTMLElement;
+          move(index, index + (event.key === "ArrowUp" ? -1 : 1));
+          requestAnimationFrame(() => link.focus());
+        }}>{children(project)}</li>)}
     </ul>
   </>;
 }

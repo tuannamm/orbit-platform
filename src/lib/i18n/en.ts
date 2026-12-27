@@ -825,6 +825,7 @@ export const en = {
     orange: "Orange",
   },
   projects: {
+    reorderHint: "Hold and drag to reorder, or use the up and down keys.",
     courses: "Courses",
     newCourse: "New course",
     courseName: "Course name",
