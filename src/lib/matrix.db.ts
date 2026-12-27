@@ -48,7 +48,7 @@ test("unrelated edits preserve null importance and manual urgency; ownership and
   assert.equal((await read(foreign.id)).important, null);
   assert.equal((await actions.updateTask(row.id, form({ urgent: "yes" }))).ok, false);
   assert.equal((await actions.updateTask(row.id, form({ important: "true", urgent: "true" }))).ok, true);
-  assert.equal((await read(row.id)).urgent, null);
+  assert.equal((await read(row.id)).urgent, true);
   assert.equal((await actions.updateTask(row.id, form({ important: "", urgent: "false" }))).ok, true);
   assert.equal((await read(row.id)).important, null);
   assert.equal((await read(row.id)).urgent, false);

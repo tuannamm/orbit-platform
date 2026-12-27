@@ -278,7 +278,7 @@ export function createActions(deps: {
           const { repeatsWeekly, ...taskInput } = input;
           await checkCategory(tx, user.id, taskInput.categoryId);
           const values = { userId: user.id, ...taskInput,
-            ...(taskInput.urgent !== undefined && { urgent: urgencyOverride(taskInput.urgent, taskInput.dueDate, localDate(now())) }),
+            ...(taskInput.important == null && taskInput.urgent !== undefined && { urgent: urgencyOverride(taskInput.urgent, taskInput.dueDate, localDate(now())) }),
             ...await assignment(tx, user.id, taskInput) };
           let taskRow: Task | undefined;
           if (!taskInput.id) {

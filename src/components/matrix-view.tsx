@@ -8,7 +8,7 @@ import { useSearchParams } from "next/navigation";
 import { updateTask } from "@/app/actions";
 import type { Task } from "@/db/schema";
 import { useMessages } from "@/lib/i18n/provider";
-import { compareMatrixTasks, isTodayTask, matrixTodayOnly, QUADRANTS, taskPriority, type MatrixSelection } from "@/lib/matrix";
+import { compareMatrixTasks, isTodayTask, matrixTodayOnly, QUADRANTS, quadrantPriority, taskPriority, type MatrixSelection, type Quadrant } from "@/lib/matrix";
 import { collapseSeriesTasks } from "@/lib/series-plan";
 import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
 import { ActionAlert, type InlineError } from "./action-alert";
@@ -48,7 +48,8 @@ export function MatrixView({ tasks, today, overview, listTarget, beforeNavigate 
     });
   }
 
-  function sort(task: Task, important: boolean) {
+  function sort(task: Task, target: Quadrant) {
+    const { important, urgent } = quadrantPriority(target);
     const key = taskDraftKey(task.id);
     if (!acquireFlight(key)) return;
     setError(null);
@@ -60,16 +61,17 @@ export function MatrixView({ tasks, today, overview, listTarget, beforeNavigate 
           for (const [name, value] of taskDraftUpdate(draft.item, draft.fields)) form.set(name, value);
         }
         form.set("important", String(important));
+        form.set("urgent", String(urgent));
         const result = await callTaskAction(() => updateTask(task.id, form), ACTION_ERROR.save);
         if (!result.ok) {
           setError({ message: result.error, unauthenticated: result.code === "unauthenticated" });
           return;
         }
         closeDraft(key);
-        const target = taskPriority({ ...task, ...(draft?.kind === "task" ? draft.fields : {}), important }, today).quadrant;
         notify(m.matrix.moved(m.matrix[target]), async () => {
           const undo = new FormData();
           undo.set("important", "");
+          undo.set("urgent", task.urgent === null ? "" : String(task.urgent));
           const restored = await callTaskAction(() => updateTask(task.id, undo), ACTION_ERROR.update);
           if (!restored.ok) notify(m.errors[restored.error]);
         });
@@ -93,8 +95,9 @@ export function MatrixView({ tasks, today, overview, listTarget, beforeNavigate 
 
   const list = selected ? <div id="matrix-list" className="space-y-2">
     {overview && <button type="button" disabled={pending} className="button button-quiet" onClick={() => navigate("quadrant", "")}>{m.todayMatrix.wholeDay}</button>}
-    <TaskList title={m.matrix[selected]} description={selected !== "unsorted" ? m.matrix[`${selected}Description`] : undefined} tasks={groups[selected]} today={today} empty={m.matrix.empty} rowActions={selected === "unsorted" ? task => <div className="flex flex-wrap gap-2 px-3 pb-3">
-      {[true, false].map(important => <button key={String(important)} type="button" disabled={pending} className="button button-quiet" aria-label={m.matrix.sortTask(task.title, important ? m.matrix.important : m.matrix.notImportant)} onClick={() => sort(task, important)}>{important ? m.matrix.important : m.matrix.notImportant}</button>)}
+    <TaskList title={m.matrix[selected]} description={selected !== "unsorted" ? m.matrix[`${selected}Description`] : undefined} tasks={groups[selected]} today={today} empty={m.matrix.empty} rowActions={selected === "unsorted" ? task => <div className="grid grid-cols-2 gap-2 px-3 pb-3">
+      {QUADRANTS.map(key => <button key={key} type="button" disabled={pending} className="button button-quiet min-w-0 px-1"
+        aria-label={m.matrix.sortTask(task.title, m.matrix[key])} onClick={() => sort(task, key)}>{m.matrix[key]}</button>)}
     </div> : undefined} />
   </div> : null;
 

@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareMatrixTasks, isTodayTask, matrixTodayOnly, taskPriority, urgencyOverride } from "./matrix.ts";
+import { compareMatrixTasks, isTodayTask, matrixTodayOnly, QUADRANTS, quadrantPriority, taskPriority, urgencyOverride } from "./matrix.ts";
 import { localDate, mergeTaskUpdate, parseUpdateTaskForm } from "./tasks.ts";
 
 const today = "2026-12-26";
 const task = { important: true, urgent: null, dueDate: null };
+
+test("explicit quadrant selections survive due date changes even for unestimated tasks", () => {
+  const existing = { title: "Task", notes: "", plannedDate: null, dueDate: null, startTime: null, durationMinutes: null, travelMinutes: 0, remindMinutes: null };
+  for (const key of QUADRANTS) {
+    const saved = mergeTaskUpdate(existing, quadrantPriority(key), today);
+    for (const dueDate of [null, today]) {
+      assert.equal(taskPriority({ important: saved.important ?? null, urgent: saved.urgent ?? null, dueDate }, today).quadrant, key);
+    }
+  }
+});
 
 test("automatic urgency includes today + 2 and overdue, excludes + 3 and no due date", () => {
   for (const dueDate of ["2026-12-20", today, "2026-12-28"]) {

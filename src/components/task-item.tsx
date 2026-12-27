@@ -10,7 +10,7 @@ import { RowEditor, useRowEditorDraft, useRowEditorOpen } from "./row-editor";
 import { RepeatMark } from "./repeat-mark";
 import { ChecklistEditor, ChecklistMark, flushChecklist } from "./checklist";
 import { TaskFilesEditor, TaskFilesMark } from "./task-files";
-import { taskPriority } from "@/lib/matrix";
+import { QUADRANTS, quadrantPriority, taskPriority, type MatrixSelection } from "@/lib/matrix";
 
 import { EndTimeField } from "@/components/end-time-field";
 import { TravelSelect } from "@/components/travel-select";
@@ -19,7 +19,7 @@ import type { ProjectReorder } from "./project-drag";
 import { SwipeRow } from "@/components/swipe-row";
 import { CategoryPicker } from "@/components/category-picker";
 import { CategoryLabel } from "@/components/category-label";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { addTask, applySeriesChanges, restoreSeries, setTaskDone, updateTask, type SeriesApply, type SeriesStopUndo } from "@/app/actions";
 import {
   ActionAlert,
@@ -179,7 +179,6 @@ export function TaskEditorForm({
     if (editorOpen && !stored) openTask(task, today);
   }, [stored, openTask, task, today, editorOpen]);
 
-  const urgencyHintId = useId();
   const liveToday = localDate();
   const dateConflict = Boolean(
     fields.plannedDate && fields.dueDate && fields.plannedDate > fields.dueDate,
@@ -238,7 +237,7 @@ export function TaskEditorForm({
           return;
         }
         const previousQuadrant = taskPriority(baselineTask, liveToday).quadrant;
-        const nextQuadrant = taskPriority({ important: fields.important, urgent: fields.urgent, dueDate: fields.dueDate }, liveToday).quadrant;
+        const nextQuadrant = taskPriority(fields, liveToday).quadrant;
         const savedMessage =
           fields.projectId !== baselineTask.projectId ? (project ? m.projectLinks.movedToProject(project.name) : m.projectLinks.removedFromProject) : fields.stageId !== baselineTask.stageId ? m.projectLinks.movedToStage(project?.stages.find(stage => stage.id === fields.stageId)?.name ?? m.projectLinks.noStage) : nextQuadrant !== previousQuadrant ? m.matrix.moved(m.matrix[nextQuadrant]) : m.taskItem.saved(fields.title.trim() || task.title);
         notifyTaskUpdate(notify, m, savedMessage, result);
@@ -427,25 +426,15 @@ export function TaskEditorForm({
           </select>
         </label>}
         </div>
-        <div className="grid grid-cols-2 items-start gap-3">
         <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
-          {m.editor.importance}
-          <select className="field min-w-0 truncate font-normal" name="important" value={fields.important === null ? "" : String(fields.important)} disabled={pending} onChange={event => updateTaskDraft(task.id, { important: event.target.value === "" ? null : event.target.value === "true" })}>
-            <option value="">{m.editor.notChosen}</option>
-            <option value="true">{m.matrix.important}</option>
-            <option value="false">{m.matrix.notImportant}</option>
+          {m.matrix.title}
+          <select className="field min-w-0 truncate font-normal" name="quadrant" disabled={pending}
+            value={taskPriority(fields, liveToday).quadrant}
+            onChange={event => updateTaskDraft(task.id, quadrantPriority(event.target.value as MatrixSelection))}>
+            <option value="unsorted">{m.matrix.unsorted}</option>
+            {QUADRANTS.map(key => <option key={key} value={key}>{m.matrix[key]}</option>)}
           </select>
         </label>
-        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
-          {m.editor.urgency}
-          <select className="field min-w-0 truncate font-normal" name="urgent" value={fields.urgent === null ? "" : String(fields.urgent)} disabled={pending} aria-describedby={urgencyHintId} onChange={event => updateTaskDraft(task.id, { urgent: event.target.value === "" ? null : event.target.value === "true" })}>
-            <option value="">{taskPriority({ important: null, urgent: null, dueDate: fields.dueDate }, liveToday).urgent ? m.editor.automaticUrgent : m.editor.automatic}</option>
-            <option value="true">{m.matrix.urgent}</option>
-            <option value="false">{m.matrix.notUrgent}</option>
-          </select>
-        </label>
-        <p id={urgencyHintId} className="sr-only">{m.matrix.automaticUrgency}</p>
-        </div>
       </fieldset>
 
       <div className="flex flex-col gap-2 border-t border-line pt-3">

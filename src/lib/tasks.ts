@@ -385,10 +385,11 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
 }
 
 export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = localDate()): TaskValues {
-  // Matrix sorting and its undo change only importance, so legacy unestimated tasks stay sortable.
-  const isImportantOnly =
-    patch.important !== undefined &&
-    Object.keys(patch).every((key) => key === "important" || patch[key as keyof TaskPatch] === undefined);
+  // Matrix sorting and its undo change only importance and urgency, so legacy unestimated tasks stay sortable.
+  const explicitPriority = patch.important !== undefined || existing.important != null;
+  const isPriorityOnly =
+    (patch.important !== undefined || patch.urgent !== undefined) &&
+    Object.keys(patch).every((key) => key === "important" || key === "urgent" || patch[key as keyof TaskPatch] === undefined);
   if (patch.durationMinutes !== undefined) {
     if (patch.durationMinutes === null) throw new ValidationError("estimateRequired");
     if (existing.videoSeconds) {
@@ -401,7 +402,8 @@ export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = 
   const next: TaskValues = {
     ...(patch.videoSeconds && { videoSeconds: patch.videoSeconds }),
     ...(patch.important !== undefined && { important: patch.important }),
-    ...(patch.urgent !== undefined && { urgent: urgencyOverride(patch.urgent, patch.dueDate !== undefined ? patch.dueDate : existing.dueDate, today) }),
+    ...(patch.urgent !== undefined && { urgent: explicitPriority ? patch.urgent
+      : urgencyOverride(patch.urgent, patch.dueDate !== undefined ? patch.dueDate : existing.dueDate, today) }),
     ...(patch.categoryId !== undefined && { categoryId: patch.categoryId }),
     title: patch.title ?? existing.title,
     notes: patch.notes ?? existing.notes,
@@ -421,7 +423,7 @@ export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = 
     next.startTime = null;
   }
   validateTaskTiming(next);
-  if (!isImportantOnly && next.durationMinutes === null) {
+  if (!isPriorityOnly && next.durationMinutes === null) {
     throw new ValidationError("estimateRequired");
   }
   return next;
