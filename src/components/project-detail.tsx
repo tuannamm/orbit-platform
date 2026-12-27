@@ -370,6 +370,7 @@ export function ProjectDetailView({
         task={task}
         today={today}
         showProject={false}
+        courseId={project.course ? project.id : undefined}
         badge={
           isNext ? (
             <span className="ml-2 inline-block rounded bg-ok-bg px-1.5 py-0.5 align-middle text-xs font-semibold text-ok-ink">

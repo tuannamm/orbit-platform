@@ -132,7 +132,7 @@ function TimedItemRow({
   }
 
   return (
-    <SwipeRow overlap={hasOverlap} editing={isEditing} id={item.id} title={item.title} kind={item.kind} weekly={item.kind === "event" && Boolean(item.event.repeatsWeekly)} onCancelOccurrence={() => onCancelOccurrence(item.id, item.title)} className="border-b border-line last:border-b-0">
+    <SwipeRow task={item.kind === "task" ? item.task : undefined} overlap={hasOverlap} editing={isEditing} id={item.id} title={item.title} kind={item.kind} weekly={item.kind === "event" && Boolean(item.event.repeatsWeekly)} onCancelOccurrence={() => onCancelOccurrence(item.id, item.title)} className="border-b border-line last:border-b-0">
       <div
         data-timed-item={`${item.kind}:${item.id}`}
         className={`grid grid-cols-[56px_minmax(0,1fr)] items-start pl-3 pr-1 py-1.5 min-[960px]:py-0.5 ${

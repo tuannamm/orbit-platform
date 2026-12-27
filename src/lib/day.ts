@@ -1,4 +1,4 @@
-import { assignment, taskColumns } from "./projects.ts";
+import { assignment, courseForTask, taskColumns } from "./projects.ts";
 import { changedTemplateFields, enableSeries, stopSeries, type SeriesApply, type SeriesStopUndo } from "./series.ts";
 import { urgencyOverride } from "./matrix.ts";
 import { checkCategory } from "./categories.ts";
@@ -408,7 +408,7 @@ export function createActions(deps: {
       });
     },
 
-    deleteTask(id: string): Promise<ActionResult> {
+    deleteTask(id: string, courseId?: string): Promise<ActionResult> {
       return runReminderAction({
         now,
         parse: () => parseTaskId(id),
@@ -416,6 +416,13 @@ export function createActions(deps: {
         mutate: async (user, taskId) => {
           const at = now();
           const result = await accountWrite(user.id, async (tx) => {
+            const course = await courseForTask(tx, user.id, taskId);
+            if (courseId !== undefined && courseId !== course) throw new ValidationError("taskReload");
+            if (course && !courseId) {
+              const removed = await tx.update(tasks).set({ plannedDate: null, startTime: null })
+                .where(and(ownTask(taskId, user.id), isNotNull(tasks.plannedDate))).returning({ id: tasks.id });
+              return { affected: removed.length > 0, purged: false };
+            }
             const deleted = await tx
               .update(tasks)
               .set({ deletedAt: at })

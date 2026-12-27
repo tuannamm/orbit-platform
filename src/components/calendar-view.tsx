@@ -289,6 +289,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
             const meta = itemMeta(item);
             return (
               <SwipeRow
+                task={item.kind === "task" ? item.task : undefined}
                 key={`${item.kind}:${item.id}`}
                 id={item.id}
                 title={item.title}

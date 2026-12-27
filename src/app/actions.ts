@@ -37,8 +37,8 @@ export async function restoreSeries(undo: SeriesStopUndo) {
   return seriesActions.restoreSeries(undo);
 }
 
-export async function deleteTask(id: string): Promise<ActionResult> {
-  return actions.deleteTask(id);
+export async function deleteTask(id: string, courseId?: string): Promise<ActionResult> {
+  return actions.deleteTask(id, courseId);
 }
 
 export async function restoreTask(id: string): Promise<ActionResult> {

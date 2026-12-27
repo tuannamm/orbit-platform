@@ -1,7 +1,7 @@
 import { checkCategory } from "./categories.ts";
 import { runReminderAction, scheduleUser } from "./reminders.ts";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
-import { projectSuggestions, taskColumns } from "./projects.ts";
+import { courseForTask, projectSuggestions, taskColumns } from "./projects.ts";
 import { accountWrite, db, redactFailure } from "../db/index.ts";
 import { events, tasks, type Task } from "../db/schema.ts";
 import { getDay } from "./day.ts";
@@ -99,7 +99,7 @@ async function lock(tx: Tx, userId: string, id: string) {
 async function change(tx: Tx, row: Task, decision: Decision, at: Date): Promise<TaskUndo> {
   let patch;
   if (decision.to === "drop") {
-    patch = { deletedAt: at };
+    patch = await courseForTask(tx, row.userId, row.id) ? { plannedDate: null, startTime: null } : { deletedAt: at };
   } else if (decision.to === "done") {
     const day = reviewDay(at);
     patch = { completedAt: day === localDate(at) ? at : vietnamInstant(day, MINUTES_PER_DAY - 1) };

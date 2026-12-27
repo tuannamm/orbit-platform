@@ -282,6 +282,27 @@ test("task reassignment preserves its own category and rejects foreign and delet
   assert.equal((await getProjects(x.b))[0].id, destination.id);
 });
 
+test("removing a course task outside the course clears only its schedule", async t => {
+  const x = await setup(t);
+  const { project } = data(await x.addProject(form({ name: "Course", course: "true" })));
+  const id = await x.add({ projectId: project.id, stageId: "", plannedDate: today, startTime: "16:15", notes: "Keep" });
+  const before = await x.read(id);
+  assert(!(await x.deleteTask(id, x.id)).ok);
+  assert((await x.deleteTask(id)).ok);
+  const unscheduled = { ...before, plannedDate: null, startTime: null };
+  assert.deepEqual(await x.read(id), unscheduled);
+  assert((await x.updateTask(id, form({ plannedDate: today, startTime: "16:15" }))).ok);
+  assert.deepEqual(await x.read(id), before);
+  const { undo } = data(await x.decideTask(id, { to: "drop" }));
+  assert.deepEqual(await x.read(id), unscheduled);
+  assert((await x.undoDecision(undo)).ok);
+  assert.deepEqual(await x.read(id), before);
+  assert((await x.deleteTask(id, project.id)).ok);
+  assert((await x.read(id)).deletedAt);
+  assert((await x.restoreTask(id)).ok);
+  assert.deepEqual(await x.read(id), before);
+});
+
 test("course tasks ignore deadlines on creation, edits and reassignment while keeping planned dates", async t => {
   const x = await setup(t);
   const { project } = data(await x.addProject(form({ name: "Course", course: "true", dueDate: today })));
@@ -352,7 +373,7 @@ test("overview tracks video progress, exact remaining time and next lesson in pr
   assert((await x.moveProjectTask(project.id, setupTask.id, intro.stageId, 0)).ok);
   assert.equal((await courses())[0].nextTitle, "Setup");
   assert((await x.setTaskDone(setupTask.id, true)).ok);
-  assert((await x.deleteTask(intro.id)).ok);
+  assert((await x.deleteTask(intro.id, project.id)).ok);
   assert((await x.pauseProject(project.id)).ok);
   assert.deepEqual(await courses(), [{ id: project.id, name: "AWS", status: "paused", total: 2, done: 1,
     totalSeconds: 3630, remainingSeconds: 3601, nextTitle: "Lab" }]);

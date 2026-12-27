@@ -543,6 +543,8 @@ export const vi: Messages = {
     signOut: "Đăng xuất",
   },
   swipeRow: {
+    unschedule: "Bỏ lịch",
+    unscheduled: "Đã bỏ lịch. Bài học vẫn còn trong khóa học.",
     taskDeleted: "Đã xóa việc.",
     appointmentDeleted: "Đã xóa lịch hẹn.",
     releaseToDelete: "Thả để xóa",

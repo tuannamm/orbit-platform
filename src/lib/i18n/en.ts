@@ -541,6 +541,8 @@ export const en = {
     signOut: "Sign out",
   },
   swipeRow: {
+    unschedule: "Remove from calendar",
+    unscheduled: "Removed from calendar. The task is still in the course.",
     taskDeleted: "Task deleted.",
     appointmentDeleted: "Appointment deleted.",
     releaseToDelete: "Release to delete",

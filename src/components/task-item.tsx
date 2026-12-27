@@ -481,7 +481,7 @@ export function TaskEditorForm({
   );
 }
 
-export function TaskItem({ task, today, actions, badge, reorder, showProject = true }: { task: Task; today: string; actions?: React.ReactNode; badge?: React.ReactNode; reorder?: ProjectReorder; showProject?: boolean }) {
+export function TaskItem({ task, courseId, today, actions, badge, reorder, showProject = true }: { task: Task; courseId?: string; today: string; actions?: React.ReactNode; badge?: React.ReactNode; reorder?: ProjectReorder; showProject?: boolean }) {
   const m = useMessages();
   const projects = useProjectChoices();
   const projectName = task.projectName === undefined ? projects.find(project => project.id === task.projectId)?.name : task.projectName;
@@ -531,7 +531,7 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
   }
 
   return (
-    <SwipeRow reorder={reorder} editing={editing} id={task.id} title={task.title} kind="task" className={pending ? "opacity-60" : undefined}>
+    <SwipeRow task={task} courseId={courseId} reorder={reorder} editing={editing} id={task.id} title={task.title} kind="task" className={pending ? "opacity-60" : undefined}>
       <div className="flex items-start gap-2 px-2 py-2">
         <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
           <input

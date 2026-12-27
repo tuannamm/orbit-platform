@@ -98,6 +98,13 @@ export async function getProject(userId: string, id: string, today = localDate()
   return (await readProjects(userId, requiredId(id), today)).detail;
 }
 
+export async function courseForTask(tx: Tx, userId: string, taskId: string) {
+  const [course] = await tx.select({ id: projects.id }).from(tasks)
+    .innerJoin(projects, eq(projects.id, tasks.projectId))
+    .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), eq(projects.userId, userId), eq(projects.course, true)));
+  return course?.id;
+}
+
 export async function getCalendarTask(userId: string, projectId: string, id: string) {
   const [task] = await db.select(taskColumns).from(tasks).innerJoin(projects, eq(projects.id, tasks.projectId))
     .where(and(activeRows(userId), eq(projects.id, requiredId(projectId)), sql`${projects.status} <> 'done'`,

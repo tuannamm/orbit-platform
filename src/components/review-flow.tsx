@@ -9,6 +9,7 @@ import { DayStats } from "./day-stats";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 
 import Link from "next/link";
+import { useProjectChoices } from "./project-store";
 import { ProjectLabel } from "./project-label";
 import { RepeatMark } from "./repeat-mark";
 import { ChecklistMark } from "./checklist";
@@ -246,6 +247,8 @@ export function ReviewFlow({
   const tasks = review.tasks;
   const remaining = tasks.filter((task) => !decidedIds.includes(task.id));
   const selected = remaining.filter(task => selectedIds.includes(task.id));
+  const projects = useProjectChoices();
+  const includesCourse = selected.some(task => projects.some(p => p.course && p.id === task.projectId));
   const effectiveTotal = Math.max(initialTotal, remaining.length + decidedIds.length);
   const remainingCount = remaining.length;
   const processed = effectiveTotal - remainingCount;
@@ -518,10 +521,10 @@ export function ReviewFlow({
                     onClick={() => handleDecide({ to: "date", date: review.nextDay })}>{m.reviewFlow.tomorrow}</button>
                   <button ref={pickerBtnRef} type="button" className="button col-span-2 px-1" disabled={pending || !selected.length}
                     onClick={() => setPickerOpen(true)}>{m.reviewFlow.anotherDay}</button>
-                  <button type="button" className="button col-span-2 px-1" disabled={pending || !selected.length}
+                  <button type="button" className={`button px-1 ${includesCourse ? "col-span-4" : "col-span-2"}`} disabled={pending || !selected.length}
                     onClick={() => handleDecide({ to: "inbox" })}>{selected.some((task) => task.projectId) ? m.reviewFlow.unschedule : m.labels.inbox}</button>
-                  <button type="button" className="button col-span-2 px-1 text-danger" disabled={pending || !selected.length}
-                    onClick={() => handleDecide({ to: "drop" })}>{m.reviewFlow.drop}</button>
+                  {!includesCourse && <button type="button" className="button col-span-2 px-1 text-danger" disabled={pending || !selected.length}
+                    onClick={() => handleDecide({ to: "drop" })}>{m.reviewFlow.drop}</button>}
                 </div>
               </div>
             </>
