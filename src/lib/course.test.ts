@@ -1,7 +1,7 @@
 import { udemyVideos } from "./udemy.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clock, parseOutline, validLessons, videoSeconds } from "./course.ts";
+import { clock, parseOutline, parseTimeline, validLessons, videoSeconds } from "./course.ts";
 import { playlist } from "./youtube.ts";
 
 test("course durations preserve seconds, including short lessons and hours", () => {
@@ -104,4 +104,21 @@ test("Udemy fallback matches only the requested course and expires", async t => 
   const later = Date.now() + 8 * 86400000;
   t.mock.method(Date, "now", () => later);
   await assert.rejects(coursePreview(url, storage), { code: "udemyFetch" });
+});
+
+test("a YouTube timeline becomes lessons, with episodes as chapters", () => {
+  const link = (t: string, title: string) => `[${t}](https://www.youtube.com/watch?v=demo&list=abc&index=14&t=24s&pp=0gcJ%3D) ${title}`;
+  const text = [link("0:00", "Episode 1: Start"), "", link("0:24", "Append-only & more"), "My links:", "1:01:27 - Episode 2: Next", "19:42:46 What we did"].join("\n");
+  const { lessons, issue } = parseTimeline(text, "19:50:00");
+  assert.equal(issue, "");
+  assert(validLessons(lessons));
+  assert.deepEqual(lessons.map(x => [x.title, x.chapter, x.seconds]), [
+    ["Episode 1: Start", "Episode 1: Start", 24], ["Append-only & more", "Episode 1: Start", 3663],
+    ["Episode 2: Next", "Episode 2: Next", 67279], ["What we did", "Episode 2: Next", 434],
+  ]);
+  // Without lessons between them, episodes are the lessons.
+  assert.deepEqual(parseTimeline("0:00 Part 1\n5:00 Part 2", "10:00").lessons.map(x => x.chapter), ["", ""]);
+  assert.equal(parseTimeline("no timestamps", "10:00").issue, "empty");
+  assert.deepEqual(parseTimeline("5:00 A\n5:00 B", "10:00"), { lessons: [], issue: "order", title: "B" });
+  for (const total of ["", "abc", "5:00"]) assert.equal(parseTimeline("0:00 A\n5:00 B", total).issue, "total");
 });

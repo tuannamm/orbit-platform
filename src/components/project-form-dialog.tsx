@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { clock, parseOutline, validLessons, type Lesson } from "@/lib/course";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { clock, parseOutline, parseTimeline, validLessons, type Lesson } from "@/lib/course";
 import { addProject, previewUdemy, previewPlaylist, updateProject } from "@/app/actions";
 import { ActionAlert, type InlineError } from "@/components/action-alert";
 import { CategoryPicker } from "@/components/category-picker";
@@ -33,7 +33,11 @@ function ProjectFormDialogInner({
   const [course, setCourse] = useState(initialCourse);
   const [source, setSource] = useState("udemy");
   const [url, setUrl] = useState("");
-  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [loaded, setLessons] = useState<Lesson[]>([]);
+  const [timelineText, setTimelineText] = useState("");
+  const [total, setTotal] = useState("");
+  const timeline = useMemo(() => parseTimeline(timelineText, total), [timelineText, total]);
+  const lessons = source === "timeline" ? timeline.lessons : loaded;
   const [loading, setLoading] = useState(false);
   const [issue, setIssue] = useState("");
   const labels = m.projects;
@@ -209,6 +213,7 @@ function ProjectFormDialogInner({
               <select className="field font-normal" value={source} onChange={event => { setSource(event.target.value); setLessons([]); setUrl(""); setIssue(""); }}>
                 <option value="udemy">{labels.udemyLink}</option>
                 <option value="youtube">YouTube Playlist</option>
+                <option value="timeline">{labels.timeline}</option>
                 <option value="manual">{labels.manual}</option>
               </select>
             </label>
@@ -230,8 +235,23 @@ function ProjectFormDialogInner({
                   }} />
               </label>}
             </>}
+            {source === "timeline" && <>
+              <label className="flex flex-col gap-1 font-semibold">{labels.timelineText}
+                <textarea className="field max-h-60 min-h-32 text-sm font-normal" rows={6} value={timelineText}
+                  placeholder={"0:00 Episode 1: Start\n0:24 Demo\n11:09 Next"} aria-describedby={`${titleId}-timeline`}
+                  onChange={event => setTimelineText(event.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1 font-semibold">{labels.timelineTotal}
+                <input className="field font-normal tabular-nums" value={total} placeholder="h:mm:ss" maxLength={8} autoComplete="off"
+                  aria-describedby={`${titleId}-timeline`} onChange={event => setTotal(event.target.value)} />
+              </label>
+              <p id={`${titleId}-timeline`} className="text-muted">{labels.timelineHint}</p>
+              {timelineText.trim() && (timeline.issue || !validLessons(lessons)) && <p role="alert">
+                {timeline.issue === "order" ? labels.timelineOrder(timeline.title) : timeline.issue === "total" ? labels.timelineTotalInvalid(timeline.title) : timeline.issue === "empty" ? labels.timelineEmpty : labels.timelineLimit}
+              </p>}
+            </>}
             {importing && lessons.length > 0 && <div className="rounded-lg border border-line p-3">
-              <p className="font-semibold">{labels.preview} · {source === "udemy" && labels.chapterCount(new Set(lessons.map(row => row.chapter).filter(Boolean)).size)}{lessons.length} video · {clock(lessons.reduce((sum, row) => sum + row.seconds, 0))}</p>
+              <p className="font-semibold">{labels.preview} · {lessons.some(row => row.chapter) && labels.chapterCount(new Set(lessons.map(row => row.chapter).filter(Boolean)).size)}{lessons.length} video · {clock(lessons.reduce((sum, row) => sum + row.seconds, 0))}</p>
               <ol className="mt-2 max-h-48 space-y-1 overflow-auto">
                 {lessons.map((row, i) => <li key={i}>
                   {row.chapter && lessons[i-1]?.chapter !== row.chapter && <strong>{row.chapter}</strong>}

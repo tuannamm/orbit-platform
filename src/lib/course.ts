@@ -51,3 +51,30 @@ export function parseOutline(text: string) {
   if (pending) untimed(pending);
   return { lessons, unresolved, skipped };
 }
+
+const HEADING = /^(?:episode|ep|chapter|section|part|module|phần|chương|tập)\.?\s*\d+/i;
+
+function timestamp(text: string) {
+  return /^(?:\d{1,2}:[0-5]\d|\d{1,3}):[0-5]\d$/.test(text) ? text.split(":").reduce((sum, part) => sum * 60 + Number(part), 0) : null;
+}
+
+/** Timestamps of one video, plain or as Markdown links. A lesson lasts until the next timestamp, the last one until the end. */
+export function parseTimeline(text: string, total: string): { lessons: Lesson[]; issue: "" | "empty" | "order" | "total"; title: string } {
+  const rows = text.normalize("NFC").split(/\r?\n/).flatMap(line => {
+    const match = line.trim().match(/^(?:[-*•]\s*)?[[(]?(\d+(?::\d\d){1,2})[\])]?(?:\(https?:[^)]*\))?[\s–—|-]+(.+)$/);
+    const at = match && timestamp(match[1]);
+    return match && at !== null ? [{ at, title: match[2].trim() }] : [];
+  });
+  if (!rows.length) return { lessons: [], issue: "empty", title: "" };
+  const grouped = rows.some(row => !HEADING.test(row.title));
+  const end = timestamp(total.trim());
+  const lessons: Lesson[] = [];
+  let chapter = "";
+  for (const [i, { at, title }] of rows.entries()) {
+    if (grouped && HEADING.test(title)) chapter = [...title].slice(0, 80).join("");
+    const next = i + 1 < rows.length ? rows[i + 1].at : end;
+    if (next === null || next <= at!) return { lessons: [], issue: i + 1 < rows.length ? "order" : "total", title: rows[i + 1]?.title ?? title };
+    lessons.push({ title, seconds: next - at!, chapter });
+  }
+  return { lessons, issue: "", title: "" };
+}
