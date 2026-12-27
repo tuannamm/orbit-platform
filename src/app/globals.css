@@ -169,6 +169,9 @@ dialog.dp-dialog::backdrop {
   .button-danger {
     @apply border-danger bg-surface text-danger hover:bg-danger-bg;
   }
+  .row-toggle {
+    @apply inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-default disabled:opacity-60;
+  }
   .bloc-heading-row {
     @apply mb-2 flex items-baseline justify-between gap-3 border-b border-line pb-2;
   }

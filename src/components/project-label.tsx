@@ -12,6 +12,6 @@ export function ProjectLabel({ projectId, name }: { projectId?: string | null; n
       {course ? <path d="m2 9 10-5 10 5-10 5L2 9Zm4 2.5V17c3 3 9 3 12 0v-5.5M22 9v6" />
         : <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />}
     </svg>
-    <span className="min-w-0 wrap-anywhere"><span className="font-medium text-ink">{course ? m.projects.course : m.projects.regular}</span> · {name}</span>
+    <span className="min-w-0 wrap-anywhere"><span className="font-medium">{course ? m.projects.course : m.projects.regular}</span> · {name}</span>
   </span>;
 }

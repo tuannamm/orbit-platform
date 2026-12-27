@@ -78,21 +78,16 @@ function TimedItemRow({
   const hasOverlap = item.overlaps.length > 0;
   const categoryId = item.kind === "task" ? item.task.categoryId : item.event.categoryId;
   const repeats = item.kind === "event" && item.event.repeatsWeekly;
-  const taskRepeats = item.kind === "task" && Boolean(item.task.repeatsWeekly);
-  const hasChecklist = item.kind === "task" && (item.task.checklist?.length ?? 0) > 0;
-  const hasFiles = item.kind === "task" && (item.task.fileCount ?? 0) > 0;
-  const hasProject = item.kind === "task" && Boolean(item.task.projectName);
   const metadata = (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted min-[960px]:gap-y-0">
-              {item.kind === "task" && <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} />}
-              {taskRepeats && <RepeatMark />}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
+              {item.kind === "task" && item.task.projectName && <span className="flex w-full"><ProjectLabel projectId={item.task.projectId} name={item.task.projectName} /></span>}
+              {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}
               {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
               {item.kind === "task" && <TaskFilesMark count={item.task.fileCount} />}
               <CategoryLabel categoryId={categoryId} />
-              {repeats && <span>{categoryId ? "· " : ""}{m.dayView.repeatsWeekly}</span>}
+              {repeats && <span>{m.dayView.repeatsWeekly}</span>}
               {item.durationMinutes ? (
                 <span>
-                  {categoryId || repeats || taskRepeats || hasChecklist || hasFiles || hasProject ? "· " : ""}
                   {item.kind === "event" ? formatDuration(item.durationMinutes, locale) : item.task.videoSeconds ? clock(item.task.videoSeconds) : locale === "en" ? (
                     <>
                       <span className="sr-only">{formatHours(item.durationMinutes, locale, "long")}</span>
@@ -104,11 +99,10 @@ function TimedItemRow({
                 </span>
               ) : item.kind === "task" ? (
                 <span className="text-quiet">
-                  {categoryId || repeats || taskRepeats || hasChecklist || hasFiles || hasProject ? "· " : ""}
                   {m.estimate.missing}
                 </span>
               ) : null}
-              {item.kind === "event" && item.event.location && <span className="wrap-anywhere">· {item.event.location}</span>}
+              {item.kind === "event" && item.event.location && <span className="wrap-anywhere">{item.event.location}</span>}
               {item.leaveTime && (
                 <span className="hidden w-full text-xs text-muted tabular-nums min-[960px]:block">
                   {m.dayView.leaveWord}{" "}
@@ -140,7 +134,7 @@ function TimedItemRow({
     <SwipeRow overlap={hasOverlap} editing={isEditing} id={item.id} title={item.title} kind={item.kind} weekly={item.kind === "event" && Boolean(item.event.repeatsWeekly)} onCancelOccurrence={() => onCancelOccurrence(item.id, item.title)} className="border-b border-line last:border-b-0">
       <div
         data-timed-item={`${item.kind}:${item.id}`}
-        className={`grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-3 px-2 py-2 sm:grid-cols-[84px_minmax(0,1fr)] min-[960px]:py-0.5 ${
+        className={`grid grid-cols-[56px_minmax(0,1fr)] items-start pl-3 pr-1 py-1.5 min-[960px]:py-0.5 ${
           hasOverlap ? "bg-warn-bg" : ""
         }`}
       >
@@ -151,13 +145,13 @@ function TimedItemRow({
         >
           {formatTime(item.startTime, locale)}
           <span className="block text-xs font-normal text-muted">
-            {m.dayView.until} {formatTime(item.endTime, locale)}
+            <span className="sr-only">{m.dayView.until} </span>{formatTime(item.endTime, locale)}
             {item.endsNextDay ? " (+1)" : ""}
           </span>
         </div>
 
-        <div className="flex min-w-0 items-start gap-2">
-          {item.kind === "task" && (
+        <div className="flex min-w-0 items-start">
+          {item.kind === "task" ? (
             <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
               <input
                 type="checkbox"
@@ -168,9 +162,13 @@ function TimedItemRow({
                 onChange={() => onToggleTaskDone(item.id, !item.done)}
               />
             </label>
+          ) : (
+            <span className="flex size-[44px] shrink-0 items-center justify-center text-muted" aria-hidden="true">
+              <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+            </span>
           )}
           <div className="min-w-0 flex-1">
-            <div className="flex items-start gap-2">
+            <div className="flex items-start">
               <ItemTitle
                 closeOnTap
                 open={isEditing}
@@ -184,7 +182,7 @@ function TimedItemRow({
                 titleClassName={`font-semibold ${item.done ? "text-muted line-through" : "text-ink"}`}
                 metadata={metadata}
               />
-              <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={isEditing ? m.dayView.close : item.title} aria-expanded={isEditing} onClick={() => void toggleEdit()}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+              <button type="button" className="row-toggle" aria-label={isEditing ? m.dayView.close : item.title} aria-expanded={isEditing} onClick={() => void toggleEdit()}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
             </div>
           </div>
         </div>
@@ -681,10 +679,10 @@ export function DayView({
                   return (
                     <li
                       key={row.key}
-                      className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 border-b border-dashed border-line bg-bg/50 px-2 py-2 text-quiet sm:grid-cols-[84px_minmax(0,1fr)] min-[960px]:py-1.5"
+                      className="grid grid-cols-[56px_minmax(0,1fr)] items-center border-b border-dashed border-line bg-bg/50 px-3 py-2 text-quiet min-[960px]:py-1.5"
                     >
                       <span className="text-sm font-medium tabular-nums">{formatTime(row.gap.start, locale)}</span>
-                      <span className="text-sm font-medium">
+                      <span className="pl-3 text-sm font-medium">
                         {locale === "en" ? (
                           <>
                             <span className="sr-only">{m.dayView.freeTime(formatDuration(row.gap.minutes, locale))}</span>
@@ -705,17 +703,17 @@ export function DayView({
                   return (
                     <li
                       key={row.key}
-                      className={`grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-3 border-b border-dashed px-2 py-2 sm:grid-cols-[84px_minmax(0,1fr)] min-[960px]:hidden ${
+                      className={`grid grid-cols-[56px_minmax(0,1fr)] items-start border-b border-dashed px-3 py-2 min-[960px]:hidden ${
                         hasOverlap ? "border-warn-line bg-warn-bg text-warn-ink" : "border-line bg-surface-2 text-ink"
                       }`}
                     >
-                      <div className="text-base font-semibold leading-tight tabular-nums">
+                      <div className="text-sm font-semibold leading-snug tabular-nums">
                         {item.leaveTime && formatTime(item.leaveTime, locale)}
                         <span className="block text-xs font-normal text-muted">
                           {item.leavesPreviousDay ? m.dayView.previousDayLabel : formatDuration(item.travelMinutes, locale)}
                         </span>
                       </div>
-                      <div className="min-w-0 text-sm">
+                      <div className="min-w-0 pl-3 text-sm">
                         <p className="wrap-anywhere font-semibold">
                           {m.dayView.leaveItem(item.title, hasOverlap)}
                         </p>

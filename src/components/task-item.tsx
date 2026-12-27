@@ -534,8 +534,8 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
             badge={badge}
             metadata={(
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
+              {showProject && projectName && <span className="flex w-full"><ProjectLabel projectId={task.projectId} name={projectName} /></span>}
               {doneElsewhere && <span className="font-medium text-accent">{m.taskItem.doneOn(formatShortTaskDate(doneElsewhere, today, locale))}</span>}
-              {showProject && <ProjectLabel projectId={task.projectId} name={projectName} />}
               {task.repeatsWeekly && <RepeatMark />}
               <ChecklistMark items={task.checklist} />
               <TaskFilesMark count={task.fileCount} />
@@ -573,7 +573,7 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
             </span>
           )}
           />
-          <button type="button" className="button button-quiet h-[44px] min-h-[44px] w-[44px] px-0" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+          <button type="button" className="row-toggle" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         </div>
       </div>
 

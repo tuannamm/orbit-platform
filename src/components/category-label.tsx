@@ -14,7 +14,7 @@ export function CategoryLabel({ category, categoryId }: { category?: Pick<Catego
   category = category ?? categories.find(row => row.id === categoryId);
   if (!category) return null;
   return (
-    <span className="inline-flex max-w-40 min-w-0 items-center gap-1.5 align-bottom text-xs text-muted" title={category.name}>
+    <span className="inline-flex max-w-40 min-w-0 items-center gap-1.5 align-bottom text-sm text-muted" title={category.name}>
       <span aria-hidden="true" className="size-2 shrink-0 rounded-sm" style={{ backgroundColor: `var(--cat-${category.color})` }} />
       <span className="truncate">{category.name}</span>
     </span>

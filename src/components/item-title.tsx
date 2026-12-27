@@ -195,7 +195,7 @@ export function ItemTitle({
       onDoubleClick={event => event.preventDefault()}
 
     >
-      <span data-item-title-name="" className={`block select-none wrap-anywhere text-base ${titleClassName}`}><span>{value}</span>{badge}</span>
+      <span data-item-title-name="" className={`block select-none wrap-anywhere text-base leading-snug ${titleClassName}`}><span>{value}</span>{badge}</span>
       {metadata}
     </button>}
     {showInput && metadata}
