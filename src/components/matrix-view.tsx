@@ -18,7 +18,7 @@ import { taskDraftKey, taskDraftUpdate, useDraftStore } from "./draft-store";
 
 const colors = { doNow: "--danger", schedule: "--accent", quick: "--warn-ink", drop: "--cat-slate" };
 
-export function MatrixView({ tasks, today, overview = false, listTarget, beforeNavigate }: { tasks: Task[]; today: string; overview?: boolean; listTarget?: HTMLElement | null; beforeNavigate?: () => Promise<boolean> }) {
+export function MatrixView({ tasks, today, overview, listTarget, beforeNavigate }: { tasks: Task[]; today: string; overview?: "today" | "day"; listTarget?: HTMLElement | null; beforeNavigate?: () => Promise<boolean> }) {
   const m = useMessages();
   const params = useSearchParams();
   const { notify } = useUndo();
@@ -28,8 +28,9 @@ export function MatrixView({ tasks, today, overview = false, listTarget, beforeN
   const saveDrafts = useSaveDrafts(today, setError);
   const requested = params.get("quadrant");
   const selected: MatrixSelection | null = requested === "unsorted" || QUADRANTS.some(key => key === requested) ? requested as MatrixSelection : overview ? null : "doNow";
-  const todayOnly = overview || matrixTodayOnly(params.get("scope"));
-  const scoped = todayOnly ? tasks.filter(task => isTodayTask(task, today)) : collapseSeriesTasks(tasks, today);
+  const todayOnly = Boolean(overview) || matrixTodayOnly(params.get("scope"));
+  // The day view already passes only the tasks of its day.
+  const scoped = overview ? tasks : todayOnly ? tasks.filter(task => isTodayTask(task, today)) : collapseSeriesTasks(tasks, today);
   const filtered = scoped.slice().sort(compareMatrixTasks);
   const groups = { doNow: [] as Task[], schedule: [] as Task[], quick: [] as Task[], drop: [] as Task[], unsorted: [] as Task[] };
   for (const task of filtered) groups[taskPriority(task, today).quadrant].push(task);
@@ -38,7 +39,7 @@ export function MatrixView({ tasks, today, overview = false, listTarget, beforeN
     setError(null);
     startTransition(async () => {
       if (beforeNavigate && !await beforeNavigate()) return;
-      if (!await saveDrafts(draft => overview || (draft.kind === "task" && Boolean(selected && groups[selected].some(task => task.id === draft.item.id))))) return;
+      if (!await saveDrafts(draft => Boolean(overview) || (draft.kind === "task" && Boolean(selected && groups[selected].some(task => task.id === draft.item.id))))) return;
       const next = new URLSearchParams(overview ? window.location.search : { tab: "matrix", quadrant: selected ?? "doNow", scope: todayOnly ? "today" : "all" });
       if (overview && key === "quadrant" && (value === selected || value === "")) next.delete("quadrant");
       else next.set(key, value);
@@ -99,7 +100,7 @@ export function MatrixView({ tasks, today, overview = false, listTarget, beforeN
 
   return <div className={overview ? "matrix-overview space-y-2" : "space-y-2 md:space-y-4"}>
     <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
-      {overview && <h2 className="min-w-0 flex-1 text-sm font-semibold">{m.todayMatrix.title}</h2>}
+      {overview && <h2 className="min-w-0 flex-1 text-sm font-semibold">{overview === "today" ? m.todayMatrix.title : m.todayMatrix.dayTitle}</h2>}
       {(overview || groups.unsorted.length > 0) && <button type="button" disabled={pending} aria-pressed={selected === "unsorted"} onClick={() => navigate("quadrant", "unsorted")} className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-line bg-surface px-2 text-xs whitespace-nowrap text-muted min-[360px]:text-sm aria-pressed:border-accent aria-pressed:text-accent">{m.matrix.unsortedCount(groups.unsorted.length)}</button>}
       {!overview && <div role="group" aria-label={m.matrix.scope} className="ml-auto flex shrink-0 rounded-xl border border-line bg-surface">
         {([true, false] as const).map(value => <button key={String(value)} type="button" disabled={pending} aria-pressed={todayOnly === value} onClick={() => navigate("scope", value ? "today" : "all")} className="min-h-11 min-w-11 cursor-pointer rounded-xl px-2 text-sm text-muted aria-pressed:bg-surface-2 aria-pressed:font-semibold aria-pressed:text-accent">{value ? m.matrix.today : m.matrix.all}</button>)}
@@ -121,7 +122,7 @@ export function MatrixView({ tasks, today, overview = false, listTarget, beforeN
       </Fragment>)}
     </div>
     {error && <ActionAlert error={error} />}
-    {overview && filtered.length === 0 && <p className="text-sm text-muted">{m.matrix.emptyToday}</p>}
+    {overview && filtered.length === 0 && <p className="text-sm text-muted">{overview === "today" ? m.matrix.emptyToday : m.todayMatrix.emptyDay}</p>}
     {!overview && todayOnly && filtered.length === 0 && <p className="rounded-xl border border-line bg-surface px-4 py-2 text-sm text-muted">{m.matrix.emptyToday} <button type="button" className="min-h-11 cursor-pointer font-medium text-accent underline" disabled={pending} onClick={() => navigate("scope", "all")}>{m.matrix.showAll}</button></p>}
     {overview && wide ? listTarget && createPortal(list, listTarget) : list}
   </div>;

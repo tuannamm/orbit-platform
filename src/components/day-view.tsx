@@ -23,7 +23,6 @@ import { useSaveDrafts } from "./use-save-drafts";
 import { dayTabs, dayTabContents, resolveDayTab, type DayTab } from "@/lib/day-tabs";
 import { MatrixView } from "./matrix-view";
 import { QUADRANTS } from "@/lib/matrix";
-import type { Task } from "@/db/schema";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
@@ -221,13 +220,11 @@ function TimedItemRow({
 export function DayView({
   data,
   initialNowMs,
-  matrixTasks = [],
   contained = false,
   review = null,
 }: {
   data: DayData;
   initialNowMs: number;
-  matrixTasks?: Task[];
   contained?: boolean;
   review?: { userId: string; day: string; taskIds: string[] } | null;
 }) {
@@ -362,7 +359,7 @@ export function DayView({
   const isToday = data.date === data.today;
   const params = useSearchParams();
   const requestedQuadrant = params.get("quadrant");
-  const showOverview = isToday;
+  const showOverview = contained;
   const hasSelectedQuadrant = showOverview && (requestedQuadrant === "unsorted" || QUADRANTS.some(key => key === requestedQuadrant));
   const [matrixListTarget, setMatrixListTarget] = useState<HTMLDivElement | null>(null);
   const [desktopTabsTarget, setDesktopTabsTarget] = useState<HTMLDivElement | null>(null);
@@ -379,9 +376,9 @@ export function DayView({
   const parsed = parseIsoDate(data.date);
   const isSunday = parsed.dayOfWeek === 0;
   const contents = dayTabContents(data);
-  const tabs = dayTabs(isToday, desktop);
-  const rawTab = resolveDayTab(params.get("tab"), isToday, params.has("date"), false);
-  const tab = resolveDayTab(params.get("tab"), isToday, params.has("date"), desktop);
+  const tabs = dayTabs(showOverview, desktop);
+  const rawTab = resolveDayTab(params.get("tab"), showOverview, params.has("date"), false);
+  const tab = resolveDayTab(params.get("tab"), showOverview, params.has("date"), desktop);
   const overlaps = uniqueOverlaps(contents.schedule);
   const rows = mergeTimelineRows(contents.schedule, data.gaps);
   const saveDrafts = useSaveDrafts(data.today, setRowError);
@@ -408,7 +405,7 @@ export function DayView({
         : name === "schedule"
           ? rawTab === "schedule" ? "" : rawTab === "overview" ? "hidden min-[960px]:block" : "hidden"
           : rawTab === name ? "" : "hidden";
-  const hrefForDate = (date: string) => `/?date=${date}&tab=${resolveDayTab(tab, date === data.today, false, desktop)}`;
+  const hrefForDate = (date: string) => `/?date=${date}&tab=${tab}`;
   const prevHref = hrefForDate(addDaysIso(data.date, -1));
   const nextHref = hrefForDate(addDaysIso(data.date, 1));
 
@@ -603,7 +600,7 @@ export function DayView({
         {rowError && <ActionAlert error={rowError} />}
         {showOverview && <div id="day-panel-overview" role="tabpanel" aria-labelledby="day-tab-overview" tabIndex={0} className={`${panelClass("overview")} space-y-3`}>
           <DayStats data={data} />
-          <MatrixView tasks={matrixTasks} today={data.today} overview listTarget={matrixListTarget} beforeNavigate={async () => newEventSave.current ? newEventSave.current() : true} />
+          <MatrixView tasks={[...contents.tasks, ...contents.schedule.flatMap(item => item.kind === "task" ? [item.task] : [])]} today={data.today} overview={isToday ? "today" : "day"} listTarget={matrixListTarget} beforeNavigate={async () => newEventSave.current ? newEventSave.current() : true} />
         </div>}
 
         {jumpOpen && (
@@ -645,10 +642,10 @@ export function DayView({
             {addingEvent ? m.dayView.close : m.dayView.addAppointment}
           </button>
         </div>
-        <div ref={agendaRef} role={contained && desktop ? "region" : undefined} aria-label={contained && desktop ? (hasSelectedQuadrant ? m.todayMatrix.title : m.dayTabs[tab]) : undefined} tabIndex={contained && desktop ? 0 : undefined} data-day-scroll={contained ? "" : undefined} className="day-agenda-body flex min-w-0 flex-col gap-5 sm:gap-6 min-[960px]:min-h-0 min-[960px]:flex-1 min-[960px]:overflow-y-auto min-[960px]:overflow-x-hidden">
+        <div ref={agendaRef} role={contained && desktop ? "region" : undefined} aria-label={contained && desktop ? (hasSelectedQuadrant ? isToday ? m.todayMatrix.title : m.todayMatrix.dayTitle : m.dayTabs[tab]) : undefined} tabIndex={contained && desktop ? 0 : undefined} data-day-scroll={contained ? "" : undefined} className="day-agenda-body flex min-w-0 flex-col gap-5 sm:gap-6 min-[960px]:min-h-0 min-[960px]:flex-1 min-[960px]:overflow-y-auto min-[960px]:overflow-x-hidden">
         <div ref={setMatrixListTarget} className="empty:hidden" />
         <div id="day-panel-schedule" role="tabpanel" aria-labelledby="day-tab-schedule" tabIndex={0} className={`${panelClass("schedule")} space-y-4 min-[960px]:space-y-2`}>
-          {!isToday && <DayStats data={data} />}
+          {!showOverview && <DayStats data={data} />}
           <div className="day-schedule-heading flex items-center justify-between gap-2 min-[960px]:hidden">
             <h2 className="bloc-heading">{m.dayView.timedItems}</h2>
             <button type="button" className="button button-quiet shrink-0 px-3 text-sm" aria-expanded={addingEvent} onClick={() => setAddingEvent(value => !value)}>{addingEvent ? m.dayView.close : m.dayView.addAppointment}</button>
@@ -768,7 +765,7 @@ export function DayView({
         {isToday && hasOpenReview && <Link href="/review" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">{m.dayView.pendingReview}</Link>}
         </div>
         <div id="day-panel-done" role="tabpanel" aria-labelledby="day-tab-done" tabIndex={0} className={panelClass("done")}>
-          <TaskList title={isToday ? m.dayView.doneToday : m.dayView.doneOnDay} tasks={contents.done} today={data.today} empty={m.dayTabs.emptyDone} />
+          <TaskList title={m.dayTabs.completed} tasks={contents.done} today={data.today} empty={m.dayTabs.emptyDone} />
         </div>
         </div>
       </div>

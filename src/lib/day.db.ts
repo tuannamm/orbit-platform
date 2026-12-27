@@ -306,7 +306,7 @@ test("database check constraints, actions, day view, month counts, soft delete/r
     startTime: "10:00",
     durationMinutes: "60",
   })), { ok: true });
-  // Timed task planned 2026-12-19 and completed 2026-12-20 appears only in completed of 2026-12-20.
+  // Timed task planned 2026-12-19 and completed 2026-12-20 is done on both days.
   assert.deepEqual(await actions.addTask(formData({
     title: "Cross day done timed",
     plannedDate: "2026-12-19",
@@ -339,7 +339,7 @@ test("database check constraints, actions, day view, month counts, soft delete/r
 
   currentNow = vietnamInstant("2026-12-25", 8 * 60);
   const dec19 = await getDay(userA, "2026-12-19", currentNow);
-  assert.deepEqual(dec19.timed, []);
+  assert.deepEqual(dec19.timed.map((i) => [i.title, i.done]), [["Cross day done timed", true]]);
   assert.deepEqual(dec19.completed, []);
 
   const dec20 = await getDay(userA, "2026-12-20", currentNow);

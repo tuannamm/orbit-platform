@@ -483,6 +483,10 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
   }
 
   const done = task.completedAt !== null;
+  const plannedDay = task.plannedDate ?? task.dueDate;
+  const completedDay = task.completedAt && localDate(new Date(task.completedAt));
+  // Only worth showing when the task was finished on another day than planned.
+  const doneElsewhere = completedDay && plannedDay && completedDay !== plannedDay ? completedDay : null;
   const late = !done && task.dueDate !== null && task.dueDate < today;
 
   function handleRowAction(action: () => Promise<ActionResult>) {
@@ -530,6 +534,7 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
             badge={badge}
             metadata={(
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
+              {doneElsewhere && <span className="font-medium text-accent">{m.taskItem.doneOn(formatShortTaskDate(doneElsewhere, today, locale))}</span>}
               {showProject && <ProjectLabel projectId={task.projectId} name={projectName} />}
               {task.repeatsWeekly && <RepeatMark />}
               <ChecklistMark items={task.checklist} />
@@ -537,7 +542,7 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
               {task.plannedDate && task.plannedDate !== today && (
                 <span>
                   <span className="sr-only">{m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale))}</span>
-                  <span aria-hidden="true">{formatShortTaskDate(task.plannedDate, today, locale)}</span>
+                  <span aria-hidden="true">{doneElsewhere ? m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale)) : formatShortTaskDate(task.plannedDate, today, locale)}</span>
                 </span>
               )}
               <CategoryLabel categoryId={task.categoryId} />

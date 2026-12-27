@@ -140,6 +140,8 @@ export async function getDay(userId: string, date: string, now = new Date()): Pr
           or(
             and(isNull(tasks.completedAt), or(...openConditions)),
             sql`(${tasks.completedAt} at time zone ${TIME_ZONE})::date = ${targetDate}`,
+            // Finished on another day: the task still counts on the day it was planned for.
+            and(isNotNull(tasks.completedAt), sql`coalesce(${tasks.plannedDate}, ${tasks.dueDate}) = ${targetDate}`),
           ),
         ),
       )

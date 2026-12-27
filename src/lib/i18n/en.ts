@@ -37,6 +37,8 @@ export const en = {
     restored: "Weekly repeat restored.",
   },
   todayMatrix: {
+    dayTitle: "This day at a glance",
+    emptyDay: "No open tasks for this day.",
     title: "Today at a glance",
     wholeDay: "Show the whole day",
   },
@@ -302,8 +304,6 @@ export const en = {
     untimedTasks: "Tasks without a time",
     emptyUntimedToday: "No untimed tasks for today. Open Inbox to choose a task.",
     emptyUntimedDay: "No untimed tasks for this day.",
-    doneToday: "Done today",
-    doneOnDay: "Done on this day",
   },
   eventForm: {
     updated: (title: string | number) => `Updated appointment "${title}".`,
@@ -601,6 +601,7 @@ export const en = {
     exportNote: "Exports list attached file names, types, and sizes, not file contents.",
   },
   taskItem: {
+    doneOn: (date: string) => `Done ${date}`,
     doneLabel: (title: string) => `Done: ${title}`,
     plannedLabel: (date: string) => `Planned day ${date}`,
     dueLabel: (date: string, overdue: boolean) => `Due date ${date}${overdue ? ", overdue" : ""}`,

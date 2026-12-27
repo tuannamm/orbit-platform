@@ -234,6 +234,7 @@ test("overview excludes ended appointments and caps the next seven days", async 
 
 test("calendar matches every day of a generated January across Vietnam midnight", async t => {
   const { addDays, vietnamInstant } = await import("./schedule.ts");
+  const { localDate } = await import("./tasks.ts");
   const { a, b } = await setup(t);
   const dates = Array.from({ length: 31 }, (_, i) => addDays("2027-01-01", i));
   const base = { userId: a, title: "x" };
@@ -256,10 +257,12 @@ test("calendar matches every day of a generated January across Vietnam midnight"
   const counts = await getMonthCounts(a, "2027-01");
   for (const date of dates) {
     const day = await getDay(a, date, vietnamInstant("2027-02-01", 0));
+    // The day view also keeps tasks finished on another day; the calendar shows them once, on the completion day.
+    const doneToday = (task: { completedAt: Date | null }) => localDate(task.completedAt!) === date;
     const expected = [
-      ...day.timed.map(item => [item.id, item.startTime, item.done]),
+      ...day.timed.filter(item => !item.done || (item.kind === "task" && doneToday(item.task))).map(item => [item.id, item.startTime, item.done]),
       ...day.untimed.map(task => [task.id, null, false]),
-      ...day.completed.map(task => [task.id, null, true]),
+      ...day.completed.filter(doneToday).map(task => [task.id, null, true]),
     ];
     const actual = rows.filter(row => row.date === date);
     assert.deepEqual(actual.map(row => [row.id, row.startTime, row.done]).sort(), expected.sort(), date);

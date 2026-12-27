@@ -39,6 +39,8 @@ export const vi: Messages = {
     restored: "Đã khôi phục lặp hằng tuần.",
   },
   todayMatrix: {
+    dayTitle: "Tổng quan trong ngày",
+    emptyDay: "Ngày này không có việc chưa xong.",
     title: "Tổng quan hôm nay",
     wholeDay: "Xem cả ngày",
   },
@@ -304,8 +306,6 @@ export const vi: Messages = {
     untimedTasks: "Việc không có giờ",
     emptyUntimedToday: "Chưa có việc không giờ cho hôm nay. Mở Inbox để chọn việc.",
     emptyUntimedDay: "Chưa có việc không giờ cho ngày này.",
-    doneToday: "Đã xong hôm nay",
-    doneOnDay: "Đã xong ngày này",
   },
   eventForm: {
     updated: (title: string | number) => `Đã cập nhật lịch hẹn "${title}".`,
@@ -603,6 +603,7 @@ export const vi: Messages = {
     exportNote: "Tệp xuất chỉ ghi danh sách tên, loại và dung lượng tệp đính kèm, không kèm nội dung.",
   },
   taskItem: {
+    doneOn: (date: string) => `Xong ngày ${date}`,
     doneLabel: (title: string) => `Xong: ${title}`,
     plannedLabel: (date: string) => `Ngày làm ${date}`,
     dueLabel: (date: string, overdue: boolean) => `Hạn chót ${date}${overdue ? ", quá hạn" : ""}`,
