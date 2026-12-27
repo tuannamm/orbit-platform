@@ -1,7 +1,6 @@
 "use client";
 
 import { EmptyState } from "@/components/empty-state";
-import { clock } from "@/lib/course";
 
 import { useMessages, useLocale } from "@/lib/i18n/provider";
 
@@ -89,7 +88,7 @@ function TimedItemRow({
               {repeats && <span>{m.dayView.repeatsWeekly}</span>}
               {item.durationMinutes ? (
                 <span>
-                  {item.kind === "event" ? formatDuration(item.durationMinutes, locale) : item.task.videoSeconds ? clock(item.task.videoSeconds) : locale === "en" ? (
+                  {item.kind === "event" ? formatDuration(item.durationMinutes, locale) : locale === "en" ? (
                     <>
                       <span className="sr-only">{formatHours(item.durationMinutes, locale, "long")}</span>
                       <span aria-hidden="true">{formatHours(item.durationMinutes, locale)}</span>

@@ -212,15 +212,35 @@ test("Sunday overview includes course estimates and separates only video time", 
   const [{ id: projectId }] = await db.insert(projects).values({ userId: a, name: "Gin", course: true, position: 1 }).returning();
   const task = { userId: a, title: "x", plannedDate: "2026-12-28" };
   await db.insert(tasks).values([
-    { ...task, projectId, videoSeconds: 1004, durationMinutes: 17 },
+    { ...task, projectId, videoSeconds: 1004 },
     { ...task, projectId, durationMinutes: 15, startTime: "09:00" },
     { ...task, durationMinutes: 30 },
     task,
-    { ...task, plannedDate: "2026-12-29", projectId, videoSeconds: 61, durationMinutes: 2 },
+    { ...task, plannedDate: "2026-12-29", projectId, videoSeconds: 61 },
   ]);
   const { load } = await getOverview(a, new Date("2026-12-27T03:00:00Z"));
   assert.deepEqual(load[1], { date: "2026-12-28", taskCount: 4, minutes: 45, videoSeconds: 1004 });
   assert.deepEqual(load[2], { date: "2026-12-29", taskCount: 1, minutes: 0, videoSeconds: 61 });
+});
+
+test("a lesson estimate controls the schedule independently of video duration", async t => {
+  const { a, updateTask } = await setup(t);
+  const [{ id: projectId }] = await db.insert(projects).values({ userId: a, name: "Gin", course: true, position: 1 }).returning();
+  const [{ id }] = await db.insert(tasks).values({
+    userId: a, projectId, title: "Lesson", plannedDate: "2026-12-28", startTime: "09:00",
+    videoSeconds: 2211, durationMinutes: 30,
+  }).returning();
+  const overview = () => getOverview(a, new Date("2026-12-28T01:00:00Z"));
+  assert(!(await updateTask(id, form({ durationMinutes: "17" }))).ok);
+  assert((await updateTask(id, form({ durationMinutes: "45" }))).ok);
+  const data = await overview();
+  assert.equal(data.load[0].minutes, 45);
+  assert.equal(data.week.minutesByCategory[0].totalMinutes, 45);
+  assert.equal(data.load[0].videoSeconds, 2211);
+  assert.equal((await getRange(a, data.today, data.today))[0].endTime, "09:45");
+  assert(!(await updateTask(id, form({ durationMinutes: "" }))).ok);
+  assert((await updateTask(id, form({ startTime: "", durationMinutes: "" }))).ok);
+  assert.equal((await overview()).load[0].minutes, 0);
 });
 
 test("overview excludes ended appointments and caps the next seven days", async t => {

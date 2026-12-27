@@ -19,11 +19,12 @@ export function isEstimateErrorKey(key: string): key is EstimateErrorKey {
   );
 }
 
-export function EstimateInput({ video = false, value, onChange, disabled = false, compact = false, error = null, inputRef, labelClassName }: {
+export function EstimateInput({ optional = false, video = false, value, onChange, disabled = false, compact = false, error = null, inputRef, labelClassName }: {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
   video?: boolean;
+  optional?: boolean;
   compact?: boolean;
   error?: string | null;
   inputRef?: Ref<HTMLInputElement>;
@@ -39,7 +40,7 @@ export function EstimateInput({ video = false, value, onChange, disabled = false
       placeholder="mm:ss" maxLength={8} onChange={event => onChange(event.target.value)} />
   </label>;
   const text = editing?.value === value ? editing.text : estimateText(value, locale);
-  const invalid = parseEstimateHours(text) === null;
+  const invalid = !(optional && text === "") && parseEstimateHours(text) === null;
   const message = invalid && (editing || error) ? m.estimate.nearest(estimateNeighbors(text).map(hours => new Intl.NumberFormat(locale).format(hours)).join(" / ")) : error;
   return <div className={`flex min-w-0 flex-col gap-1 ${compact ? "w-[5.5rem] shrink-0" : ""}`}>
     {!compact && <label htmlFor={id} className={labelClassName ?? "text-sm font-semibold text-ink"}>{m.estimate.label}</label>}
@@ -51,7 +52,7 @@ export function EstimateInput({ video = false, value, onChange, disabled = false
         onChange={event => {
           const raw = event.target.value;
           const minutes = parseEstimateHours(raw);
-          const next = minutes === null ? `hours:${raw}` : String(minutes);
+          const next = optional && raw === "" ? "" : minutes === null ? `hours:${raw}` : String(minutes);
           setEditing({ value: next, text: raw });
           onChange(next);
         }}

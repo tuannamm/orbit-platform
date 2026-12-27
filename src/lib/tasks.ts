@@ -322,8 +322,8 @@ export type AddEventValues = EventValues & { id?: string };
 
 function videoTiming(data: FormData) {
   const seconds = videoSeconds(data.get("videoDuration"));
-  if (!seconds || data.has("durationMinutes") || data.get("repeatsWeekly") === "true") throw new ValidationError("videoDuration");
-  return { videoSeconds: seconds, durationMinutes: Math.ceil(seconds / 60) };
+  if (!seconds || data.get("repeatsWeekly") === "true") throw new ValidationError("videoDuration");
+  return { videoSeconds: seconds, durationMinutes: data.has("durationMinutes") ? parseTaskEstimate(data.get("durationMinutes")) : null };
 }
 
 export function parseAddTaskForm(form: unknown): AddTaskValues {
@@ -367,8 +367,8 @@ export function parseUpdateTaskForm(form: unknown): TaskPatch {
   if (data.has("plannedDate")) patch.plannedDate = parseDate(data.get("plannedDate"));
   if (data.has("dueDate")) patch.dueDate = parseDate(data.get("dueDate"));
   if (data.has("startTime")) patch.startTime = parseTime(data.get("startTime"));
-  if (data.has("videoDuration")) Object.assign(patch, videoTiming(data));
-  if (data.has("durationMinutes")) patch.durationMinutes = parseTaskEstimate(data.get("durationMinutes"));
+  if (data.has("videoDuration")) throw new ValidationError("videoDuration");
+  if (data.has("durationMinutes")) patch.durationMinutes = patch.startTime === null && data.get("durationMinutes") === "" ? null : parseTaskEstimate(data.get("durationMinutes"));
   if (data.has("travelMinutes")) patch.travelMinutes = parseTravel(data.get("travelMinutes"));
   if (data.has("remindMinutes")) patch.remindMinutes = parseRemind(data.get("remindMinutes"));
 
@@ -390,17 +390,9 @@ export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = 
   const isPriorityOnly =
     (patch.important !== undefined || patch.urgent !== undefined) &&
     Object.keys(patch).every((key) => key === "important" || key === "urgent" || patch[key as keyof TaskPatch] === undefined);
-  if (patch.durationMinutes !== undefined) {
-    if (patch.durationMinutes === null) throw new ValidationError("estimateRequired");
-    if (existing.videoSeconds) {
-      if (!patch.videoSeconds || Math.ceil(patch.videoSeconds / 60) !== patch.durationMinutes) throw new ValidationError("videoDuration");
-    } else {
-      if (patch.videoSeconds) throw new ValidationError("videoDuration");
-      validateTaskEstimate(patch.durationMinutes);
-    }
-  }
+  if (patch.videoSeconds !== undefined) throw new ValidationError("videoDuration");
+  if (patch.durationMinutes != null) validateTaskEstimate(patch.durationMinutes);
   const next: TaskValues = {
-    ...(patch.videoSeconds && { videoSeconds: patch.videoSeconds }),
     ...(patch.important !== undefined && { important: patch.important }),
     ...(patch.urgent !== undefined && { urgent: explicitPriority ? patch.urgent
       : urgencyOverride(patch.urgent, patch.dueDate !== undefined ? patch.dueDate : existing.dueDate, today) }),
@@ -423,7 +415,7 @@ export function mergeTaskUpdate(existing: TaskValues, patch: TaskPatch, today = 
     next.startTime = null;
   }
   validateTaskTiming(next);
-  if (!isPriorityOnly && next.durationMinutes === null) {
+  if (!existing.videoSeconds && !isPriorityOnly && next.durationMinutes === null) {
     throw new ValidationError("estimateRequired");
   }
   return next;

@@ -195,7 +195,7 @@ export function TaskEditorForm({
       onSaved?.();
       return;
     }
-    if (!fields.durationMinutes) {
+    if (!fields.durationMinutes && (!task.videoSeconds || fields.startTime)) {
       releaseFlight(key);
       setError({ message: "estimateRequired", unauthenticated: false, fields });
       estimateRef.current?.focus({ preventScroll: true });
@@ -258,7 +258,7 @@ export function TaskEditorForm({
     <form
       ref={formRef}
       data-editor-open={editorOpen ? "true" : undefined}
-      className="flex flex-col gap-4 border-t border-line bg-bg px-3 py-3 sm:px-4"
+      className="flex flex-col gap-4 border-t border-line bg-bg px-3 pt-3 sm:px-4"
       noValidate
       onSubmit={handleSave}
     >
@@ -275,7 +275,7 @@ export function TaskEditorForm({
           </span>}
           {youtube && <span className="-my-3 -mr-2 inline-flex"><YoutubeButton href={youtube} /></span>}
         </legend>
-        <div className={`grid grid-cols-2 items-start gap-3 ${project?.course ? "[&>:first-child]:col-span-2" : ""}`}>
+        <div className={`grid grid-cols-2 items-start gap-3 ${project?.course && !task.videoSeconds ? "[&>:first-child]:col-span-2" : ""}`}>
             <DatePickerField
               name="plannedDate"
               label={m.taskItem.plannedDay}
@@ -290,6 +290,10 @@ export function TaskEditorForm({
                 })
               }
             />
+            {task.videoSeconds && <EstimateInput optional
+              inputRef={estimateRef} value={fields.durationMinutes} disabled={pending} error={estimateError}
+              onChange={durationMinutes => updateTaskDraft(task.id, { durationMinutes })}
+            />}
             {!project?.course && <DatePickerField
               name="dueDate"
               label={m.taskItem.dueDate}
@@ -318,8 +322,7 @@ export function TaskEditorForm({
             </label>
             <EndTimeField
               start={fields.startTime}
-              minutes={task.videoSeconds ? Math.ceil(task.videoSeconds / 60) : Number(fields.durationMinutes)}
-              fixed={!!task.videoSeconds}
+              minutes={Number(fields.durationMinutes)}
               disabled={pending}
               onStart={startTime => updateTaskDraft(task.id, { startTime, plannedDate: fields.plannedDate ?? localDate() })}
               onMinutes={minutes => updateTaskDraft(task.id, { durationMinutes: String(minutes) })}
@@ -571,7 +574,8 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
               )}
               <CategoryLabel categoryId={task.categoryId} />
               {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
-              {task.videoSeconds ? <span>{clock(task.videoSeconds)}</span> : task.durationMinutes ? (
+              {task.videoSeconds && <span title={m.projects.videoTime}>{clock(task.videoSeconds)}</span>}
+              {task.durationMinutes ? (
                 <span>
                   {locale === "en" ? (
                     <>

@@ -90,12 +90,8 @@ export function taskDraftUpdate(task: Task, fields: TaskDraftFields) {
   if (fields.repeatsWeekly !== Boolean(task.repeatsWeekly) || (fields.repeatsWeekly && !fields.plannedDate)) {
     entries.push(["repeatsWeekly", fields.repeatsWeekly ? "true" : "false"]);
   }
-  if (!fields.durationMinutes && !entries.some(([entryKey]) => entryKey === "durationMinutes")) {
+  if (!task.videoSeconds && !fields.durationMinutes && !entries.some(([entryKey]) => entryKey === "durationMinutes")) {
     entries.push(["durationMinutes", ""]);
-  }
-  if (task.videoSeconds) {
-    const duration = entries.find(([field]) => field === "durationMinutes");
-    if (duration) duration[0] = "videoDuration";
   }
   return entries;
 }

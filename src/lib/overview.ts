@@ -87,11 +87,8 @@ export async function getOverview(userId: string, now = new Date()): Promise<Ove
       slot.taskCount++;
       // A task finished on a different date no longer occupies its planned time.
       if (task.plannedDate !== item.date) continue;
-      if (task.videoSeconds) {
-        slot.videoSeconds += task.videoSeconds;
-      } else {
-        slot.minutes += (task.durationMinutes ?? 0) + task.travelMinutes;
-      }
+      slot.videoSeconds += task.videoSeconds ?? 0;
+      slot.minutes += (task.durationMinutes ?? 0) + task.travelMinutes;
     } else if (item.startTime && item.durationMinutes) {
       if (slot) slot.minutes += item.durationMinutes + item.event.travelMinutes;
       const ended = vietnamInstant(item.date, timeToMinutes(item.startTime) + item.durationMinutes) <= now;

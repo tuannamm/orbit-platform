@@ -332,16 +332,16 @@ test("course imports are atomic and video tasks retain exact seconds through edi
   const detail = await getProject(x.a, project.id);
   assert(detail?.course);
   assert.deepEqual(detail.stages[0].tasks.map(row => [row.title, row.videoSeconds, row.durationMinutes]),
-    [["Intro", 320, 6], ["Practice", 8, 1]]);
+    [["Intro", 320, null], ["Practice", 8, null]]);
   assert.deepEqual(detail.stages[0].tasks.map(row => row.notes), ["https://www.youtube.com/watch?v=abcdefghijk", ""]);
   const id = detail.stages[0].tasks[0].id;
-  assert((await x.updateTask(id, form({ notes: "review", plannedDate: today, videoDuration: "5:20" }))).ok);
+  assert((await x.updateTask(id, form({ notes: "review", plannedDate: today, durationMinutes: "45" }))).ok);
   assert.equal((await x.read(id)).videoSeconds, 320);
-  assert((await x.updateTask(id, form({ videoDuration: "1:02:03" }))).ok);
-  assert.equal((await x.read(id)).durationMinutes, 63);
+  assert(!(await x.updateTask(id, form({ videoDuration: "1:02:03" }))).ok);
+  assert.equal((await x.read(id)).durationMinutes, 45);
   assert.equal((await x.read(id)).notes, "review");
   assert(!(await x.addTask(form({ projectId: x.id, title: "Bad", videoDuration: "0:20" }))).ok);
-  assert((await x.addTask(form({ projectId: project.id, title: "Extra", videoDuration: "0:20" }))).ok);
+  assert((await x.addTask(form({ projectId: project.id, title: "Extra", videoDuration: "0:20", durationMinutes: "30" }))).ok);
 });
 
 test("move down, across stages, and back to unstaged preserves other rows", async t => {
@@ -399,7 +399,7 @@ test("overview separates regular projects and scheduling preserves task identity
   assert.equal(await getCalendarTask(x.a, x.id, lesson.id), null);
   assert.equal(await getCalendarTask(x.a, x.id, first), null);
   for (const id of [next, lesson.id]) {
-    assert((await x.updateTask(id, form({ plannedDate: today, startTime: "09:00" }))).ok);
+    assert((await x.updateTask(id, form({ plannedDate: today, startTime: "09:00", durationMinutes: "45" }))).ok);
     assert((await x.updateTask(id, form({ plannedDate: "2026-12-21" }))).ok);
   }
   const range = await getRange(x.a, today, "2026-12-21");

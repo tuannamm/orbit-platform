@@ -192,8 +192,11 @@ dialog.dp-dialog::backdrop {
   }
   /* Close and save stay in reach while a long form scrolls. The phone navigation covers the page bottom, not dialogs. */
   .form-actions {
-    @apply sticky z-20 -mx-3 -mb-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-bg px-3 py-3 sm:-mx-4 sm:px-4;
-    bottom: calc(4.75rem + env(safe-area-inset-bottom) + var(--toast-space, 0px));
+    @apply sticky z-20 -mx-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-bg px-3 py-3 sm:-mx-4 sm:px-4;
+    bottom: calc(4rem + 1px + env(safe-area-inset-bottom));
+  }
+  @media (width < 1024px) {
+    .form-actions:not(dialog *) { padding-bottom: calc(0.75rem + var(--toast-space, 0px)); }
   }
   dialog .form-actions { bottom: 0; }
   @media (min-width: 960px) { .day-workspace .form-actions { bottom: 0; } }

@@ -5,10 +5,9 @@ import { applyEndTime } from "@/lib/end-time";
 import { useMessages } from "@/lib/i18n/provider";
 import { formatMinutesOfDay, timeToMinutes } from "@/lib/schedule";
 
-export function EndTimeField({ start, minutes, fixed, disabled, onStart, onMinutes }: {
+export function EndTimeField({ start, minutes, disabled, onStart, onMinutes }: {
   start: string;
   minutes: number;
-  fixed: boolean;
   disabled: boolean;
   onStart: (time: string) => void;
   onMinutes: (minutes: number) => void;
@@ -30,7 +29,7 @@ export function EndTimeField({ start, minutes, fixed, disabled, onStart, onMinut
         setHint("");
         if (!value) return;
         const from = base.current ?? { start, minutes };
-        const next = applyEndTime(value, from.start, from.minutes, fixed);
+        const next = applyEndTime(value, from.start, from.minutes);
         if (!next) setHint(from.start ? m.editor.endInvalid : m.editor.endNeedsDuration);
         else if ("startTime" in next) onStart(next.startTime);
         else {

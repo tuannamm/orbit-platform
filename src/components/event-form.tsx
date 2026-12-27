@@ -201,7 +201,7 @@ export function EventForm({
     <form
       ref={formRef}
       data-editor-open={editorOpen ? "true" : undefined}
-      className="flex flex-col gap-2.5 border-t border-line bg-bg px-3 py-3 sm:px-4"
+      className="flex flex-col gap-2.5 border-t border-line bg-bg px-3 pt-3 sm:px-4"
       noValidate
       onSubmit={handleSubmit}
     >

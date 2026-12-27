@@ -1,7 +1,6 @@
 "use client";
 
 import { EmptyState } from "@/components/empty-state";
-import { clock as videoClock } from "@/lib/course";
 
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 
@@ -142,7 +141,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
     const travel = item.kind === "task" ? item.task.travelMinutes : item.event.travelMinutes;
     const category = color(item);
     if (item.endsNextDay && item.endTime) parts.push(m.common.endsAt(item.endTime, true));
-    if (item.durationMinutes) parts.push(item.kind === "task" ? (item.task.videoSeconds ? videoClock(item.task.videoSeconds) : formatHours(item.durationMinutes, locale)) : formatDuration(item.durationMinutes, locale));
+    if (item.durationMinutes) parts.push(item.kind === "task" ? formatHours(item.durationMinutes, locale) : formatDuration(item.durationMinutes, locale));
     else if (item.kind === "task") parts.push(m.estimate.missing);
     if (travel > 0) parts.push(m.calendarView.travelDuration(formatDuration(travel, locale)));
     if (item.location) parts.push(item.location);
