@@ -149,6 +149,9 @@ export function TaskEditorForm({
   const projects = useProjectChoices();
   const project = projects.find(project => project.id === fields.projectId);
   const baseline = taskSnapshotFromItem(baselineTask);
+  // Online lessons need no reminder, travel or repeat. Values set earlier stay visible so they can be cleared.
+  const showMoreTime = !(task.videoSeconds || project?.course) || Number(fields.travelMinutes) > 0 || fields.repeatsWeekly
+    || Number(baseline.travelMinutes) > 0 || Boolean(baselineTask.repeatsWeekly);
 
   const [error, setError] = useState<(InlineError & { fields: TaskDraftFields }) | null>(null);
   const shownError = error && (error.unauthenticated || error.fields === fields) ? error : null;
@@ -332,7 +335,7 @@ export function TaskEditorForm({
           {m.series.needsPlannedDay}
         </p>
       )}
-        <details className="group rounded-lg border border-line">
+        {showMoreTime && <details className="group rounded-lg border border-line">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0">
               <span className="block font-medium text-ink">{m.editor.moreTime}</span>
@@ -379,7 +382,7 @@ export function TaskEditorForm({
               </select>
             </label>
           </div>
-        </details>
+        </details>}
       </fieldset>
 
       <fieldset className="min-w-0 space-y-3 border-t border-line pt-3 [&_label]:font-medium [&_label]:text-muted">

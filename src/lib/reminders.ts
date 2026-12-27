@@ -1,5 +1,5 @@
 import { resolveLocale } from "./i18n/locale.ts";
-import { and, between, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, between, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import {
   eventCancellations,
@@ -43,6 +43,9 @@ async function entriesFor(
           isNull(tasks.deletedAt),
           isNotNull(tasks.startTime),
           isNotNull(tasks.remindMinutes),
+          // Online lessons never remind, whatever lead time their row still holds.
+          isNull(tasks.videoSeconds),
+          sql`not exists (select 1 from projects p where p.id = ${tasks.projectId} and p.course)`,
         ),
       );
     for (const task of rows) entries.push({ kind: "task", task, date: task.plannedDate!, done: false });

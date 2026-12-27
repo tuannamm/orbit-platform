@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { user, pushSubscriptions, tasks, events, eventCancellations, userSettings } from "../db/schema.ts";
+import { user, projects, pushSubscriptions, tasks, events, eventCancellations, userSettings } from "../db/schema.ts";
 import { eq } from "drizzle-orm";
 import { createIsolatedTestDatabase } from "./test-db.ts";
 const isolated = await createIsolatedTestDatabase("reminders");
@@ -347,4 +347,33 @@ test("delivery reads current account locale after scheduling and old writers ret
   const next = new Date(+now + 86400000);
   assert.equal(await deliverReminder({ ...message, date: "2028-03-02", at: next.toISOString() }, () => next, transport), 200);
   assert.equal(titles[1], "Review today and plan tomorrow");
+});
+
+test("course tasks are neither planned nor delivered, even with an old lead time", async t => {
+  const userId = crypto.randomUUID();
+  t.after(() => db.delete(user).where(eq(user.id, userId)));
+  await db.insert(user).values({ id: userId, name: "Test", email: userId + "@example.test" });
+  await db.insert(pushSubscriptions).values({ userId, endpoint: crypto.randomUUID(), auth: "a", p256dh: "p" });
+  const [course, project] = await db.insert(projects).values([
+    { userId, name: "Course", course: true, position: 0 }, { userId, name: "Project", position: 1 },
+  ]).returning();
+  const date = "2028-03-01", at = "2028-03-01T01:45:00.000Z";
+  const base = { userId, plannedDate: date, startTime: "09:00", durationMinutes: 30, remindMinutes: 15 };
+  const [lesson, extra, detached, regular] = await db.insert(tasks).values([
+    { ...base, title: "Lesson", projectId: course.id, videoSeconds: 1800 },
+    { ...base, title: "Exercise", projectId: course.id },
+    { ...base, title: "Detached lesson", videoSeconds: 1800 },
+    { ...base, title: "Regular", projectId: project.id },
+  ]).returning();
+  const planned: string[] = [];
+  await scheduleUser(userId, new Date("2028-03-01T00:00:00Z"), undefined, async message => {
+    if (message.kind === "task") planned.push(message.id);
+  });
+  assert.deepEqual(planned, [regular.id]);
+  let sent = 0;
+  const send = (id: string) => deliverReminder({ kind: "task", id, date, at, userId }, () => new Date(at), async () => { sent++; return 201; });
+  for (const task of [lesson, extra, detached]) assert.equal(await send(task.id), 200);
+  assert.equal(sent, 0);
+  assert.equal(await send(regular.id), 200);
+  assert.equal(sent, 1);
 });
