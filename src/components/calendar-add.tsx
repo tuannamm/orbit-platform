@@ -2,13 +2,15 @@
 
 import { EmptyState } from "@/components/empty-state";
 import { useEffect, useRef, useState } from "react";
-import { calendarTask, type calendarTasks } from "@/app/actions";
+import { calendarTask, calendarTasks } from "@/app/actions";
+import type { CalendarItem as Item } from "@/lib/calendar";
+import { EventForm } from "./event-form";
 import type { Task } from "@/db/schema";
 import { clock } from "@/lib/course";
-import { formatCompactDate, formatTime } from "@/lib/i18n/format";
+import { formatCalendarDayHeading, formatCompactDate, formatTime } from "@/lib/i18n/format";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { REMIND_DEFAULT, TASK_ESTIMATE_DEFAULT } from "@/lib/tasks";
-import { DraftProvider, taskDraftKey, useDraftStore } from "./draft-store";
+import { DraftProvider, eventDraftKey, taskDraftKey, useDraftStore } from "./draft-store";
 import { useProjectChoices } from "./project-store";
 import { TaskEditorForm } from "./task-item";
 
@@ -18,7 +20,48 @@ function searchable(text: string) {
 
 type Choices = Awaited<ReturnType<typeof calendarTasks>>;
 
-export function CalendarAdd({ rows, date, time, today, close, appointment }: {
+export type Editor = { item: Item } | { date: string; time?: string };
+
+export function CalendarDialog({ editor, today, close }: { editor: Editor; today: string; close: () => void }) {
+  const m = useMessages();
+  const locale = useLocale();
+  const [appointment, setAppointment] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { registerMounted } = useDraftStore();
+  const item = "item" in editor ? editor.item : null;
+  const key = item ? (item.kind === "task" ? taskDraftKey(item.id) : eventDraftKey(item.id)) : null;
+  const [rows, setRows] = useState<Choices>();
+  useEffect(() => {
+    if (item) return;
+    let stale = false;
+    calendarTasks().catch(() => null).then(result => {
+      if (!stale) setRows(result);
+    });
+    return () => { stale = true; };
+  }, [item]);
+  const waiting = !item && rows === undefined;
+  useEffect(() => {
+    if (!waiting) dialog.current?.showModal();
+  }, [waiting]);
+  useEffect(() => key ? registerMounted(key) : undefined, [key, registerMounted]);
+  if (waiting) return <div role="status" className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1 bg-accent motion-safe:animate-pulse">
+    <span className="sr-only">{m.AppProjectsLoading.loading}</span>
+  </div>;
+  const adding = "date" in editor && !appointment;
+  const heading = adding ? m.calendarView.add + " · " + formatCalendarDayHeading(editor.date, today, locale) + (editor.time ? " · " + formatTime(editor.time, locale) : "")
+    : item?.kind === "task" ? m.calendarView.editTask : item ? m.calendarView.editAppointment : m.calendarView.addAppointment;
+  return <dialog ref={dialog} aria-label={heading} onCancel={event => {
+    event.preventDefault();
+    const cancel = event.currentTarget.querySelector<HTMLButtonElement>("[data-close-task]");
+    if (cancel) cancel.click();
+    else close();
+  }} className="m-auto max-h-[90dvh] w-[min(95vw,720px)] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-ink backdrop:bg-black/50">
+    <h2 className="px-4 pt-4 text-lg font-semibold">{heading}</h2>
+    {item?.kind === "task" ? <TaskEditorForm task={item.task} today={today} onSaved={close} onDeleted={close} onCancel={close} /> : item?.kind === "event" ? <EventForm event={item.event} initialDate={item.date} today={today} onDone={close} onCancel={close} /> : adding ? <CalendarAdd rows={rows ?? null} date={editor.date} time={editor.time} today={today} close={close} appointment={() => setAppointment(true)} /> : "date" in editor ? <EventForm initialDate={editor.date} initialStartTime={editor.time ?? "09:00"} today={today} onDone={close} onCancel={close} /> : null}
+  </dialog>;
+}
+
+function CalendarAdd({ rows, date, time, today, close, appointment }: {
   rows: Choices;
   date: string; time?: string; today: string; close: () => void; appointment: () => void;
 }) {

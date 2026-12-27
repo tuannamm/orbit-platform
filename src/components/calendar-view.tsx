@@ -8,18 +8,15 @@ import { useLocale, useMessages } from "@/lib/i18n/provider";
 import Link from "next/link";
 import { useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { calendarTasks, cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
-import { CalendarAdd } from "./calendar-add";
-import { EventForm } from "@/components/event-form";
+import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
+import { CalendarDialog, type Editor } from "./calendar-add";
 import { SwipeRow } from "@/components/swipe-row";
 import { ProjectLabel } from "./project-label";
 import { useProjectChoices } from "./project-store";
 import { RepeatMark } from "./repeat-mark";
 import { ChecklistMark } from "./checklist";
 import { TaskFilesMark } from "./task-files";
-import { TaskEditorForm } from "@/components/task-item";
 import { useUndo } from "@/components/undo-toast";
-import { eventDraftKey, taskDraftKey, useDraftStore } from "@/components/draft-store";
 import { layoutCalendarItems } from "@/lib/calendar-layout";
 import { ACTION_ERROR, callTaskAction } from "@/lib/tasks";
 import { addDaysIso, buildMonthGrid, isValidIsoDate, parseIsoDate, shiftMonthKey } from "@/lib/ui-dates";
@@ -37,7 +34,6 @@ import {
   formatTime,
 } from "@/lib/i18n/format";
 
-type Editor = { item: Item } | { date: string; time?: string };
 const HOUR = 64;
 const weekStart = (date: string) => addDaysIso(date, -((parseIsoDate(date).dayOfWeek + 6) % 7));
 
@@ -60,45 +56,6 @@ function AgendaCheckbox({ item }: { item: Item }) {
     <input type="checkbox" className="size-5 accent-accent" aria-label={m.taskItem.doneLabel(item.title)}
       checked={checked} disabled={pending} onChange={toggle} />
   </label>;
-}
-
-function CalendarDialog({ editor, today, close }: { editor: Editor; today: string; close: () => void }) {
-  const m = useMessages();
-  const locale = useLocale();
-  const [appointment, setAppointment] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const { registerMounted } = useDraftStore();
-  const item = "item" in editor ? editor.item : null;
-  const key = item ? (item.kind === "task" ? taskDraftKey(item.id) : eventDraftKey(item.id)) : null;
-  const [rows, setRows] = useState<Awaited<ReturnType<typeof calendarTasks>>>();
-  useEffect(() => {
-    if (item) return;
-    let stale = false;
-    calendarTasks().catch(() => null).then(result => {
-      if (!stale) setRows(result);
-    });
-    return () => { stale = true; };
-  }, [item]);
-  const waiting = !item && rows === undefined;
-  useEffect(() => {
-    if (!waiting) dialog.current?.showModal();
-  }, [waiting]);
-  useEffect(() => key ? registerMounted(key) : undefined, [key, registerMounted]);
-  if (waiting) return <div role="status" className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1 bg-accent motion-safe:animate-pulse">
-    <span className="sr-only">{m.AppProjectsLoading.loading}</span>
-  </div>;
-  const adding = "date" in editor && !appointment;
-  const heading = adding ? m.calendarView.add + " · " + formatCalendarDayHeading(editor.date, today, locale) + (editor.time ? " · " + formatTime(editor.time, locale) : "")
-    : item?.kind === "task" ? m.calendarView.editTask : item ? m.calendarView.editAppointment : m.calendarView.addAppointment;
-  return <dialog ref={dialog} aria-label={heading} onCancel={event => {
-    event.preventDefault();
-    const cancel = event.currentTarget.querySelector<HTMLButtonElement>("[data-close-task]");
-    if (cancel) cancel.click();
-    else close();
-  }} className="m-auto max-h-[90dvh] w-[min(95vw,720px)] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-ink backdrop:bg-black/50">
-    <h2 className="px-4 pt-4 text-lg font-semibold">{heading}</h2>
-    {item?.kind === "task" ? <TaskEditorForm task={item.task} today={today} onSaved={close} onDeleted={close} onCancel={close} /> : item?.kind === "event" ? <EventForm event={item.event} initialDate={item.date} today={today} onDone={close} onCancel={close} /> : adding ? <CalendarAdd rows={rows ?? null} date={editor.date} time={editor.time} today={today} close={close} appointment={() => setAppointment(true)} /> : "date" in editor ? <EventForm initialDate={editor.date} initialStartTime={editor.time ?? "09:00"} today={today} onDone={close} onCancel={close} /> : null}
-  </dialog>;
 }
 
 /** Not a native modal: undo toasts must stay visible and usable above the list. */
