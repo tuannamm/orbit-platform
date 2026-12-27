@@ -145,7 +145,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                         className="h-1.5 overflow-hidden rounded-full bg-surface-2">
                         <div className="h-full rounded-full bg-accent" style={{ width: `${fraction * 100}%` }} />
                       </div>}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted tabular-nums min-[360px]:gap-x-3">
                         {entry.status !== "active" && <span className="font-medium">
                           {entry.status === "paused" ? m.projects.statusPaused : m.projects.statusDone}
                         </span>}

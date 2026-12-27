@@ -374,9 +374,9 @@ export const en = {
   overviewView: {
     projects: "Project progress",
     courses: "Course progress",
-    lessonsDone: (done: number, total: number) => `Completed ${done}/${total} videos`,
+    lessonsDone: (done: number, total: number) => `${done}/${total} done`,
     courseTime: (time: string) => `Total ${time}`,
-    timeLeft: (time: string) => `Remaining ${time}`,
+    timeLeft: (time: string) => `${time} left`,
     noLessons: "No videos yet",
     doneToday: (n: number) => `${n} ${n === 1 ? "task" : "tasks"} done`,
     uncategorized: "Uncategorized",
