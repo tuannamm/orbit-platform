@@ -12,6 +12,7 @@ import { CalendarAdd } from "./calendar-add";
 import { EventForm } from "@/components/event-form";
 import { SwipeRow } from "@/components/swipe-row";
 import { ProjectLabel } from "./project-label";
+import { useProjectChoices } from "./project-store";
 import { RepeatMark } from "./repeat-mark";
 import { ChecklistMark } from "./checklist";
 import { TaskFilesMark } from "./task-files";
@@ -65,6 +66,7 @@ function CalendarDialog({ editor, today, close }: { editor: Editor; today: strin
 
 export function CalendarView({ items, categories, date, today, view, nowMinutes }: { items: Item[]; categories: Category[]; date: string; today: string; view: "week" | "month"; nowMinutes: number }) {
   const m = useMessages();
+  const projects = useProjectChoices();
   const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -97,7 +99,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
       m.common.calendarItem(item.title, item.startTime, item.endTime, item.endsNextDay, item.leaveTime, item.leavesPreviousDay, item.done, color(item)?.name ?? null),
       item.kind === "task" && item.task.repeatsWeekly ? m.series.repeatsWeekly : null,
       items.length > 0 ? m.checklist.progressLabel(done, items.length) : null,
-      item.kind === "task" ? item.task.projectName : null,
+      item.kind === "task" && item.task.projectName ? `${projects.find(project => project.id === item.task.projectId)?.course ? m.projects.course : m.projects.regular}: ${item.task.projectName}` : null,
     ].filter(Boolean).join(", ");
   };
   function navigate(nextDate: string, nextView = view) { router.push(`/calendar?view=${nextView}&date=${nextDate}`); }
@@ -328,7 +330,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                     <span className={`calendar-agenda-bar ${item.done ? "is-done" : ""}`} aria-hidden="true" />
                     <span className="calendar-agenda-body">
                       <span className={`calendar-agenda-item-title ${item.done ? "is-done" : ""}`}>{item.title}</span>
-                      {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
+                      {item.kind === "task" && <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} />}
                       {(meta || (item.kind === "task" && (item.task.repeatsWeekly || (item.task.checklist?.length ?? 0) > 0 || (item.task.fileCount ?? 0) > 0))) && (
                         <span className="calendar-agenda-item-meta flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}

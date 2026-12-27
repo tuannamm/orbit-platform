@@ -46,7 +46,7 @@ export function EstimateInput({ video = false, value, onChange, disabled = false
     <div className="relative">
       <input id={id} ref={inputRef} type="text" inputMode="decimal" autoComplete="off" aria-label={compact ? m.estimate.label : undefined} disabled={disabled}
         aria-invalid={message ? true : undefined} aria-describedby={message ? `${id}-error` : undefined}
-        className={`field min-w-0 pl-2 pr-9 font-normal ${message ? "border-danger" : ""}`} value={text}
+        className={`field min-w-0 ${compact ? "pl-2" : ""} pr-9 font-normal ${message ? "border-danger" : ""}`} value={text}
         onFocus={event => { if (compact) event.currentTarget.select(); }}
         onChange={event => {
           const raw = event.target.value;

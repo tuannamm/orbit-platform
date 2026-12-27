@@ -61,7 +61,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                     <span className="text-sm font-medium">{data.next.until === "leave" ? m.overviewView.leave : m.overviewView.start}</span>
                   </p>
                   <p className="mt-1 line-clamp-2 text-base font-semibold wrap-anywhere">{data.next.title}</p>
-                  <ProjectLabel name={data.next.projectName} />
+                  <ProjectLabel projectId={data.next.projectId} name={data.next.projectName} />
                   {data.next.until === "leave" && <p className="mt-1 text-sm text-muted">{m.common.appointmentTravel(formatTime(data.next.startTime, locale), formatDuration(data.next.travelMinutes, locale))}</p>}
                 </Link>
               ) : <p className="mt-2 text-base">{m.overviewView.noUpcoming}</p>}
@@ -129,7 +129,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
                           <ChecklistMark items={task.checklist} />
                           <TaskFilesMark count={task.fileCount} />
-                          <ProjectLabel name={task.projectName} />
+                          <ProjectLabel projectId={task.projectId} name={task.projectName} />
                         </span>
                       )}
                     </Link>
@@ -137,7 +137,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                 </div>)}
                 {attention.quietProjects.length > 0 && <div className="px-4 py-2">
                   <h3 className="py-2 text-sm font-semibold">{m.projectLinks.quietProjects}</h3>
-                  <ul>{attention.quietProjects.map(project => <li key={project.id}><Link href={`/projects/${project.id}`} className="flex min-h-11 items-center rounded py-1 hover:bg-surface-2 active:bg-surface-2"><ProjectLabel name={project.name} /></Link></li>)}</ul>
+                  <ul>{attention.quietProjects.map(project => <li key={project.id}><Link href={`/projects/${project.id}`} className="flex min-h-11 items-center rounded py-1 hover:bg-surface-2 active:bg-surface-2"><ProjectLabel projectId={project.id} name={project.name} /></Link></li>)}</ul>
                 </div>}
               </div>
             </section> : <p className="text-sm text-muted">{m.projectLinks.noAttention}</p>}

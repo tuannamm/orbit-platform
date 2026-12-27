@@ -33,6 +33,7 @@ export type TimedItem = {
 export type Gap = { start: string; end: string; minutes: number };
 
 export type Next = {
+  projectId?: string | null;
   projectName?: string | null;
   kind: "task" | "event";
   id: string;
@@ -329,7 +330,7 @@ export function buildDaySchedule(
       if (momentMs < bestMomentMs) {
         bestMomentMs = momentMs;
         next = {
-          ...(record.entry.kind === "task" && record.entry.task.projectName && { projectName: record.entry.task.projectName }),
+          ...(record.entry.kind === "task" && record.entry.task.projectName && { projectId: record.entry.task.projectId, projectName: record.entry.task.projectName }),
           kind: record.kind,
           id: record.id,
           title: record.title,

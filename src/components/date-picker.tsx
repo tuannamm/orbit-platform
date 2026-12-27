@@ -63,7 +63,7 @@ export function DatePickerField({
         type="button"
         aria-label={value ? `${label}: ${formatFullDateAria(value, today, undefined, undefined, locale)}` : m.datePicker.notSelectedLabel(label)}
         onClick={() => setOpen(true)}
-        className="field flex flex-1 cursor-pointer items-center justify-between gap-[8px] px-[8px] text-left hover:bg-surface-2"
+        className="field flex flex-1 cursor-pointer items-center justify-between gap-[8px] text-left hover:bg-surface-2"
       >
         <span
           className={`min-w-0 break-words ${

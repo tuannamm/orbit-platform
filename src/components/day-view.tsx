@@ -85,10 +85,10 @@ function TimedItemRow({
   const hasProject = item.kind === "task" && Boolean(item.task.projectName);
   const metadata = (
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted min-[960px]:gap-y-0">
+              {item.kind === "task" && <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} />}
               {taskRepeats && <RepeatMark />}
               {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
               {item.kind === "task" && <TaskFilesMark count={item.task.fileCount} />}
-              {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
               <CategoryLabel categoryId={categoryId} />
               {repeats && <span>{categoryId ? "· " : ""}{m.dayView.repeatsWeekly}</span>}
               {item.durationMinutes ? (

@@ -88,9 +88,9 @@ export function CategoryPicker({ categories: suppliedCategories, value, onChange
   }
 
   return (
-    <div className={paired ? "contents" : "min-w-0 space-y-2"}>
-      <div className={paired ? "order-1 min-w-0 space-y-1" : "min-w-0 space-y-2"}>
-      <label htmlFor={id} className="block text-sm font-medium">{m.labels.category}</label>
+    <div className={paired ? "contents" : "min-w-0 space-y-1"}>
+      <div className={paired ? "order-1 min-w-0 space-y-1" : "min-w-0 space-y-1"}>
+      <label htmlFor={id} className="block text-sm font-semibold text-ink">{m.labels.category}</label>
       <div className="relative min-w-0">
         {selected && <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 z-10 size-2.5 -translate-y-1/2 rounded-sm" style={{ backgroundColor: `var(--cat-${selected.color})` }} />}
         <select ref={picker} id={id} name="categoryId" className={`field min-w-0 truncate ${selected ? "pl-8" : ""}`} value={value ?? ""} disabled={disabled || pending} onChange={event => {

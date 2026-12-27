@@ -46,7 +46,7 @@ import {
   NOTES_MAX,
   TITLE_MAX,
 } from "@/lib/tasks";
-import { formatDayMonth, formatHours, formatShortTaskDate, formatTime } from "@/lib/i18n/format";
+import { formatDayMonth, formatDuration, formatHours, formatShortTaskDate, formatTime } from "@/lib/i18n/format";
 
 type TaskError = InlineError & { source: "row" | "form" };
 
@@ -241,7 +241,7 @@ export function TaskEditorForm({
     <form
       ref={formRef}
       data-editor-open={editorOpen ? "true" : undefined}
-      className="flex flex-col gap-1.5 border-t border-line bg-bg px-3 py-2 sm:px-4"
+      className="flex flex-col gap-4 border-t border-line bg-bg px-3 py-3 sm:px-4"
       noValidate
       onSubmit={handleSave}
     >
@@ -249,59 +249,9 @@ export function TaskEditorForm({
         aria-label={m.taskItem.title} placeholder={m.taskItem.title} value={fields.title}
         onChange={event => updateTaskDraft(task.id, { title: event.target.value })} />
         : !inlineTitle && <ItemTitle open value={fields.title} savedValue={baselineTask.title} label={m.taskItem.title} onChange={title => updateTaskDraft(task.id, { title })} titleErrorVersion={stored?.titleErrorVersion} />}
-      <div className="grid grid-cols-2 gap-3">
-        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
-          {m.editor.importance}
-          <select className="field min-w-0 truncate font-normal" name="important" value={fields.important === null ? "" : String(fields.important)} disabled={pending} onChange={event => updateTaskDraft(task.id, { important: event.target.value === "" ? null : event.target.value === "true" })}>
-            <option value="">{m.editor.notChosen}</option>
-            <option value="true">{m.matrix.important}</option>
-            <option value="false">{m.matrix.notImportant}</option>
-          </select>
-        </label>
-        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
-          {m.editor.urgency}
-          <select className="field min-w-0 truncate font-normal" name="urgent" value={fields.urgent === null ? "" : String(fields.urgent)} disabled={pending} aria-describedby={urgencyHintId} onChange={event => updateTaskDraft(task.id, { urgent: event.target.value === "" ? null : event.target.value === "true" })}>
-            <option value="">{taskPriority({ important: null, urgent: null, dueDate: fields.dueDate }, liveToday).urgent ? m.editor.automaticUrgent : m.editor.automatic}</option>
-            <option value="true">{m.matrix.urgent}</option>
-            <option value="false">{m.matrix.notUrgent}</option>
-          </select>
-        </label>
-      </div>
-      <p id={urgencyHintId} className="sr-only">{m.matrix.automaticUrgency}</p>
-      <div className="grid grid-cols-2 items-start gap-3">
-        <CategoryPicker paired value={fields.categoryId} onChange={categoryId => updateTaskDraft(task.id, { categoryId })} disabled={pending} />
-        <label className="order-2 flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
-          {m.projectLinks.project}
-          <select className="field min-w-0 truncate font-normal" name="projectId" value={fields.projectId ?? ""} disabled={pending} onChange={event => updateTaskDraft(task.id, { projectId: event.target.value || null, stageId: null })}>
-            <option value="">{m.projectLinks.noProject}</option>
-            {projects.filter(project => project.status !== "done" || project.id === baselineTask.projectId).map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </select>
-        </label>
-        {fields.projectId && <label className="order-4 col-start-2 flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
-          {m.projectLinks.stage}
-          <select className="field min-w-0 truncate font-normal" name="stageId" value={fields.stageId ?? ""} disabled={pending} onChange={event => updateTaskDraft(task.id, { stageId: event.target.value || null })}>
-            <option value="">{m.projectLinks.noStage}</option>
-            {project?.stages.map(stage => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
-          </select>
-        </label>}
-      </div>
-      {dateConflict && fields.plannedDate && fields.dueDate && (
-        <p
-          role="status"
-          className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink"
-        >
-          {m.common.plannedAfterDue(formatDayMonth(fields.plannedDate, locale), formatDayMonth(fields.dueDate, locale))}
-        </p>
-      )}
-      {fields.repeatsWeekly && !fields.plannedDate && (
-        <p
-          role="status"
-          className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink"
-        >
-          {m.series.needsPlannedDay}
-        </p>
-      )}
-          <div className="grid grid-cols-2 gap-3">
+      <fieldset className="min-w-0 space-y-3 [&_label]:font-medium [&_label]:text-muted">
+        <legend className="mb-2 text-sm font-semibold text-ink">{m.editor.time}</legend>
+        <div className="grid grid-cols-2 items-start gap-3">
             <DatePickerField
               name="plannedDate"
               label={m.taskItem.plannedDay}
@@ -316,23 +266,15 @@ export function TaskEditorForm({
                 })
               }
             />
-            <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
-              {m.series.repeat}
-              <select
-                className="field min-w-0 truncate font-normal"
-                name="repeatsWeekly"
-                value={fields.repeatsWeekly ? "weekly" : ""}
-                disabled={pending || !!task.videoSeconds}
-                onChange={(event) =>
-                  updateTaskDraft(task.id, { repeatsWeekly: event.target.value === "weekly" })
-                }
-              >
-                <option value="">{m.series.no}</option>
-                <option value="weekly">{m.series.weekly}</option>
-              </select>
-            </label>
-          </div>
-          <div className="grid grid-cols-2 items-start gap-3">
+            <DatePickerField
+              name="dueDate"
+              label={m.taskItem.dueDate}
+              title={m.taskItem.chooseDueDate}
+              value={fields.dueDate}
+              today={today}
+              loadCounts={loadMonthCountsClient}
+              onChange={(next) => updateTaskDraft(task.id, { dueDate: next })}
+            />
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
               {m.taskItem.startTime}
               <input
@@ -359,9 +301,36 @@ export function TaskEditorForm({
                 updateTaskDraft(task.id, { durationMinutes })
               }
             />
-          </div>
-          <div className="grid grid-cols-2 items-end gap-3">
-            <TravelSelect value={fields.travelMinutes} stored={baseline.travelMinutes} onChange={(travelMinutes) => updateTaskDraft(task.id, { travelMinutes })} />
+        </div>
+      {dateConflict && fields.plannedDate && fields.dueDate && (
+        <p
+          role="status"
+          className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink"
+        >
+          {m.common.plannedAfterDue(formatDayMonth(fields.plannedDate, locale), formatDayMonth(fields.dueDate, locale))}
+        </p>
+      )}
+      {fields.repeatsWeekly && !fields.plannedDate && (
+        <p
+          role="status"
+          className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-ink"
+        >
+          {m.series.needsPlannedDay}
+        </p>
+      )}
+        <details className="group rounded-lg border border-line">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0">
+              <span className="block font-medium text-ink">{m.editor.moreTime}</span>
+              <span className="block text-muted">{[
+                fields.remindMinutes ? m.editor.remindSummary(fields.remindMinutes) : m.taskItem.noReminder,
+                Number(fields.travelMinutes) > 0 && m.editor.travelSummary(formatDuration(Number(fields.travelMinutes), locale)),
+                fields.repeatsWeekly && m.series.repeatsWeekly,
+              ].filter(Boolean).join(" · ")}</span>
+            </span>
+            <svg className="size-5 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </summary>
+          <div className="grid grid-cols-2 items-end gap-3 p-3 pt-1">
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
               {m.taskItem.remindBefore}
               <input
@@ -379,28 +348,78 @@ export function TaskEditorForm({
                 }
               />
             </label>
+            <TravelSelect value={fields.travelMinutes} stored={baseline.travelMinutes} onChange={(travelMinutes) => updateTaskDraft(task.id, { travelMinutes })} />
+            <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+              {m.series.repeat}
+              <select
+                className="field min-w-0 truncate font-normal"
+                name="repeatsWeekly"
+                value={fields.repeatsWeekly ? "weekly" : ""}
+                disabled={pending || !!task.videoSeconds}
+                onChange={(event) =>
+                  updateTaskDraft(task.id, { repeatsWeekly: event.target.value === "weekly" })
+                }
+              >
+                <option value="">{m.series.no}</option>
+                <option value="weekly">{m.series.weekly}</option>
+              </select>
+            </label>
           </div>
-          {creating ? <p className="text-sm text-muted">{m.calendarView.afterCreate}</p> :
-          <div className="flex flex-col gap-1.5 has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:grid has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:grid-cols-2 has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:items-center has-[[data-checklist=empty]]:has-[[data-task-files=empty]]:gap-3">
-            <ChecklistEditor taskId={task.id} initialItems={task.checklist} />
-            <TaskFilesEditor taskId={task.id} initialCount={task.fileCount} />
-          </div>}
-          <div className="grid grid-cols-2 items-start gap-3">
-            <DatePickerField
-              name="dueDate"
-              label={m.taskItem.dueDate}
-              title={m.taskItem.chooseDueDate}
-              value={fields.dueDate}
-              today={today}
-              loadCounts={loadMonthCountsClient}
-              onChange={(next) => updateTaskDraft(task.id, { dueDate: next })}
-            />
+        </details>
+      </fieldset>
+
+      <fieldset className="min-w-0 space-y-3 border-t border-line pt-3 [&_label]:font-medium [&_label]:text-muted">
+        <legend className="float-left mb-2 w-full text-sm font-semibold text-ink">{m.editor.organize}</legend>
+        <label className="clear-both flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+          {m.editor.belongsTo}
+          <select className="field min-w-0 truncate font-normal" name="projectId" value={fields.projectId ?? ""} disabled={pending} onChange={event => updateTaskDraft(task.id, { projectId: event.target.value || null, stageId: null })}>
+            <option value="">{m.editor.standalone}</option>
+            {[false, true].map(course => {
+              const choices = projects.filter(project => project.course === course && (project.status !== "done" || project.id === baselineTask.projectId));
+              return choices.length > 0 && <optgroup key={String(course)} label={course ? m.projects.course : m.projects.regular}>
+                {choices.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </optgroup>;
+            })}
+          </select>
+        </label>
+        <div className={fields.projectId ? "grid grid-cols-2 items-start gap-3" : undefined}>
+          <CategoryPicker paired={Boolean(fields.projectId)} value={fields.categoryId} onChange={categoryId => updateTaskDraft(task.id, { categoryId })} disabled={pending} />
+          {fields.projectId && <label className="order-2 flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+          {m.projectLinks.stage}
+          <select className="field min-w-0 truncate font-normal" name="stageId" value={fields.stageId ?? ""} disabled={pending} onChange={event => updateTaskDraft(task.id, { stageId: event.target.value || null })}>
+            <option value="">{m.projectLinks.noStage}</option>
+            {project?.stages.map(stage => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+          </select>
+        </label>}
+        </div>
+        <div className="grid grid-cols-2 items-start gap-3">
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+          {m.editor.importance}
+          <select className="field min-w-0 truncate font-normal" name="important" value={fields.important === null ? "" : String(fields.important)} disabled={pending} onChange={event => updateTaskDraft(task.id, { important: event.target.value === "" ? null : event.target.value === "true" })}>
+            <option value="">{m.editor.notChosen}</option>
+            <option value="true">{m.matrix.important}</option>
+            <option value="false">{m.matrix.notImportant}</option>
+          </select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+          {m.editor.urgency}
+          <select className="field min-w-0 truncate font-normal" name="urgent" value={fields.urgent === null ? "" : String(fields.urgent)} disabled={pending} aria-describedby={urgencyHintId} onChange={event => updateTaskDraft(task.id, { urgent: event.target.value === "" ? null : event.target.value === "true" })}>
+            <option value="">{taskPriority({ important: null, urgent: null, dueDate: fields.dueDate }, liveToday).urgent ? m.editor.automaticUrgent : m.editor.automatic}</option>
+            <option value="true">{m.matrix.urgent}</option>
+            <option value="false">{m.matrix.notUrgent}</option>
+          </select>
+        </label>
+        <p id={urgencyHintId} className="sr-only">{m.matrix.automaticUrgency}</p>
+        </div>
+      </fieldset>
+
+      <div className="flex flex-col gap-2 border-t border-line pt-3">
             <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
               {m.taskItem.notes}
               <textarea
-                className="field min-h-11 max-h-40 resize-none overflow-y-auto font-normal [field-sizing:content]"
+                className="field min-h-24 max-h-60 resize-none overflow-y-auto font-normal [field-sizing:content]"
                 name="notes"
-                rows={1}
+                rows={3}
                 value={fields.notes}
                 onChange={(event) =>
                   updateTaskDraft(task.id, { notes: event.target.value })
@@ -408,7 +427,11 @@ export function TaskEditorForm({
                 maxLength={NOTES_MAX}
               />
             </label>
-          </div>
+          {creating ? <p className="text-sm text-muted">{m.calendarView.afterCreate}</p> : <>
+            <ChecklistEditor taskId={task.id} initialItems={task.checklist} />
+            <TaskFilesEditor taskId={task.id} initialCount={task.fileCount} />
+          </>}
+      </div>
       {formError && <ActionAlert error={formError} />}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -427,7 +450,7 @@ export function TaskEditorForm({
             {m.taskItem.close}
           </button>
         )}
-        <button type="submit" className="button button-primary" disabled={pending}>
+        <button type="submit" className="button button-primary grow sm:grow-0" disabled={pending}>
           {creating ? m.calendarView.createTask : m.taskItem.saveChanges}
         </button>
       </div>
@@ -507,6 +530,7 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
             badge={badge}
             metadata={(
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
+              {showProject && <ProjectLabel projectId={task.projectId} name={projectName} />}
               {task.repeatsWeekly && <RepeatMark />}
               <ChecklistMark items={task.checklist} />
               <TaskFilesMark count={task.fileCount} />
@@ -516,7 +540,6 @@ export function TaskItem({ task, today, actions, badge, reorder, showProject = t
                   <span aria-hidden="true">{formatShortTaskDate(task.plannedDate, today, locale)}</span>
                 </span>
               )}
-              {showProject && <ProjectLabel name={projectName} />}
               <CategoryLabel categoryId={task.categoryId} />
               {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
               {task.videoSeconds ? <span>{clock(task.videoSeconds)}</span> : task.durationMinutes ? (

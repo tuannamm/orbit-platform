@@ -168,7 +168,7 @@ function ReviewTaskRow({
         <span className="min-w-0 flex-1">
           <span className="block wrap-anywhere font-semibold leading-snug text-ink">{task.title}</span>
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
-            <ProjectLabel name={task.projectName} />
+            <ProjectLabel projectId={task.projectId} name={task.projectName} />
             <CategoryLabel categoryId={task.categoryId} />
             {task.repeatsWeekly && <RepeatMark />}
             <ChecklistMark items={task.checklist} />
@@ -840,7 +840,7 @@ function ReviewPlanning({
                           {!item.task.durationMinutes && <span className="text-quiet">{m.estimate.missing}</span>}
                         </div>
                       )}
-                      {item.kind === "task" && <ProjectLabel name={item.task.projectName} />}
+                      {item.kind === "task" && <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} />}
                       {item.kind === "event" && (item.event.repeatsWeekly || item.event.location) && (
                         <p className="mt-0.5 wrap-anywhere text-xs text-muted">
                           {item.event.repeatsWeekly && item.event.location
@@ -882,7 +882,7 @@ function ReviewPlanning({
               <li key={task.id} className="px-3 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="wrap-anywhere font-medium text-ink">{task.title}</p><ProjectLabel name={task.projectName} /><CategoryLabel categoryId={task.categoryId} />
+                    <p className="wrap-anywhere font-medium text-ink">{task.title}</p><ProjectLabel projectId={task.projectId} name={task.projectName} /><CategoryLabel categoryId={task.categoryId} />
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                       {task.repeatsWeekly && <RepeatMark />}
                       <ChecklistMark items={task.checklist} />
@@ -920,7 +920,7 @@ function ReviewPlanning({
           {inbox.map((task) => (
             <li key={task.id} className="flex items-center justify-between gap-3 px-3 py-3">
               <div className="min-w-0">
-                <p className="wrap-anywhere text-ink">{task.title}</p><ProjectLabel name={task.projectName} /><CategoryLabel categoryId={task.categoryId} />
+                <p className="wrap-anywhere text-ink">{task.title}</p><ProjectLabel projectId={task.projectId} name={task.projectName} /><CategoryLabel categoryId={task.categoryId} />
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                   {task.repeatsWeekly && <RepeatMark />}
                   <ChecklistMark items={task.checklist} />
@@ -964,7 +964,7 @@ function ReviewPlanning({
           {projectTasks.slice(0, 5).map(task => <li key={task.id} className="flex items-center justify-between gap-3 px-3 py-3">
             <div className="min-w-0">
               <p className="wrap-anywhere text-ink">{task.title}</p>
-              <ProjectLabel name={task.projectName} />
+              <ProjectLabel projectId={task.projectId} name={task.projectName} />
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
                 {task.repeatsWeekly && <RepeatMark />}
                 <ChecklistMark items={task.checklist} />
