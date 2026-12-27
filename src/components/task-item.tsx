@@ -435,17 +435,17 @@ export function TaskEditorForm({
             })}
           </select>
         </label>}
-        <div className={fields.projectId ? "clear-both grid grid-cols-2 items-start gap-3" : undefined}>
-          <CategoryPicker paired={Boolean(fields.projectId)} value={fields.categoryId} onChange={categoryId => updateTaskDraft(task.id, { categoryId })} disabled={pending} />
-          {fields.projectId && <label className="order-2 flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+        {!fields.projectId && (
+          <CategoryPicker value={fields.categoryId} onChange={categoryId => updateTaskDraft(task.id, { categoryId })} disabled={pending} />
+        )}
+        {project && project.stages.length > 0 && <label className="clear-both flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
           {m.projectLinks.stage}
           <select className="field min-w-0 truncate font-normal" name="stageId" value={fields.stageId ?? ""} disabled={pending} onChange={event => updateTaskDraft(task.id, { stageId: event.target.value || null })}>
             <option value="">{m.projectLinks.noStage}</option>
-            {project?.stages.map(stage => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+            {project.stages.map(stage => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
           </select>
         </label>}
-        </div>
-        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+        <label className="clear-both flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
           {m.matrix.title}
           <select className="field min-w-0 truncate font-normal" name="quadrant" disabled={pending}
             value={taskPriority(fields, liveToday).quadrant}
