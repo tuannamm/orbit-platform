@@ -85,7 +85,7 @@ function TimedItemRow({
               {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}
               {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
               {item.kind === "task" && <TaskFilesMark count={item.task.fileCount} />}
-              <CategoryLabel categoryId={categoryId} />
+              {(item.kind !== "task" || !item.task.videoSeconds) && <CategoryLabel categoryId={categoryId} />}
               {repeats && <span>{m.dayView.repeatsWeekly}</span>}
               {item.durationMinutes ? (
                 <span>
@@ -185,13 +185,15 @@ function TimedItemRow({
               />
               <button type="button" className="row-toggle" aria-label={isEditing ? m.dayView.close : item.title} aria-expanded={isEditing} onClick={() => void toggleEdit()}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
             </div>
-            {item.kind === "task" && item.task.videoSeconds && (
-              <LessonFooter seconds={item.task.videoSeconds} youtube={youtubeLink(drafts[key]?.kind === "task" ? drafts[key].fields.notes : item.task.notes)}>
-                <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} compact />
-              </LessonFooter>
-            )}
           </div>
         </div>
+        {item.kind === "task" && item.task.videoSeconds && (
+          <div className="col-span-2 sm:pl-[100px]">
+            <LessonFooter categoryId={categoryId} seconds={item.task.videoSeconds} youtube={youtubeLink(drafts[key]?.kind === "task" ? drafts[key].fields.notes : item.task.notes)}>
+              <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} compact />
+            </LessonFooter>
+          </div>
+        )}
       </div>
 
       <RowEditor open={isEditing}>

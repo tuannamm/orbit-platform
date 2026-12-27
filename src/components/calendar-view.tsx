@@ -12,7 +12,6 @@ import { CalendarDialog, type Editor } from "./calendar-add";
 import { SwipeRow } from "@/components/swipe-row";
 import { LessonFooter } from "./task-item";
 import { youtubeLink } from "@/lib/course";
-import { CategoryLabel } from "./category-label";
 import { ProjectLabel } from "./project-label";
 import { useProjectChoices } from "./project-store";
 import { RepeatMark } from "./repeat-mark";
@@ -308,7 +307,6 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
                           <ChecklistMark items={item.task.checklist} />
                           <TaskFilesMark count={item.task.fileCount} />
-                          <CategoryLabel category={color(item)} />
                           {item.startTime && <time>{item.startTime}</time>}
                           {item.endsNextDay && item.endTime && <span>{m.common.endsAt(item.endTime, true)}</span>}
                           {item.durationMinutes && <span>{formatHours(item.durationMinutes, locale)}</span>}
@@ -316,7 +314,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                       </span>
                       <span className="row-toggle"><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></span>
                     </button>
-                    <LessonFooter seconds={item.task.videoSeconds} youtube={youtubeLink(item.task.notes)}>
+                    <LessonFooter categoryId={item.categoryId} seconds={item.task.videoSeconds} youtube={youtubeLink(item.task.notes)}>
                       <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} compact />
                     </LessonFooter>
                   </div>

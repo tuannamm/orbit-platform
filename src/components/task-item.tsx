@@ -113,7 +113,7 @@ function YoutubeButton({ href, seconds }: { href: string; seconds?: number }) {
   const label = useMessages().projects.watchYoutube;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" aria-label={seconds ? `${label} · ${clock(seconds)}` : label} title={label}
-      className={`inline-flex h-11 shrink-0 items-center justify-center rounded-lg hover:bg-line ${seconds ? "gap-1.5 px-2 text-sm font-medium tabular-nums text-muted [&_svg]:w-5" : "w-11"}`}>
+      className={`inline-flex h-11 shrink-0 items-center justify-center rounded-lg hover:bg-line ${seconds ? "gap-1 px-1 text-xs font-medium tabular-nums text-muted sm:text-sm [&_svg]:w-5" : "w-11"}`}>
       <svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true">
         <rect y="1" width="26" height="18" rx="5" fill="#f03" />
         <path fill="white" d="M10.5 6v8l7-4z" />
@@ -123,14 +123,17 @@ function YoutubeButton({ href, seconds }: { href: string; seconds?: number }) {
   );
 }
 
-export function LessonFooter({ seconds, youtube, children }: {
-  seconds: number; youtube: string | null; children: React.ReactNode;
+export function LessonFooter({ seconds, youtube, categoryId, children }: {
+  seconds: number; youtube: string | null; categoryId?: string | null; children: React.ReactNode;
 }) {
   const m = useMessages();
   return <div className="col-span-2 col-start-2 flex min-w-0 items-center justify-between gap-2 pr-2 py-1 has-[a]:py-0">
-    <div className="min-w-0">{children}</div>
+    <div className="flex min-w-0 items-center gap-2 [&>span]:text-xs sm:[&>span]:text-sm [&>span:first-child:not(:last-child)]:max-w-[44%] [&>span:first-child:not(:last-child)]:shrink-0">
+      {categoryId && <CategoryLabel categoryId={categoryId} />}
+      {children}
+    </div>
     {youtube ? <YoutubeButton href={youtube} seconds={seconds} />
-      : <span className="text-sm text-muted tabular-nums" title={m.projects.videoTime}>{clock(seconds)}</span>}
+      : <span className="shrink-0 text-xs text-muted tabular-nums sm:text-sm" title={m.projects.videoTime}>{clock(seconds)}</span>}
   </div>;
 }
 
@@ -279,7 +282,7 @@ export function TaskEditorForm({
         onChange={event => updateTaskDraft(task.id, { title: event.target.value })} />
         : !inlineTitle && <ItemTitle open value={fields.title} savedValue={baselineTask.title} label={m.taskItem.title} onChange={title => updateTaskDraft(task.id, { title })} titleErrorVersion={stored?.titleErrorVersion} />}
       {!inlineTitle && task.videoSeconds && <div className="-mt-4">
-        <LessonFooter seconds={task.videoSeconds} youtube={youtube}>
+        <LessonFooter seconds={task.videoSeconds} youtube={youtube} categoryId={fields.categoryId}>
           <ProjectLabel projectId={fields.projectId} name={project?.name} compact />
         </LessonFooter>
       </div>}
@@ -562,7 +565,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
           <span aria-hidden="true">{doneElsewhere ? m.taskItem.plannedLabel(formatShortTaskDate(task.plannedDate, today, locale)) : formatShortTaskDate(task.plannedDate, today, locale)}</span>
         </span>
       )}
-      <CategoryLabel categoryId={task.categoryId} />
+      {(!lesson || !showProject) && <CategoryLabel categoryId={task.categoryId} />}
       {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
       {task.durationMinutes ? (
         <span>
@@ -621,7 +624,7 @@ export function TaskItem({ task, courseId, today, actions, badge, reorder, showP
           {!lesson && !editing && youtube && <YoutubeButton href={youtube} />}
           <button type="button" className="row-toggle" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         </div>
-        {task.videoSeconds && <LessonFooter seconds={task.videoSeconds} youtube={youtube}>
+        {task.videoSeconds && <LessonFooter seconds={task.videoSeconds} youtube={youtube} categoryId={showProject ? task.categoryId : null}>
           {showProject ? <ProjectLabel projectId={task.projectId} name={projectName} compact /> : metadata}
         </LessonFooter>}
       </div>
