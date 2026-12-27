@@ -6,9 +6,9 @@ import { clock as videoClock } from "@/lib/course";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { calendarTasks, cancelOccurrence, restoreOccurrence } from "@/app/actions";
+import { calendarTasks, cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
 import { CalendarAdd } from "./calendar-add";
 import { EventForm } from "@/components/event-form";
 import { SwipeRow } from "@/components/swipe-row";
@@ -40,6 +40,27 @@ import {
 type Editor = { item: Item } | { date: string; time?: string };
 const HOUR = 64;
 const weekStart = (date: string) => addDaysIso(date, -((parseIsoDate(date).dayOfWeek + 6) % 7));
+
+function AgendaCheckbox({ item }: { item: Item }) {
+  const m = useMessages();
+  const { notify } = useUndo();
+  const [pending, startTransition] = useTransition();
+  const [checked, setChecked] = useOptimistic(item.done);
+
+  function toggle() {
+    startTransition(async () => {
+      setChecked(!item.done);
+      const result = await callTaskAction(() => setTaskDone(item.id, !item.done), ACTION_ERROR.update);
+      if (!result.ok) notify(result.error, undefined, { unauthenticated: result.code === "unauthenticated" });
+      else if (result.reminderWarning) notify(m.actionAlert.reminderWarning);
+    });
+  }
+
+  return <label className="absolute left-3 top-0 flex h-11 w-[46px] cursor-pointer items-center justify-center">
+    <input type="checkbox" className="size-5 accent-accent" aria-label={m.taskItem.doneLabel(item.title)}
+      checked={checked} disabled={pending} onChange={toggle} />
+  </label>;
+}
 
 function CalendarDialog({ editor, today, close }: { editor: Editor; today: string; close: () => void }) {
   const m = useMessages();
@@ -306,6 +327,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
         <ul className="calendar-agenda-list">
           {entries.map((item) => {
             const meta = itemMeta(item);
+            const checkable = view === "month" && item.kind === "task";
             return (
               <SwipeRow
                 task={item.kind === "task" ? item.task : undefined}
@@ -317,6 +339,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                 onCancelOccurrence={() => void handleCancelOccurrence(item)}
                 className="calendar-agenda-item"
               >
+                {checkable && <AgendaCheckbox item={item} />}
                 <button
                   type="button"
                   className="calendar-agenda-row"
@@ -324,7 +347,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                   aria-label={itemLabel(item)}
                   onClick={() => setEditor({ item })}
                 >
-                  <time className="calendar-agenda-time">{item.startTime || "—"}</time>
+                  <time className={`calendar-agenda-time ${checkable && item.startTime ? "mt-8" : ""}`}>{item.startTime || (checkable ? "" : "—")}</time>
                   <span className={`calendar-agenda-bar ${item.done ? "is-done" : ""}`} aria-hidden="true" />
                   <span className="calendar-agenda-body">
                     <span className={`calendar-agenda-item-title ${item.done ? "is-done" : ""}`}>{item.title}</span>
