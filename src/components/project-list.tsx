@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useCategories } from "@/components/category-store";
+import { ProjectRows } from "@/components/project-rows";
 import { ProjectFormDialog } from "@/components/project-form-dialog";
 import { useUndo } from "@/components/undo-toast";
 import { formatShortTaskDate } from "@/lib/i18n/format";
@@ -63,7 +64,6 @@ function ProjectRow({
   const overdue = project.status === "active" && project.dueDate !== null && project.dueDate < today;
 
   return (
-    <li>
       <Link
         href={`/projects/${project.id}`}
         className="flex min-h-11 flex-col gap-1.5 px-3.5 py-2.5 transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
@@ -125,7 +125,6 @@ function ProjectRow({
           </div>
         )}
       </Link>
-    </li>
   );
 }
 
@@ -192,16 +191,7 @@ export function ProjectList({
                 {courses ? m.projects.noLearning : m.projects.noActive}
               </p>
             ) : (
-              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-                {active.map((project) => (
-                  <ProjectRow
-                    key={project.id}
-                    project={project}
-                    today={today}
-                    quiet={quietSet.has(project.id)}
-                  />
-                ))}
-              </ul>
+              <ProjectRows projects={active}>{project => <ProjectRow project={project} today={today} quiet={quietSet.has(project.id)} />}</ProjectRows>
             )}
           </section>
 
@@ -217,16 +207,7 @@ export function ProjectList({
                 <ChevronIcon expanded={pausedOpen} />
               </button>
               {pausedOpen && (
-                <ul className="mt-1.5 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-                  {paused.map((project) => (
-                    <ProjectRow
-                      key={project.id}
-                      project={project}
-                      today={today}
-                      quiet={false}
-                    />
-                  ))}
-                </ul>
+                <div className="mt-1.5"><ProjectRows projects={paused}>{project => <ProjectRow project={project} today={today} quiet={false} />}</ProjectRows></div>
               )}
             </section>
           )}
@@ -243,16 +224,7 @@ export function ProjectList({
                 <ChevronIcon expanded={doneOpen} />
               </button>
               {doneOpen && (
-                <ul className="mt-1.5 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-                  {done.map((project) => (
-                    <ProjectRow
-                      key={project.id}
-                      project={project}
-                      today={today}
-                      quiet={false}
-                    />
-                  ))}
-                </ul>
+                <div className="mt-1.5"><ProjectRows projects={done}>{project => <ProjectRow project={project} today={today} quiet={false} />}</ProjectRows></div>
               )}
             </section>
           )}

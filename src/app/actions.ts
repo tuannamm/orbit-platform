@@ -126,6 +126,10 @@ export async function updateProject(id: string, form: FormData) {
   return projectActions.updateProject(id, form);
 }
 
+export async function moveProject(id: string, position: number) {
+  return projectActions.moveProject(id, position);
+}
+
 export async function pauseProject(id: string) {
   return projectActions.pauseProject(id);
 }

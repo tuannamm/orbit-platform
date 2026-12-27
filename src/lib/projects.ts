@@ -288,6 +288,25 @@ export function createProjectActions(deps: {
         return undefined;
       });
     },
+    /** Position counts within the list the user sees: same kind and same status. */
+    moveProject(id: string, position: number) {
+      return change(async (tx, userId) => {
+        const row = await lock(tx, userId, id);
+        const group = await tx.select({ id: projects.id, position: projects.position }).from(projects)
+          .where(and(activeRows(userId), eq(projects.course, row.course), eq(projects.status, row.status)))
+          .orderBy(...projectOrder).for("update");
+        if (!Number.isInteger(position) || position < 0 || position >= group.length) throw new ValidationError("dataInvalid");
+        const order = group.filter(item => item.id !== row.id);
+        order.splice(position, 0, row);
+        // Reuse the positions this list already holds, so the other lists stay untouched.
+        let slot = -1;
+        for (const [index, item] of order.entries()) {
+          slot = Math.max(slot + 1, group[index].position);
+          if (item.position !== slot) await tx.update(projects).set({ position: slot }).where(eq(projects.id, item.id));
+        }
+        return undefined;
+      });
+    },
     pauseProject(id: string) { return status(id, "paused"); },
     reopenProject(id: string) { return status(id, "active"); },
     finishProject(id: string, choice?: OpenTaskChoice) { return close(id, false, choice); },

@@ -367,3 +367,27 @@ test("overview separates regular projects and scheduling preserves task identity
   ]);
   assert.deepEqual((await getOverview(x.b, at)).projects, []);
 });
+
+test("projects and courses keep separate orders and reject foreign or invalid moves", async t => {
+  const x = await setup(t);
+  const make = async (name: string, course = "") => data(await x.addProject(form({ name, course }))).project.id;
+  const names = async (course: boolean) => (await getProjects(x.a)).filter(p => p.course === course).map(p => p.name);
+  const c1 = await make("C1", "true"), b = await make("B");
+  await make("C2", "true");
+  const c = await make("C"), paused = await make("Paused");
+  assert((await x.pauseProject(paused)).ok);
+  assert((await x.moveProject(c, 0)).ok);
+  assert.deepEqual(await names(false), ["C", "Orbit", "B", "Paused"]);
+  assert((await x.moveProject(c, 2)).ok);
+  assert.deepEqual(await names(false), ["Orbit", "B", "C", "Paused"]);
+  assert((await x.moveProject(c1, 1)).ok);
+  assert.deepEqual(await names(true), ["C2", "C1"]);
+  assert.deepEqual(await names(false), ["Orbit", "B", "C", "Paused"]);
+  for (const position of [-1, 3, 0.5]) assert(!(await x.moveProject(b, position)).ok);
+  const foreign = createProjectActions({ getUser: async () => ({ id: x.b }), revalidate() {} });
+  assert(!(await foreign.moveProject(b, 0)).ok);
+  // Equal positions from older data still end up in the requested order.
+  await db.update(projects).set({ position: 0 }).where(eq(projects.userId, x.a));
+  assert((await x.moveProject(c, 1)).ok);
+  assert.equal((await names(false))[1], "C");
+});
