@@ -692,6 +692,7 @@ export const en = {
 
     clearDataFailed: "Could not clear your data. Try again.",
     dateRange: "Date range must contain between 1 and 42 days.",
+    taskProjectLocked: "This task already belongs to a project or course and cannot be moved.",
     projectInvalid: "Project or stage not found.",
     projectNameLength: "Use 1 to 80 characters for the name.",
     projectGoalLength: "Use at most 300 characters for the goal.",

@@ -694,6 +694,7 @@ export const vi: Messages = {
 
     clearDataFailed: "Không thể xóa dữ liệu. Hãy thử lại.",
     dateRange: "Khoảng ngày phải từ 1 đến 42 ngày.",
+    taskProjectLocked: "Không thể đổi dự án hoặc khóa học của việc đã được gán.",
     projectInvalid: "Không tìm thấy dự án hoặc giai đoạn.",
     projectNameLength: "Tên phải có từ 1 đến 80 ký tự.",
     projectGoalLength: "Mục tiêu không được quá 300 ký tự.",

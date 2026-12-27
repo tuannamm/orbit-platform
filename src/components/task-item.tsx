@@ -423,19 +423,19 @@ export function TaskEditorForm({
 
       <fieldset className="min-w-0 space-y-3 border-t border-line pt-3 [&_label]:font-medium [&_label]:text-muted">
         <legend className="float-left mb-2 w-full text-sm font-semibold text-ink">{m.editor.organize}</legend>
-        <label className="clear-both flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
+        {!baselineTask.projectId && <label className="clear-both flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
           {m.editor.belongsTo}
           <select className="field min-w-0 truncate font-normal" name="projectId" value={fields.projectId ?? ""} disabled={pending} onChange={event => updateTaskDraft(task.id, { projectId: event.target.value || null, stageId: null })}>
             <option value="">{m.editor.standalone}</option>
             {[false, true].map(course => {
-              const choices = projects.filter(project => project.course === course && (project.status !== "done" || project.id === baselineTask.projectId));
+              const choices = projects.filter(project => project.course === course && project.status !== "done");
               return choices.length > 0 && <optgroup key={String(course)} label={course ? m.projects.course : m.projects.regular}>
                 {choices.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
               </optgroup>;
             })}
           </select>
-        </label>
-        <div className={fields.projectId ? "grid grid-cols-2 items-start gap-3" : undefined}>
+        </label>}
+        <div className={fields.projectId ? "clear-both grid grid-cols-2 items-start gap-3" : undefined}>
           <CategoryPicker paired={Boolean(fields.projectId)} value={fields.categoryId} onChange={categoryId => updateTaskDraft(task.id, { categoryId })} disabled={pending} />
           {fields.projectId && <label className="order-2 flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
           {m.projectLinks.stage}

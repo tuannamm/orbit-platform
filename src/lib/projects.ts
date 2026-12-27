@@ -174,6 +174,7 @@ export async function assignment(tx: Tx, userId: string, patch: TaskPatch, exist
   if (!existing && patch.videoSeconds && !patch.projectId) throw new ValidationError("projectInvalid");
   if (patch.projectId === undefined && patch.stageId === undefined && !(patch.dueDate && existing?.projectId)) return {};
   const projectId = patch.projectId === undefined ? existing?.projectId ?? null : patch.projectId;
+  if (existing?.projectId && projectId !== existing.projectId) throw new ValidationError("taskProjectLocked");
   const stageId = patch.stageId !== undefined ? patch.stageId
     : projectId === existing?.projectId ? existing?.stageId ?? null : null;
   if (!projectId) {
