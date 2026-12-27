@@ -331,3 +331,13 @@ input[type="checkbox"]:not([role="switch"]):checked::after {
 @media (prefers-reduced-motion: reduce) {
   .row-editor, .row-editor-content, .row-chevron { transition: none; transform: none; }
 }
+
+.load-popover { margin: auto; }
+@supports (bottom: anchor(top)) {
+  .load-popover {
+    position-anchor: auto;
+    margin: 0;
+    inset: auto auto calc(anchor(top) + 4px) clamp(8px, calc(anchor(center) - 6.5rem), 100vw - 13rem - 8px);
+    position-try-fallbacks: flip-block;
+  }
+}

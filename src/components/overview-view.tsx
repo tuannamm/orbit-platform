@@ -1,4 +1,5 @@
 import { EmptyState } from "@/components/empty-state";
+import { parseIsoDate } from "@/lib/ui-dates";
 import { clock } from "@/lib/course";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { ProjectLabel } from "./project-label";
@@ -7,7 +8,7 @@ import { TaskFilesMark } from "./task-files";
 import Link from "next/link";
 import type { Category } from "@/lib/categories";
 import { topCategories, type Overview } from "@/lib/overview";
-import { formatCompactDate, formatDuration, formatScheduledDuration, formatDateCompact, formatTime } from "@/lib/i18n/format";
+import { formatCompactDate, formatDuration, formatHours, formatScheduledDuration, formatDateCompact, formatTime } from "@/lib/i18n/format";
 import { OverviewAddEvent } from "./overview-add-event";
 
 const dayHref = (date: string) => `/?date=${date}`;
@@ -26,7 +27,7 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
     return { ...row, name, color: category?.color ?? "slate" };
   });
   const categoryMax = Math.max(1, ...categoryRows.map((row) => row.totalMinutes));
-  const loadMax = Math.max(480, ...data.load.map((day) => day.minutes));
+  const loadMax = Math.max(4, ...data.load.map(day => Math.ceil(day.minutes / 120))) * 120;
   const hasLoad = data.load.some(day => day.taskCount > 0 || day.minutes > 0);
   const attentionCount = attention.overdueCount + attention.oldInboxCount + attention.quietProjects.length;
   const hasAttention = attentionCount > 0;
@@ -73,33 +74,50 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
 
           <section aria-labelledby="overview-load">
             <div className="bloc-heading-row"><h2 id="overview-load" className="bloc-heading">{m.overviewView.nextSevenDays}</h2></div>
-            {hasLoad ? <div className={`${surface} text-sm tabular-nums`}>
-              <div className="grid grid-cols-[1.3fr_.6fr_1fr_1fr] items-center gap-x-2 px-3 py-2 text-right text-xs text-muted">
-                <span className="text-left">{m.overviewView.day}</span>
+            {hasLoad ? <div className={`${surface} p-2 text-xs tabular-nums sm:p-4`}>
+              <div className="mb-2 flex items-center justify-between px-1 text-muted">
                 <span>{m.overviewView.taskCount}</span>
-                <span>{m.overviewView.total}</span>
-                <span>{m.projects.courses}</span>
+                <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-orange-500" />≥ {formatHours(480, locale)}</span>
               </div>
-              <ul className="divide-y divide-line" aria-describedby="overview-load-note">
-                {data.load.map(day => <li key={day.date}>
-                  <Link href={dayHref(day.date)} aria-current={day.date === data.today ? "date" : undefined}
-                    className="grid min-h-11 grid-cols-[1.3fr_.6fr_1fr_1fr] items-center gap-x-2 px-3 py-2 text-right text-xs hover:bg-surface-2 aria-[current=date]:bg-surface-2 sm:text-sm">
-                    <span className={`text-left ${day.date === data.today ? "font-semibold text-accent" : ""}`}>
-                      {day.date === data.today ? m.overviewView.today : formatCompactDate(day.date, locale, day.date)}
-                    </span>
-                    <span><span className="sr-only">{m.overviewView.taskCount} </span>{day.taskCount}</span>
-                    <span className={day.minutes >= 480 ? "text-warn-ink" : "font-medium"}>
-                      <span className="sr-only">{m.overviewView.total} </span>{formatScheduledDuration(day.minutes, locale, "compact")}
-                      {day.minutes >= 480 && <span className="block text-xs">{m.overviewView.veryBusy}</span>}
-                      <span aria-hidden="true" className="mt-1 block h-1 overflow-hidden rounded-full bg-line">
-                        <span className={`block h-full rounded-full ${day.minutes >= 480 ? "bg-warn-ink" : "bg-accent"}`} style={{ width: `${day.minutes / loadMax * 100}%` }} />
-                      </span>
-                    </span>
-                    <span className="text-muted"><span className="sr-only">{m.projects.courses} </span>{day.courseSeconds ? clock(day.courseSeconds) : "—"}</span>
-                  </Link>
-                </li>)}
-              </ul>
-              <p id="overview-load-note" className="border-t border-line px-3 py-2 text-xs text-muted">{m.overviewView.scheduledTimeHint}</p>
+              <div className="relative pl-8">
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-8 flex h-28 flex-col justify-between">
+                  {[loadMax, loadMax / 2, 0].map(minutes => <div key={minutes} className="flex h-0 items-center text-muted">
+                    <span className="w-8">{formatHours(minutes, locale, "compact")}</span>
+                    <span className="flex-1 border-t border-line" />
+                  </div>)}
+                </div>
+                <ul className="grid grid-cols-7">
+                  {data.load.map(day => {
+                    const today = day.date === data.today;
+                    const busy = day.minutes >= 480;
+                    const id = `load-${day.date}`;
+                    const duration = formatDuration(day.minutes, locale);
+                    const courseTime = day.courseSeconds ? clock(day.courseSeconds) : "—";
+                    return <li key={day.date} className="min-w-0">
+                      <button type="button" popoverTarget={id} aria-current={today ? "date" : undefined}
+                        aria-label={`${dayLabel(day.date)}, ${m.overviewView.taskCount} ${day.taskCount}, ${m.overviewView.total} ${duration}, ${m.projects.courses} ${courseTime}`}
+                        className="relative flex w-full cursor-pointer flex-col items-center rounded-lg pb-2 hover:bg-accent/10 aria-[current=date]:bg-accent/10 aria-[current=date]:text-accent">
+                        <span className={`h-8 pt-1 font-semibold ${day.taskCount ? "" : "text-muted"}`}>{day.taskCount}</span>
+                        <span className="flex h-28 w-full max-w-12 items-end px-1.5">
+                          <span className={`w-full rounded-t-sm ${busy ? "bg-orange-500" : "bg-accent"}`} style={{ height: `${day.minutes / loadMax * 100}%` }} />
+                        </span>
+                        <span className="mt-2 font-semibold">{m.dates.weekdaysShort[parseIsoDate(day.date).dayOfWeek]}</span>
+                        <span className="text-[10px] min-[390px]:text-xs">{formatDateCompact(day.date, day.date, locale)}</span>
+                      </button>
+                      <div id={id} popover="auto" className="load-popover w-52 rounded-xl border border-line bg-surface p-3 text-sm text-ink shadow-xl">
+                        <Link href={dayHref(day.date)} className="mb-2 flex items-center justify-between font-semibold text-accent">
+                          {dayLabel(day.date)} <span aria-hidden="true">→</span>
+                        </Link>
+                        <dl className="grid grid-cols-[1fr_auto] gap-y-1 text-right tabular-nums [&>dt]:text-left [&>dt]:text-muted">
+                          <dt>{m.overviewView.taskCount}</dt><dd>{day.taskCount}</dd>
+                          <dt>{m.overviewView.total}</dt><dd className={busy ? "text-warn-ink" : ""}>{duration}</dd>
+                          <dt>{m.projects.courses}</dt><dd>{courseTime}</dd>
+                        </dl>
+                      </div>
+                    </li>;
+                  })}
+                </ul>
+              </div>
             </div> : <EmptyState compact label={m.overviewView.noScheduledTime} />}
           </section>
         <div className="grid items-start gap-5 lg:grid-cols-2 lg:gap-6">
