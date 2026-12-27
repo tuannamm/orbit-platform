@@ -97,7 +97,7 @@ export function CalendarAdd({ rows, date, time, today, close, appointment }: {
     calendarTask(projectId, taskId).catch(() => null).then(item => {
       if (stale) return;
       if (item) {
-        picker.current?.closest("dialog")?.scrollTo(0, 0);
+        picker.current?.closest("dialog, [role=tabpanel]")?.scrollTo(0, 0);
         openTask(item, today);
         updateTaskDraft(item.id, { plannedDate: date, ...(time && { startTime: time }) });
       }
@@ -144,7 +144,7 @@ export function CalendarAdd({ rows, date, time, today, close, appointment }: {
     </div>}
     <div className="sticky top-0 z-10 flex items-center gap-1 bg-surface py-1">
       <input type="search" className="field min-w-0" aria-label={m.calendarView.search} placeholder={m.calendarView.search}
-        value={query} onChange={event => { setQuery(event.target.value); setLimit(30); event.currentTarget.closest("dialog")?.scrollTo(0, 0); }} />
+        value={query} onChange={event => { setQuery(event.target.value); setLimit(30); event.currentTarget.closest("dialog, [role=tabpanel]")?.scrollTo(0, 0); }} />
       <button type="button" className="button button-quiet border-0 px-2" onClick={close}>{m.projects.cancel}</button>
     </div>
     {(rows === null || task === null) && <p role="alert">{m.errors.projectInvalid}</p>}
@@ -159,7 +159,7 @@ export function CalendarAdd({ rows, date, time, today, close, appointment }: {
             onClick={event => {
               setExpanded(open ? "" : project.id);
               setLimit(30);
-              event.currentTarget.closest("dialog")?.scrollTo(0, 0);
+              event.currentTarget.closest("dialog, [role=tabpanel]")?.scrollTo(0, 0);
             }}>
             <span className="truncate">{project.name}</span>
             <span className="ml-auto text-xs font-normal tabular-nums text-muted">{matches.length}</span>

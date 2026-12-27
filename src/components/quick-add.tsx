@@ -180,7 +180,7 @@ export function QuickAdd({ today }: { today: string }) {
       <svg className="size-8 rounded-full bg-accent p-1 shadow-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
     </button>
     <dialog ref={dialog} aria-label={m.quickAdd.add}
-      className="m-auto max-h-[90dvh] w-[min(94vw,28rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink backdrop:bg-black/50 [&>[role=tablist]]:m-3 [&>[role=tablist]]:mb-4"
+      className="m-auto h-[min(90dvh,30rem)] w-[min(94vw,28rem)] grid-rows-[auto_minmax(0,1fr)] overflow-clip open:grid [&>[role=tabpanel]]:overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink backdrop:bg-black/50 [&>[role=tablist]]:m-3 [&>[role=tablist]]:mb-4"
       onClose={() => { setDate(null); setTab("quick-task"); }}
       onCancel={event => {
         const cancel = event.currentTarget.querySelector<HTMLButtonElement>("[data-close-task]");
@@ -190,7 +190,6 @@ export function QuickAdd({ today }: { today: string }) {
       <PageTabs label={m.quickAdd.add} local={{ id: tab, select: id => {
         if (pending) return;
         setTab(id);
-        dialog.current?.scrollTo(0, 0);
       } }} tabs={[
         { id: "quick-task", label: m.calendarView.newTask, content: quickForm },
         { id: "quick-project", label: m.quickAdd.projects, content: date && <ProjectPicker date={date} today={today} close={close} /> },
