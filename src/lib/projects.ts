@@ -152,7 +152,7 @@ function findStage(rows: Stage[], id: string) {
 
 export async function assignment(tx: Tx, userId: string, patch: TaskPatch, existing?: Task) {
   if (!existing && patch.videoSeconds && !patch.projectId) throw new ValidationError("projectInvalid");
-  if (patch.projectId === undefined && patch.stageId === undefined) return {};
+  if (patch.projectId === undefined && patch.stageId === undefined && !(patch.dueDate && existing?.projectId)) return {};
   const projectId = patch.projectId === undefined ? existing?.projectId ?? null : patch.projectId;
   const stageId = patch.stageId !== undefined ? patch.stageId
     : projectId === existing?.projectId ? existing?.stageId ?? null : null;
@@ -162,11 +162,12 @@ export async function assignment(tx: Tx, userId: string, patch: TaskPatch, exist
   }
   const project = await lock(tx, userId, projectId);
   if (!existing && patch.videoSeconds && !project.course) throw new ValidationError("projectInvalid");
+  const deadline = project.course ? { dueDate: null } : {};
+  if (existing?.projectId === projectId && existing.stageId === stageId) return deadline;
   if (stageId) findStage(await stageList(tx, projectId), stageId);
-  if (existing?.projectId === projectId && existing.stageId === stageId) return {};
   const [last] = await tx.select({ position: max(tasks.projectPosition) }).from(tasks)
     .where(and(eq(tasks.projectId, projectId), stageId ? eq(tasks.stageId, stageId) : isNull(tasks.stageId)));
-  return { projectId, stageId, projectPosition: (last.position ?? -1) + 1,
+  return { ...deadline, projectId, stageId, projectPosition: (last.position ?? -1) + 1,
     ...(!existing && patch.categoryId === undefined && { categoryId: project.categoryId }) };
 }
 

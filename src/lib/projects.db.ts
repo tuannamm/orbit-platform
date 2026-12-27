@@ -282,6 +282,24 @@ test("task reassignment preserves its own category and rejects foreign and delet
   assert.equal((await getProjects(x.b))[0].id, destination.id);
 });
 
+test("course tasks ignore deadlines on creation, edits and reassignment while keeping planned dates", async t => {
+  const x = await setup(t);
+  const { project } = data(await x.addProject(form({ name: "Course", course: "true", dueDate: today })));
+  const id = await x.add({ projectId: project.id, stageId: "", dueDate: today, plannedDate: today });
+  assert.equal((await x.read(id)).dueDate, null);
+  assert((await x.updateTask(id, form({ dueDate: today }))).ok);
+  assert.equal((await x.read(id)).dueDate, null);
+  const moved = await x.add({ dueDate: today, plannedDate: today });
+  assert.equal((await x.read(moved)).dueDate, today);
+  assert((await x.updateTask(moved, form({ projectId: project.id }))).ok);
+  const row = await x.read(moved);
+  assert.equal(row.dueDate, null);
+  assert.equal(row.plannedDate, today);
+  assert.equal((await getProject(x.a, project.id))?.dueDate, today);
+  assert((await x.updateTask(moved, form({ projectId: x.id, dueDate: today }))).ok);
+  assert.equal((await x.read(moved)).dueDate, today);
+});
+
 test("course imports are atomic and video tasks retain exact seconds through edits", async t => {
   const x = await setup(t);
   const create = (seconds: number) => x.addProject(form({ name: "Videos", course: "true", lessons: JSON.stringify([

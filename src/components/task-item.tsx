@@ -181,7 +181,7 @@ export function TaskEditorForm({
 
   const liveToday = localDate();
   const dateConflict = Boolean(
-    fields.plannedDate && fields.dueDate && fields.plannedDate > fields.dueDate,
+    !project?.course && fields.plannedDate && fields.dueDate && fields.plannedDate > fields.dueDate,
   );
 
   async function submitUpdate() {
@@ -275,7 +275,7 @@ export function TaskEditorForm({
           </span>}
           {youtube && <span className="-my-3 inline-flex self-center"><YoutubeButton href={youtube} /></span>}
         </legend>
-        <div className="grid grid-cols-2 items-start gap-3">
+        <div className={`grid grid-cols-2 items-start gap-3 ${project?.course ? "[&>:first-child]:col-span-2" : ""}`}>
             <DatePickerField
               name="plannedDate"
               label={m.taskItem.plannedDay}
@@ -290,7 +290,7 @@ export function TaskEditorForm({
                 })
               }
             />
-            <DatePickerField
+            {!project?.course && <DatePickerField
               name="dueDate"
               label={m.taskItem.dueDate}
               title={m.taskItem.chooseDueDate}
@@ -298,7 +298,7 @@ export function TaskEditorForm({
               today={today}
               loadCounts={loadMonthCountsClient}
               onChange={(next) => updateTaskDraft(task.id, { dueDate: next })}
-            />
+            />}
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
               {m.taskItem.startTime}
               <input

@@ -255,7 +255,7 @@ async function lockActiveProject(tx: Tx, userId: string, projectId: string) {
   const valid = parseProjectId(projectId);
   if (!valid) throw new ValidationError("projectInvalid");
   const [project] = await tx
-    .select({ id: projects.id })
+    .select({ id: projects.id, course: projects.course })
     .from(projects)
     .where(and(eq(projects.id, valid), eq(projects.userId, userId), isNull(projects.deletedAt)))
     .for("update");
@@ -315,8 +315,9 @@ export function createSeriesActions(deps: {
             if (fieldSet.has("categoryId")) {
               await checkCategory(tx, user.id, source.categoryId);
             }
+            let targetIsCourse = false;
             if ((fieldSet.has("projectId") || fieldSet.has("stageId")) && source.projectId) {
-              await lockActiveProject(tx, user.id, source.projectId);
+              targetIsCourse = (await lockActiveProject(tx, user.id, source.projectId)).course;
               if (source.stageId) await checkStageInProject(tx, source.projectId, source.stageId);
             }
 
@@ -400,6 +401,7 @@ export function createSeriesActions(deps: {
                     const targetStageId = source.projectId ? source.stageId : null;
                     if (row.projectId !== targetProjectId || row.stageId !== targetStageId) {
                       patch.projectId = targetProjectId;
+                      if (targetIsCourse) patch.dueDate = null;
                       patch.stageId = targetStageId;
                       patch.projectPosition = await nextProjectPosition(tx, targetProjectId, targetStageId);
                     }
