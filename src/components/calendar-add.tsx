@@ -2,7 +2,7 @@
 
 import { EmptyState } from "@/components/empty-state";
 import { useEffect, useRef, useState } from "react";
-import { calendarTask, calendarTasks } from "@/app/actions";
+import { calendarTask, type calendarTasks } from "@/app/actions";
 import type { Task } from "@/db/schema";
 import { clock } from "@/lib/course";
 import { formatCompactDate, formatTime } from "@/lib/i18n/format";
@@ -18,7 +18,8 @@ function searchable(text: string) {
 
 type Choices = Awaited<ReturnType<typeof calendarTasks>>;
 
-export function CalendarAdd({ date, time, today, close, appointment }: {
+export function CalendarAdd({ rows, date, time, today, close, appointment }: {
+  rows: Choices;
   date: string; time?: string; today: string; close: () => void; appointment: () => void;
 }) {
   const m = useMessages();
@@ -27,7 +28,6 @@ export function CalendarAdd({ date, time, today, close, appointment }: {
   const picker = useRef<HTMLDivElement>(null);
   const [creating, setCreating] = useState(false);
   const projects = useProjectChoices();
-  const [rows, setRows] = useState<Choices>();
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState("");
   const [limit, setLimit] = useState(30);
@@ -40,14 +40,6 @@ export function CalendarAdd({ date, time, today, close, appointment }: {
     important: null, urgent: null, projectId: null, stageId: null, projectPosition: 0,
     categoryId: null, categoryUndoId: null, seriesId: null, seriesDate: null,
   }));
-
-  useEffect(() => {
-    let stale = false;
-    calendarTasks().catch(() => null).then(result => {
-      if (!stale) setRows(result);
-    });
-    return () => { stale = true; };
-  }, []);
 
   useEffect(() => {
     if (!selection) return;
@@ -108,7 +100,6 @@ export function CalendarAdd({ date, time, today, close, appointment }: {
       <button type="button" className="button button-quiet border-0 px-2" onClick={close}>{m.projects.cancel}</button>
     </div>
     {(rows === null || task === null) && <p role="alert">{m.errors.projectInvalid}</p>}
-    {rows === undefined && <p className="py-3 text-sm text-muted" role="status">{m.AppProjectsLoading.loading}</p>}
     {rows && !groups.length && <EmptyState label={m.calendarView.noOpen} />}
     <fieldset className="min-w-0 divide-y divide-line" disabled={!!selection} aria-busy={!!selection}>
       {groups.map(({ project, matches }) => {

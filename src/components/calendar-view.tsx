@@ -8,7 +8,7 @@ import { useLocale, useMessages } from "@/lib/i18n/provider";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { cancelOccurrence, restoreOccurrence } from "@/app/actions";
+import { calendarTasks, cancelOccurrence, restoreOccurrence } from "@/app/actions";
 import { CalendarAdd } from "./calendar-add";
 import { EventForm } from "@/components/event-form";
 import { SwipeRow } from "@/components/swipe-row";
@@ -49,8 +49,23 @@ function CalendarDialog({ editor, today, close }: { editor: Editor; today: strin
   const { registerMounted } = useDraftStore();
   const item = "item" in editor ? editor.item : null;
   const key = item ? (item.kind === "task" ? taskDraftKey(item.id) : eventDraftKey(item.id)) : null;
-  useEffect(() => { dialog.current?.showModal(); }, []);
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof calendarTasks>>>();
+  useEffect(() => {
+    if (item) return;
+    let stale = false;
+    calendarTasks().catch(() => null).then(result => {
+      if (!stale) setRows(result);
+    });
+    return () => { stale = true; };
+  }, [item]);
+  const waiting = !item && rows === undefined;
+  useEffect(() => {
+    if (!waiting) dialog.current?.showModal();
+  }, [waiting]);
   useEffect(() => key ? registerMounted(key) : undefined, [key, registerMounted]);
+  if (waiting) return <div role="status" className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1 bg-accent motion-safe:animate-pulse">
+    <span className="sr-only">{m.AppProjectsLoading.loading}</span>
+  </div>;
   const adding = "date" in editor && !appointment;
   const heading = adding ? m.calendarView.add + " · " + formatCalendarDayHeading(editor.date, today, locale) + (editor.time ? " · " + formatTime(editor.time, locale) : "")
     : item?.kind === "task" ? m.calendarView.editTask : item ? m.calendarView.editAppointment : m.calendarView.addAppointment;
@@ -61,7 +76,7 @@ function CalendarDialog({ editor, today, close }: { editor: Editor; today: strin
     else close();
   }} className="m-auto max-h-[90dvh] w-[min(95vw,720px)] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-ink backdrop:bg-black/50">
     <h2 className="px-4 pt-4 text-lg font-semibold">{heading}</h2>
-    {item?.kind === "task" ? <TaskEditorForm task={item.task} today={today} onSaved={close} onDeleted={close} onCancel={close} /> : item?.kind === "event" ? <EventForm event={item.event} initialDate={item.date} today={today} onDone={close} onCancel={close} /> : adding ? <CalendarAdd date={editor.date} time={editor.time} today={today} close={close} appointment={() => setAppointment(true)} /> : "date" in editor ? <EventForm initialDate={editor.date} initialStartTime={editor.time ?? "09:00"} today={today} onDone={close} onCancel={close} /> : null}
+    {item?.kind === "task" ? <TaskEditorForm task={item.task} today={today} onSaved={close} onDeleted={close} onCancel={close} /> : item?.kind === "event" ? <EventForm event={item.event} initialDate={item.date} today={today} onDone={close} onCancel={close} /> : adding ? <CalendarAdd rows={rows ?? null} date={editor.date} time={editor.time} today={today} close={close} appointment={() => setAppointment(true)} /> : "date" in editor ? <EventForm initialDate={editor.date} initialStartTime={editor.time ?? "09:00"} today={today} onDone={close} onCancel={close} /> : null}
   </dialog>;
 }
 
@@ -118,8 +133,12 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
       item.kind === "task" && item.task.projectName ? `${projects.find(project => project.id === item.task.projectId)?.course ? m.projects.course : m.projects.regular}: ${item.task.projectName}` : null,
     ].filter(Boolean).join(", ");
   };
-  function navigate(nextDate: string, nextView = view) { router.push(`/calendar?view=${nextView}&date=${nextDate}`); }
+  function navigate(nextDate: string, nextView = view) {
+    setEditor(null);
+    router.push(`/calendar?view=${nextView}&date=${nextDate}`);
+  }
   function selectDay(nextDate: string) {
+    setEditor(null);
     window.history.replaceState(null, "", `/calendar?view=month&date=${nextDate}`);
   }
   function shift(n: number) {
@@ -333,7 +352,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
   const fullHeading = calendarHeading(headingFrom, headingTo, today, view, locale, false);
   const shortHeading = calendarHeading(headingFrom, headingTo, today, view, locale, true);
 
-  return <section ref={screen} aria-label={m.calendarView.title} className={`calendar-screen ${view === "month" ? "is-month" : "is-week"}`}>
+  return <section ref={screen} onKeyDown={event => { if (event.key === "Escape" && !screen.current?.querySelector("dialog[open]")) setEditor(null); }} aria-label={m.calendarView.title} className={`calendar-screen ${view === "month" ? "is-month" : "is-week"}`}>
     <header className="calendar-toolbar">
       <h1 className="sr-only">{m.calendarView.title}</h1>
       <h2 className="calendar-heading">
