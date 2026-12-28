@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getMessages } from "@/lib/i18n/server";
+import { getDay } from "@/lib/day";
+import { dayTabContents } from "@/lib/day-tabs";
+import { requireUser } from "@/lib/session";
+import { localDate } from "@/lib/tasks";
+import { formatCompactDate, formatScheduledDuration } from "@/lib/i18n/format";
+import { getLocale, getMessages } from "@/lib/i18n/server";
 
 export const metadata = { title: "Orbit" };
 
@@ -14,7 +19,14 @@ export default async function OrbitHome({ searchParams }: PageProps<"/">) {
   }
   if (day.size) redirect(`/plan?${day}`);
 
-  const { launcher } = await getMessages();
+  const now = new Date();
+  const today = localDate(now);
+  const user = await requireUser();
+  const [data, locale, m] = await Promise.all([getDay(user.id, today, now), getLocale(), getMessages()]);
+  const { doneOfDay, all } = dayTabContents(data);
+  const progress = all ? doneOfDay / all : 0;
+  const scheduled = formatScheduledDuration(data.totals.durationMinutes + data.totals.travelMinutes, locale);
+
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-5 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(4rem+env(safe-area-inset-bottom))]">
       <h1 className="mb-8 flex items-center justify-center gap-2.5 text-3xl font-semibold tracking-tight">
@@ -25,37 +37,43 @@ export default async function OrbitHome({ searchParams }: PageProps<"/">) {
         </svg>
         Orbit
       </h1>
-      <Link href="/plan" className="group relative isolate overflow-hidden rounded-3xl bg-[#10594f] p-5 text-white transition-colors hover:bg-[#106458] sm:p-7">
-        <svg aria-hidden="true" viewBox="0 0 240 240" className="absolute top-1/2 -right-14 -z-10 w-[65%] -translate-y-1/2 text-[#86ecda] sm:right-[-2rem]" fill="none" stroke="currentColor">
-          {[44, 74, 105].map(r => <circle key={r} cx="120" cy="120" r={r} opacity=".32"/>)}
-          <circle cx="120" cy="120" r="16" fill="currentColor"/>
-          <circle cx="120" cy="46" r="6" fill="currentColor"/>
-          <circle cx="57" cy="204" r="4" fill="currentColor"/>
-        </svg>
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="mb-4 size-12 rounded-2xl bg-[#96efdc] p-2.5 text-[#103b35]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="5" width="18" height="16" rx="4"/><path d="M8 3v4m8-4v4M8 14l3 3 5-6"/>
-        </svg>
-        <h2 className="text-2xl font-semibold">Plan</h2>
-        <p className="mt-1 max-w-[68%] text-sm text-pretty text-[#defaf4]">{launcher.plan}</p>
-        <span className="mt-6 inline-flex min-h-11 items-center gap-3 rounded-full bg-white px-4 text-sm font-semibold text-[#103b35]">
-          {launcher.open}
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>
-        </span>
+      <Link href="/plan" className="flex items-center justify-between gap-2 rounded-3xl bg-[#10594f] p-4 min-[375px]:p-5 text-white transition-colors hover:bg-[#106458] sm:p-7">
+        <div>
+          <h2 className="text-lg font-semibold">{m.dayTabs.today}</h2>
+          <time dateTime={today} className="text-sm text-[#b7e6dd]">{formatCompactDate(today, locale, today)}</time>
+          <dl className="mt-5 flex flex-wrap gap-x-3 min-[375px]:gap-x-5 gap-y-2 sm:gap-x-9">
+            {[[m.dayTabs.completed, `${doneOfDay}/${all}`], [m.dayTabs.scheduled, scheduled]].map(([label, value]) => (
+              <div key={label} className="flex flex-col-reverse gap-1">
+                <dt className="text-xs text-[#c2eee5]">{label}</dt>
+                <dd className="text-lg font-semibold tabular-nums sm:text-xl">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div aria-hidden="true" className="relative grid size-16 min-[350px]:size-20 shrink-0 place-items-center min-[375px]:size-24 sm:size-28">
+          <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" fill="none" strokeWidth="8">
+            <circle cx="50" cy="50" r="44" stroke="#ffffff24"/>
+            {progress > 0 && <circle cx="50" cy="50" r="44" pathLength="1" stroke="#96efdc" strokeLinecap="round" strokeDasharray={`${progress} 1`} />}
+          </svg>
+          <span className="text-lg font-semibold">{all ? Math.round(progress * 100) + "%" : "—"}</span>
+        </div>
       </Link>
-      <section className="mt-7">
-        <h2 className="mb-3 text-sm font-medium text-muted">{launcher.soon}</h2>
-        <ul className="grid grid-cols-2 gap-3">
-          {[
-            { name: "Notes", color: "bg-[var(--cat-violet-soft)] text-[var(--cat-violet)]", path: "M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 18v-6h6M8 8h8M8 12h4" },
-            { name: "Money", color: "bg-[var(--cat-orange-soft)] text-[var(--cat-orange)]", path: "M20 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15v12H5a2 2 0 0 1-2-2V6m17 6h-5v4h5" },
-          ].map(app => (
-            <li key={app.name} className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-3 font-medium sm:gap-4 sm:p-5">
-              <svg aria-hidden="true" viewBox="0 0 24 24" className={`size-9 rounded-xl p-2 ${app.color}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={app.path}/></svg>
-              {app.name}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ul aria-label={m.launcher.apps} className="mt-8 grid grid-cols-3 gap-2">
+        {[
+          { name: "Plan", href: "/plan", color: "bg-[#96efdc] text-[#103b35]", path: "M7 5h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4Zm1-2v4m8-4v4M8 14l3 3 5-6" },
+          { name: "Notes", color: "bg-[var(--cat-violet-soft)] text-[var(--cat-violet)]", path: "M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 18v-6h6M8 8h8M8 12h4" },
+          { name: "Money", color: "bg-[var(--cat-orange-soft)] text-[var(--cat-orange)]", path: "M20 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15v12H5a2 2 0 0 1-2-2V6m17 6h-5v4h5" },
+        ].map(app => {
+          const icon = <>
+            <svg aria-hidden="true" viewBox="0 0 24 24" className={`mx-auto mb-2 size-16 rounded-[1.2rem] p-4 sm:size-18 ${app.color}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={app.path}/></svg>
+            {app.name}
+          </>;
+          return <li key={app.name} className="text-center text-sm font-medium">
+            {app.href ? <Link href={app.href} className="block rounded-xl hover:text-accent">{icon}</Link> :
+              <>{icon}<span className="mt-1 block text-xs font-normal text-muted">{m.launcher.soon}</span></>}
+          </li>;
+        })}
+      </ul>
     </main>
   );
 }
