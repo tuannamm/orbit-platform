@@ -411,7 +411,7 @@ export function DayView({
         : name === "schedule"
           ? rawTab === "schedule" ? "" : rawTab === "overview" ? "hidden min-[960px]:block" : "hidden"
           : rawTab === name ? "" : "hidden";
-  const hrefForDate = (date: string) => `/?date=${date}&tab=${tab}`;
+  const hrefForDate = (date: string) => `/plan?date=${date}&tab=${tab}`;
   const prevHref = hrefForDate(addDaysIso(data.date, -1));
   const nextHref = hrefForDate(addDaysIso(data.date, 1));
 

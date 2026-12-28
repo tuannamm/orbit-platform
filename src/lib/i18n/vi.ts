@@ -349,6 +349,7 @@ export const vi: Messages = {
     signingIn: "Đang đăng nhập…",
     signIn: "Đăng nhập",
   },
+  launcher: { apps: "Ứng dụng Orbit", plan: "Việc, lịch và dự án", soon: "Sắp ra mắt", open: "Mở Plan" },
   nav: {
     overview: "Tổng quan",
     overviewShort: "T.quan",

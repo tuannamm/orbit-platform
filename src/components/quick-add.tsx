@@ -171,7 +171,7 @@ export function QuickAdd({ today }: { today: string }) {
   return <>
     <button type="button" className="quick-add-trigger fixed right-4 z-30 size-11 cursor-pointer items-center justify-center rounded-full text-on-accent opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 active:opacity-100 lg:right-6"
       aria-label={m.quickAdd.add} aria-haspopup="dialog" onClick={() => {
-        const day = pathname === "/" ? resolveActiveDate(new URLSearchParams(window.location.search).get("date") ?? undefined, today) : null;
+        const day = pathname === "/plan" ? resolveActiveDate(new URLSearchParams(window.location.search).get("date") ?? undefined, today) : null;
         setDate(day ?? today);
         if (!title && !startTime && !categoryId) setPlannedDate(day);
         dialog.current?.showModal();

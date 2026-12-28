@@ -273,7 +273,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
           <h3 className="calendar-agenda-title" aria-live="polite">{formatCalendarDayHeading(day, today, locale)}</h3>
           <div className="calendar-agenda-sub">
             <span className="calendar-agenda-count">{m.common.items(entries.length)}</span>
-            <Link href={`/?date=${day}`} prefetch={false} className="calendar-agenda-link">{m.calendarView.openInToday} →</Link>
+            <Link href={`/plan?date=${day}`} prefetch={false} className="calendar-agenda-link">{m.calendarView.openInToday} →</Link>
           </div>
         </div>
         <button type="button" className="calendar-agenda-add" aria-label={m.calendarView.add} onClick={() => setEditor({ date: day })}><svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
@@ -363,7 +363,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
         <span className="calendar-heading-full">{fullHeading}</span>
         <span className="calendar-heading-short">{shortHeading}</span>
       </h2>
-      {view === "month" && <Link href={`/?date=${selectedDate}`} prefetch={false} className="hidden min-h-11 items-center text-sm font-medium text-accent min-[960px]:inline-flex">
+      {view === "month" && <Link href={`/plan?date=${selectedDate}`} prefetch={false} className="hidden min-h-11 items-center text-sm font-medium text-accent min-[960px]:inline-flex">
         {m.calendarView.openInToday} →
       </Link>}
       <button type="button" className="calendar-icon" aria-label={view === "week" ? m.calendarView.previousRange : m.calendarView.previousMonth} onClick={() => shift(-1)}><svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg></button>

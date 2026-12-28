@@ -588,7 +588,7 @@ export function ReviewFlow({
               {m.reviewFlow.planningTitle}
             </button>
           </div>
-          <Link className="mx-auto flex min-h-11 w-fit items-center rounded-lg px-4 text-sm font-medium text-muted hover:text-ink" href="/">
+          <Link className="mx-auto flex min-h-11 w-fit items-center rounded-lg px-4 text-sm font-medium text-muted hover:text-ink" href="/plan">
             {m.reviewFlow.backToToday}
           </Link>
         </>
@@ -623,7 +623,7 @@ export function ReviewFlow({
                 {m.reviewFlow.closed(formatShortTaskDate(review.reviewDay, review.reviewDay, locale))}
               </p>
             </div>
-            <Link className="button button-quiet" href="/">
+            <Link className="button button-quiet" href="/plan">
               {m.reviewFlow.backToToday}
             </Link>
           </header>

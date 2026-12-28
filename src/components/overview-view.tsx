@@ -11,7 +11,7 @@ import { topCategories, type Overview } from "@/lib/overview";
 import { formatCompactDate, formatDuration, formatHours, formatScheduledDuration, formatDateCompact, formatTime } from "@/lib/i18n/format";
 import { OverviewAddEvent } from "./overview-add-event";
 
-const dayHref = (date: string) => `/?date=${date}`;
+const dayHref = (date: string) => `/plan?date=${date}`;
 const linkClass = "inline-flex min-h-11 items-center rounded text-sm font-medium text-accent hover:underline";
 const surface = "rounded-xl border border-line bg-surface";
 

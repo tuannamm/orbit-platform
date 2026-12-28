@@ -13,7 +13,7 @@ const links = [
   { href: "/overview", label: "overview" as const, icon: <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7" /></svg> },
   { href: "/calendar", label: "calendar" as const, icon: <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> },
   {
-    href: "/",
+    href: "/plan",
     label: "today" as const,
     icon: (
       <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
@@ -83,8 +83,11 @@ export function TopNav() {
   return (
     <header data-keep-editors="" className="border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex min-h-14 max-w-[1180px] flex-wrap items-center justify-between gap-3 px-4">
-        <Link href="/" className="flex min-h-11 items-center text-lg font-semibold tracking-tight text-ink">
-          Orbit
+        <Link href="/" aria-label={m.launcher.apps} className="flex min-h-11 items-center gap-2 text-lg font-semibold tracking-tight text-ink">
+          <svg aria-hidden="true" className="size-5 text-accent" viewBox="0 0 20 20" fill="currentColor">
+            {[1, 11].flatMap(x => [1, 11].map(y => <rect key={x + "-" + y} x={x} y={y} width="7" height="7" rx="2" />))}
+          </svg>
+          Orbit Plan
         </Link>
         <div className="flex shrink-0 items-center gap-2">
           <nav aria-label={m.nav.mainNavigation} className="hidden items-center gap-1 lg:flex">

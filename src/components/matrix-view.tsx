@@ -43,7 +43,7 @@ export function MatrixView({ tasks, today, overview, listTarget, beforeNavigate 
       const next = new URLSearchParams(overview ? window.location.search : { tab: "matrix", quadrant: selected ?? "doNow", scope: todayOnly ? "today" : "all" });
       if (overview && key === "quadrant" && (value === selected || value === "")) next.delete("quadrant");
       else next.set(key, value);
-      if (overview) window.history.replaceState(null, "", next.size ? `/?${next}` : "/");
+      if (overview) window.history.replaceState(null, "", next.size ? `/plan?${next}` : "/plan");
       else window.history.pushState(null, "", `/inbox?${next}`);
     });
   }

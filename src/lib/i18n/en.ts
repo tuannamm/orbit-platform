@@ -347,6 +347,7 @@ export const en = {
     signingIn: "Signing in…",
     signIn: "Sign in",
   },
+  launcher: { apps: "Orbit apps", plan: "Tasks, calendar and projects", soon: "Coming soon", open: "Open Plan" },
   nav: {
     overview: "Overview",
     overviewShort: "Overview",
