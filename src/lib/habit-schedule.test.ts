@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { habitTotal, isHabitDue, isYesNoHabit, trackerRange } from "./habit-schedule.ts";
 
-test("only a single daily build check uses yes/no", () => {
-  const goal = { measure: "check", direction: "build", period: "day", target: "1.000" } as const;
+test("yes/no distinguishes a daily limit from a repeatable zero target", () => {
+  const goal = { binaryLimit: false, measure: "check", direction: "build", period: "day", target: "1.000" } as const;
   assert(isYesNoHabit(goal));
+  const limit = { ...goal, direction: "limit", target: "0.000" } as const;
+  assert(!isYesNoHabit(limit));
+  assert(isYesNoHabit({ ...limit, binaryLimit: true }));
   assert(!isYesNoHabit({ ...goal, direction: "limit" }));
   assert(!isYesNoHabit({ ...goal, period: "week" }));
   assert(!isYesNoHabit({ ...goal, target: "2" }));

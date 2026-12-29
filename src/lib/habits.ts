@@ -17,7 +17,7 @@ export async function getHabits(userId: string) {
     db.select({
       id: habits.id, name: habits.name, position: habits.position,
       groupId: habits.groupId, categoryId: habits.categoryId, archivedAt: habits.archivedAt,
-      startDate: habits.startDate, target: habits.target, measure: habits.measure,
+      startDate: habits.startDate, target: habits.target, measure: habits.measure, binaryLimit: habits.binaryLimit,
       color: habits.color, icon: habits.icon, step: habits.step, notes: habits.notes,
       frequency: habits.frequency, days: habits.days, intervalDays: habits.intervalDays, pausedAt: habits.pausedAt,
       direction: habits.direction, period: habits.period, unit: habits.unit,
@@ -71,8 +71,9 @@ function decimal(value: string) {
 
 function habitFields(form: FormData) {
   const direction = choice(field(form, "direction"), ["build", "limit"]);
-  const measure = choice(field(form, "measure"), ["check", "quantity", "duration"]);
-  const period = choice(field(form, "period"), ["day", "week", "month"]);
+  const yesNo = field(form, "measure") === "yesNo";
+  const measure = yesNo ? "check" : choice(field(form, "measure"), ["check", "quantity", "duration"]);
+  const period = yesNo ? "day" : choice(field(form, "period"), ["day", "week", "month"]);
   const frequency = choice(field(form, "frequency", "daily"), ["daily", "weekdays", "monthdays", "interval"]);
   const days: number[] = [];
   if (frequency === "weekdays" || frequency === "monthdays") {
@@ -86,7 +87,7 @@ function habitFields(form: FormData) {
   }
   const intervalDays = frequency === "interval" ? Number(field(form, "intervalDays")) : 1;
   if (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 365) invalid();
-  const target = decimal(field(form, "target"));
+  const target = decimal(yesNo ? (direction === "limit" ? "0" : "1") : field(form, "target"));
   const step = decimal(field(form, "step", "1"));
   if ((direction === "build" && !Number(target)) || !Number(step)) invalid();
   if (measure === "check" && (!Number.isInteger(Number(target)) || Number(step) !== 1)) invalid();
@@ -97,6 +98,7 @@ function habitFields(form: FormData) {
   return {
     name: nameOf(form, 120), groupId: parseCategoryId(form.get("groupId")), categoryId: parseCategoryId(form.get("categoryId")),
     icon, color: choice(field(form, "color", "violet"), COLOR_KEYS), notes: parseNotes(form.get("notes") ?? ""),
+    binaryLimit: yesNo && direction === "limit",
     direction, measure, period, frequency, days, intervalDays, target, step, unit,
     startDate: parseDate(form.get("startDate")) ?? invalid(),
   };

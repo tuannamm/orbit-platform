@@ -66,6 +66,13 @@ test("skips are exclusive and reversible, including concurrent submissions", asy
   assert.equal((await a.rows()).length, 2);
 });
 
+test("a yes/no limit accepts only one occurrence per day", async t => {
+  const a = await setup(t, { direction: "limit", target: "0", binaryLimit: true });
+  const results = await Promise.all([a.save("add"), a.save("add")]);
+  assert.equal(results.filter(r => r.ok).length, 1);
+  assert.ok((await a.save("add", { date: "2025-01-07" })).ok);
+});
+
 test("daily binary checks reject duplicates, invalid inputs and off-schedule dates", async t => {
   const a = await setup(t, { frequency: "weekdays", days: [1] });
   for (const date of ["2025-01-05", "2025-01-07", "9999-12-31", "bad"]) {

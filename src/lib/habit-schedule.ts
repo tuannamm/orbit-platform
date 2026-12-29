@@ -4,8 +4,9 @@ import { addDaysIso, nextMondayIso, parseIsoDate, shiftMonthKey } from "./ui-dat
 
 type Schedule = Pick<typeof habits.$inferSelect, "startDate" | "frequency" | "days" | "intervalDays">;
 
-export function isYesNoHabit(habit: Pick<typeof habits.$inferSelect, "direction" | "period" | "measure" | "target">) {
-  return habit.measure === "check" && habit.direction === "build" && habit.period === "day" && Number(habit.target) === 1;
+export function isYesNoHabit(habit: Pick<typeof habits.$inferSelect, "direction" | "period" | "measure" | "target" | "binaryLimit">) {
+  return habit.measure === "check" && habit.period === "day" &&
+    (habit.direction === "build" ? Number(habit.target) === 1 : habit.binaryLimit && Number(habit.target) === 0);
 }
 
 export function isHabitDue(habit: Schedule, date: string) {

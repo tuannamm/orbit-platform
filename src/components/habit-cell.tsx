@@ -114,7 +114,7 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
 
   return <>
     <button type="button" disabled={pending || date > today} aria-busy={pending}
-      aria-label={title} title={quick ? m.options : title}
+      aria-label={quick ? `${title} · ${m.options}` : title} title={title}
       className={`mx-auto grid h-10 w-full max-w-10 shrink-0 cursor-pointer select-none place-items-center rounded-xl border text-xs font-medium tabular-nums [-webkit-touch-callout:none] disabled:cursor-default disabled:opacity-40 ${
         total ? "border-transparent bg-[var(--cat-violet-soft)] text-accent" : "border-line bg-bg text-muted"
       }`}
@@ -126,6 +126,8 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
         else setOpen(true);
       }}>
       {pending ? <LoaderCircle size={16} className="animate-spin" /> : skipped ? <Minus size={16} />
+        : habit.binaryLimit && total > 0 ? <X size={18} className="text-danger" />
+        : habit.binaryLimit && zero ? <Check size={18} />
         : zero ? "0" : !total ? review ? "–" : date <= today && <Plus size={14} /> : single ? <Check size={18} />
         : <span className="max-w-full truncate">{number(total).length > 5 ? total.toLocaleString(locale, { notation: "compact", maximumSignificantDigits: 2 }) : number(total)}</span>}
     </button>

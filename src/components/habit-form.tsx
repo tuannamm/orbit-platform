@@ -24,8 +24,7 @@ export function HabitForm({ habit, data, close }: { habit?: Data["habits"][numbe
   const [icon, setIcon] = useState(habit?.icon ?? "circle-check");
   const [color, setColor] = useState<ColorKey>(habit?.color ?? "violet");
   const [direction, setDirection] = useState(habit?.direction ?? "build");
-  const [choice, setMeasure] = useState<string>(!habit || isYesNoHabit(habit) ? "yesNo" : habit.measure);
-  const measure = choice === "yesNo" && direction === "limit" ? "check" : choice;
+  const [measure, setMeasure] = useState<string>(!habit || isYesNoHabit(habit) ? "yesNo" : habit.measure);
   const yesNo = measure === "yesNo";
   const [frequency, setFrequency] = useState<string>(habit?.frequency ?? "daily");
   const [days, setDays] = useState(habit?.days ?? []);
@@ -46,11 +45,6 @@ export function HabitForm({ habit, data, close }: { habit?: Data["habits"][numbe
     if (pending || dialog.current?.querySelector("dialog[open]")) return;
     if (pickDays && !days.length) return setError(t.chooseDays);
     const form = new FormData(event.currentTarget);
-    if (yesNo) {
-      form.set("measure", "check");
-      form.set("period", "day");
-      form.set("target", "1");
-    }
     setError("");
     submit(async () => {
       try {
@@ -94,7 +88,7 @@ export function HabitForm({ habit, data, close }: { habit?: Data["habits"][numbe
           </div>
           <label className={yesNo ? "col-span-2" : ""}>{t.measure}
             <select className="field" name="measure" value={measure} onChange={event => setMeasure(event.target.value)}>
-              {direction === "build" && <option value="yesNo">{t.yesNo}</option>}
+              <option value="yesNo">{t.yesNo}</option>
               {(["check", "quantity", "duration"] as const).map(key => <option key={key} value={key}>{t[key]}</option>)}
             </select>
           </label>

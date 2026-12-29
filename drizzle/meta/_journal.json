@@ -204,6 +204,13 @@
       "when": 1798555920737,
       "tag": "0028_folder_order",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798558844668,
+      "tag": "0029_habit_binary_limit",
+      "breakpoints": true
     }
   ]
 }

@@ -343,6 +343,7 @@ export const habits = pgTable("habits", {
   categoryUndoId: uuid("category_undo_id"),
   position: integer("position").notNull().default(0),
   ...habitGoal(),
+  binaryLimit: boolean("binary_limit").notNull().default(false),
   step: numeric("step", { precision: 14, scale: 3 }).notNull().default("1"),
   icon: text("icon").notNull().default("circle-check"),
   color: text("color").$type<ColorKey>().notNull().default("violet"),

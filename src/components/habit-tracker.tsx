@@ -146,6 +146,5 @@ export function HabitTracker({ data, today, selected, entries, reviews, days, in
     })}
     {insight && <HabitDetail data={data} insight={insight} selected={selected} today={today}
       entries={byHabit.get(detail) ?? []} reviews={reviews} close={() => setDetail("")}/>}
-    {active.some(h => h.measure === "check") && <p className="mt-4 text-center text-xs text-muted">{m.habitEntry.options}</p>}
   </section>;
 }

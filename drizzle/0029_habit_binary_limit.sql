@@ -1,0 +1,1 @@
+ALTER TABLE "habits" ADD COLUMN "binary_limit" boolean DEFAULT false NOT NULL;
