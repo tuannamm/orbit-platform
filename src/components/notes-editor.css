@@ -69,16 +69,16 @@
   &[data-media=pdf] iframe { height: min(60dvh, 42rem); }
   & a { display: flex; align-items: center; gap: .75rem; padding: .75rem 3rem .75rem .85rem; min-height: 44px; font-size: .9rem; text-decoration: none; }
   & a:hover strong { text-decoration: underline; }
-  & button { position: absolute; bottom: 0; right: 0; width: 44px; height: 44px; color: var(--muted); font-size: 1.3rem; cursor: pointer; }
-  & button::before { content: "×"; }
-  & button:hover { color: var(--danger); }
+  & button:not([data-preview]) { position: absolute; bottom: 0; right: 0; width: 44px; height: 44px; color: var(--muted); font-size: 1.3rem; cursor: pointer; }
+  & button:not([data-preview])::before { content: "×"; }
+  & button:not([data-preview]):hover { color: var(--danger); }
   & strong, & small, & em { display: block; }
   & strong { color: var(--ink); font-weight: 600; }
   & small { color: var(--muted); margin-left: auto; flex-shrink: 0; }
   & em { font-style: normal; font-size: .75rem; }
-  &[data-media=image] a { padding: 0; justify-content: center; }
+  & [data-preview] { display: flex; width: 100%; justify-content: center; cursor: zoom-in; outline-offset: -3px; }
   &[data-media=image] img { max-height: 60dvh; object-fit: contain; }
-  &[data-media=image] button { background: #111b; color: white; border-top-left-radius: .75rem; }
+  &[data-media=image] button:not([data-preview]) { background: #111b; color: white; border-top-left-radius: .75rem; }
   &[data-media=bookmark] img { width: 22%; max-width: 8rem; aspect-ratio: 1; object-fit: cover; border-radius: .5rem; }
   &[data-media=bookmark] small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-block: .25rem; }
 }

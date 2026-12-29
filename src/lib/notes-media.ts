@@ -35,7 +35,7 @@ function layout(name: string, a: Attrs): DOMOutputSpec {
       ["span", ["strong", a.title], ["small", a.description], ["em", new URL(a.url).hostname]]]];
   }
   const url = "/api/notes/files/" + a.id;
-  if (name === "image") return ["figure", root, ["a", { ...external, href: url },
+  if (name === "image") return ["figure", root, ["button", { type: "button", "data-preview": "", "aria-haspopup": "dialog" },
     ["img", { src: url, alt: a.name, loading: "lazy" }]]];
   const preview: DOMOutputSpec[] = name === "pdf" ? [["iframe", { ...frame, src: url, title: a.name }]] : [];
   return ["figure", root, ...preview, ["a", { ...external, href: name === "pdf" ? url : url + "?download=1" },

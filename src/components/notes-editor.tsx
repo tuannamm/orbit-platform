@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { allowed, noteExtensions } from "@/lib/notes-extensions";
 import type { JSONContent } from "@tiptap/core";
@@ -10,7 +10,7 @@ import { createLowlight, common } from "lowlight";
 import {
   Bold, Braces, Code, Columns2, Heading1, Heading2, Heading3, Italic, Link2, List,
   ListChecks, ListOrdered, Paperclip, MessageSquareText, Minus, Quote, Redo2, Rows2,
-  Strikethrough, Table2, Trash2, Underline, Undo2, type LucideIcon,
+  Strikethrough, Table2, Trash2, Underline, Undo2, X, type LucideIcon,
 } from "lucide-react";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import type { Messages } from "@/lib/i18n/messages";
@@ -120,7 +120,9 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
   onChange: (body: string, document: JSONContent) => void;
 }) {
   const locale = useLocale();
-  const { body: label, editor: m } = useMessages().notes;
+  const { body: label, editor: m, close } = useMessages().notes;
+  const viewer = useRef<HTMLDialogElement>(null);
+  const [photo, setPhoto] = useState<{ src: string; alt: string } | null>(null);
   const media = useMedia(account);
   const [initial] = useState(() => ({
     extensions: [
@@ -144,6 +146,16 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
   return <>
     {editor && !disabled && <Toolbar editor={editor} m={m} openMedia={() => media.open(editor, "media")} />}
     {editor && media.panel && <MediaDialog editor={editor} media={media} />}
+    <dialog ref={viewer} aria-label={photo?.alt || m.image} onClose={event => { if (!event.currentTarget.open) setPhoto(null); }}
+      className="m-auto max-h-dvh max-w-full bg-transparent p-0 backdrop:bg-black/90"
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+      <button type="button" aria-label={close} onClick={() => viewer.current?.close()}
+        className="fixed top-[max(1rem,env(safe-area-inset-top))] right-4 z-10 grid size-11 cursor-pointer place-items-center rounded-full bg-black/60 text-white hover:bg-black/80">
+        <X size={22} />
+      </button>
+      {/* eslint-disable-next-line @next/next/no-img-element -- Private note files require the session cookie. */}
+      {photo && <img src={photo.src} alt={photo.alt} className="max-h-[92dvh] max-w-[96vw] object-contain" />}
+    </dialog>
     <EditorContent editor={editor} data-note-id={noteId} className="notes-editor flex min-h-48 flex-1 flex-col"
       onPasteCapture={event => {
         const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith("image/"));
@@ -153,16 +165,27 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
         void media.send(editor, image);
       }}
       onClickCapture={event => {
-        const id = (event.target as HTMLElement).closest<HTMLElement>("[data-wiki-id]")?.dataset.wikiId;
+        const target = event.target as HTMLElement;
+        const image = target.closest("[data-preview]")?.querySelector("img");
+        if (image) {
+          event.preventDefault();
+          event.stopPropagation();
+          setPhoto({ src: image.src, alt: image.alt });
+          viewer.current?.showModal();
+          return;
+        }
+        const id = target.closest<HTMLElement>("[data-wiki-id]")?.dataset.wikiId;
         if (!disabled && id) {
           event.preventDefault();
           onNavigate(id);
         }
       }}
       onKeyDownCapture={event => {
-        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        if (event.nativeEvent.isComposing) return;
         const target = event.target as HTMLElement;
-        if (!target.dataset.wikiId) return;
+        const preview = target.hasAttribute("data-preview");
+        if (!preview && !target.dataset.wikiId) return;
+        if (event.key !== "Enter" && !(preview && event.key === " ")) return;
         event.preventDefault();
         event.stopPropagation();
         target.click();
