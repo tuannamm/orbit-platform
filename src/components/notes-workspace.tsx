@@ -348,7 +348,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   }
 
   return <div className="flex h-dvh flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-    <header className="flex min-h-16 items-center justify-between border-b border-line">
+    <header className={`flex min-h-16 items-center justify-between border-b border-line ${mobile === "edit" ? "max-lg:hidden" : ""}`}>
       <h1><OrbitBrand app="Notes" label={launcher.apps} onHome={event => {
         event.preventDefault();
         void select(null, { kind: "all" });
