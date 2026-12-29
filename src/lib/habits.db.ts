@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { eq, inArray } from "drizzle-orm";
-import { habitGroups, habits, user } from "../db/schema.ts";
+import { habitGoalHistory, habitGroups, habits, user } from "../db/schema.ts";
 
 const url = new URL(process.env.TEST_DATABASE_URL!);
 if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || url.search || url.hash) throw Error("Local database required");
 process.env.DATABASE_URL = url.href;
 const { db } = await import("../db/index.ts");
-const { getHabits } = await import("./habits.ts");
+const { createHabitActions, getHabits } = await import("./habits.ts");
 const { createCategoryActions, createDefaultCategories, getCategories } = await import("./categories.ts");
 after(() => db.$client.end());
 
@@ -106,4 +106,73 @@ test("zero limit targets are valid while zero build and negative targets are rej
   const rows = (await getHabits(a)).habits;
   assert.equal(rows.length, 1);
   assert.equal(Number(rows[0].target), 0);
+});
+
+const actions = (id: string) => createHabitActions({ getUser: async () => ({ id }), revalidate() {} });
+function form(values: Record<string, string>) {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
+  return data;
+}
+const read = { name: "Read", direction: "build", measure: "duration", period: "week", target: "210", startDate: "2027-01-01" };
+
+test("habit actions reject foreign writes, invalid goals and impossible schedules", async t => {
+  const { a, b } = await setup(t);
+  const x = actions(a), other = actions(b);
+  assert.ok((await other.saveGroup(form({ name: "Private" }))).ok);
+  assert.ok((await other.saveHabit(form(read))).ok);
+  const { groups: [group], habits: [item], categories: [category] } = await getHabits(b);
+  const invalid: Record<string, string>[] = [
+    { id: item.id }, { groupId: group.id }, { categoryId: category.id }, { target: "0" },
+    { frequency: "weekdays", days: "1,8" }, { frequency: "monthdays", days: "31,31" },
+    { frequency: "interval", intervalDays: "0" }, { measure: "quantity", unit: "" },
+    { step: "0" }, { startDate: "2027-02-29" },
+  ];
+  for (const patch of invalid) assert.equal((await x.saveHabit(form({ ...read, ...patch }))).ok, false);
+  assert.equal((await x.changeGroup(group.id, "delete")).ok, false);
+  assert.equal((await x.changeHabit(item.id, "delete")).ok, false);
+  assert.deepEqual((await getHabits(b)).habits, [item]);
+  assert.equal((await getHabits(a)).habits.length, 0);
+});
+
+test("goal edits retain snapshots, state changes preserve rows and delete cascades", async t => {
+  const { a } = await setup(t);
+  const x = actions(a);
+  const fields = { ...read, frequency: "weekdays", days: "5,1,3" };
+  assert.ok((await x.saveHabit(form(fields))).ok);
+  const [row] = (await getHabits(a)).habits;
+  const history = () => db.select().from(habitGoalHistory).where(eq(habitGoalHistory.habitId, row.id));
+  assert.ok((await x.saveHabit(form({ ...fields, id: row.id, notes: "Books" }))).ok);
+  assert.deepEqual(await history(), []);
+  assert.ok((await x.saveHabit(form({ ...read, id: row.id, target: "120" }))).ok);
+  const [previous] = await history();
+  assert.equal(Number(previous.target), 210);
+  assert.deepEqual(previous.days, [1, 3, 5]);
+  for (const action of ["pause", "resume", "archive", "restore"] as const) {
+    assert.ok((await x.changeHabit(row.id, action)).ok);
+    const [item] = (await getHabits(a)).habits;
+    assert.equal(Boolean(item.pausedAt), action === "pause");
+    assert.equal(Boolean(item.archivedAt), action === "archive");
+  }
+  assert.ok((await x.changeHabit(row.id, "delete")).ok);
+  assert.deepEqual((await getHabits(a)).habits, []);
+  assert.deepEqual(await history(), []);
+});
+
+test("groups reorder, rename, reject duplicates and detach members without data loss", async t => {
+  const { a } = await setup(t);
+  const x = actions(a);
+  for (const name of ["AM", "PM"]) assert.ok((await x.saveGroup(form({ name }))).ok);
+  const [am, pm] = (await getHabits(a)).groups;
+  assert.equal((await x.saveGroup(form({ id: am.id, name: "pm" }))).error, "duplicate");
+  assert.ok((await x.saveGroup(form({ id: am.id, name: "Morning" }))).ok);
+  assert.ok((await x.changeGroup(pm.id, "move", am.id)).ok);
+  assert.deepEqual((await getHabits(a)).groups.map(g => g.name), ["PM", "Morning"]);
+  assert.ok((await x.changeGroup(pm.id, "move")).ok);
+  assert.equal((await getHabits(a)).groups[0].id, am.id);
+  for (const name of ["Read", "Walk"]) assert.ok((await x.saveHabit(form({ ...read, groupId: am.id, name }))).ok);
+  const [first] = (await getHabits(a)).habits;
+  assert.ok((await x.changeHabit(first.id, "down")).ok);
+  assert.ok((await x.changeGroup(am.id, "delete")).ok);
+  assert.deepEqual((await getHabits(a)).habits.map(h => [h.name, h.groupId]), [["Walk", null], ["Read", null]]);
 });

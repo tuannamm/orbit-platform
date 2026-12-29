@@ -319,6 +319,18 @@ export const habitGroups = pgTable("habit_groups", {
   check("habit_group_name", sql`char_length(btrim("name")) between 1 and 80`),
 ]);
 
+const habitGoal = () => ({
+  direction: text("direction", { enum: ["build", "limit"] }).notNull(),
+  measure: text("measure", { enum: ["check", "quantity", "duration"] }).notNull(),
+  period: text("period", { enum: ["day", "week", "month"] }).notNull(),
+  target: numeric("target", { precision: 14, scale: 3 }).notNull(),
+  unit: text("unit"),
+  startDate: date("start_date").notNull(),
+  frequency: text("frequency", { enum: ["daily", "weekdays", "monthdays", "interval"] }).notNull().default("daily"),
+  days: integer("days").array().notNull().default(sql`'{}'::integer[]`),
+  intervalDays: integer("interval_days").notNull().default(1),
+});
+
 export const habits = pgTable("habits", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: userId(),
@@ -327,12 +339,12 @@ export const habits = pgTable("habits", {
   categoryId: categoryId(),
   categoryUndoId: uuid("category_undo_id"),
   position: integer("position").notNull().default(0),
-  direction: text("direction", { enum: ["build", "limit"] }).notNull(),
-  measure: text("measure", { enum: ["check", "quantity", "duration"] }).notNull(),
-  period: text("period", { enum: ["day", "week", "month"] }).notNull(),
-  target: numeric("target", { precision: 14, scale: 3 }).notNull(),
-  unit: text("unit"),
-  startDate: date("start_date").notNull(),
+  ...habitGoal(),
+  step: numeric("step", { precision: 14, scale: 3 }).notNull().default("1"),
+  icon: text("icon").notNull().default("circle-check"),
+  color: text("color").$type<ColorKey>().notNull().default("violet"),
+  notes: text("notes").notNull().default(""),
+  pausedAt: timestamp("paused_at", { withTimezone: true }),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt,
   updatedAt,
@@ -342,6 +354,9 @@ export const habits = pgTable("habits", {
   check("habit_name", sql`char_length(btrim("name")) between 1 and 120`),
   check("habit_target", sql`"target" <> 'NaN' and (("direction" = 'build' and "target" > 0) or ("direction" = 'limit' and "target" >= 0))`),
   check("habit_measure", sql`"measure" in ('check','quantity','duration')`),
+  check("habit_step", sql`"step" > 0 and "step" <> 'NaN'`),
+  check("habit_frequency", sql`"frequency" in ('daily','weekdays','monthdays','interval') and "interval_days" between 1 and 365`),
+  check("habit_color", sql`"color" in ('teal','blue','violet','pink','red','orange','yellow','slate')`),
   check("habit_period", sql`"period" in ('day','week','month')`),
 ]);
 
@@ -358,3 +373,11 @@ export const habitEntries = pgTable("habit_entries", {
   index("habit_entries_day_idx").on(t.habitId, t.date),
   check("habit_entry_amount", sql`"amount" >= 0 and "amount" <> 'NaN'`),
 ]);
+
+
+export const habitGoalHistory = pgTable("habit_goal_history", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  habitId: uuid("habit_id").notNull().references(() => habits.id, { onDelete: "cascade" }),
+  ...habitGoal(),
+  replacedAt: timestamp("replaced_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [index("habit_goal_replaced_idx").on(t.habitId, t.replacedAt)]);

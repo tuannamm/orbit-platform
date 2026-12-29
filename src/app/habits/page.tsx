@@ -1,3 +1,7 @@
+import { HabitManager } from "@/components/habit-manager";
+import { NewHabit } from "@/components/habit-form";
+import { HabitIcon } from "@/components/habit-icon";
+import { isHabitDue } from "@/lib/habit-schedule";
 import Link from "next/link";
 import { AppRefresh } from "@/components/app-refresh";
 import { EmptyState } from "@/components/empty-state";
@@ -13,13 +17,17 @@ export const metadata = { title: "Orbit Habits" };
 
 export default async function HabitsPage() {
   const user = await requireUser();
-  const [{ habits, groups, categories }, m, locale] = await Promise.all([
+  const [data, m, locale] = await Promise.all([
     getHabits(user.id), getMessages(), getLocale(),
   ]);
+  const { habits, groups, categories } = data;
   const today = localDate();
   const nextWeek = nextMondayIso(today);
-  const active = habits.filter(habit => !habit.archivedAt);
+  const active = habits.filter(habit => !habit.archivedAt && !habit.pausedAt);
   const labels = m.habits;
+  const groupOrder = new Map(groups.map((group, index) => [group.id, index]));
+  const rank = (id: string | null) => id ? groupOrder.get(id) ?? groups.length : groups.length;
+  active.sort((a, b) => rank(a.groupId) - rank(b.groupId));
 
   function list(rows: typeof habits) {
     if (!rows.length) return <EmptyState label={labels.empty} />;
@@ -27,9 +35,12 @@ export default async function HabitsPage() {
       {rows.map(habit => {
         const group = groups.find(item => item.id === habit.groupId);
         const category = categories.find(item => item.id === habit.categoryId);
-        return <li key={habit.id} className="space-y-1 px-4 py-3 wrap-anywhere">
-          <p className="font-medium">{habit.name}</p>
-          <p className="text-sm text-muted">{[labels[habit.direction], group?.name, category?.name].filter(Boolean).join(" · ")}</p>
+        return <li key={habit.id} className="flex items-center gap-3 px-4 py-3 wrap-anywhere">
+          <HabitIcon icon={habit.icon} color={habit.color} />
+          <div className="min-w-0">
+            <p className="font-medium">{habit.name}</p>
+            <p className="text-sm text-muted">{[labels[habit.direction], group?.name, category?.name].filter(Boolean).join(" · ")}</p>
+          </div>
         </li>;
       })}
     </ul>;
@@ -37,7 +48,7 @@ export default async function HabitsPage() {
 
   const week = <>
     <section className="space-y-3">
-      <h2 className="font-semibold">{formatMonthLabel(today.slice(0, 7), locale)}</h2>
+      <div className="flex items-center justify-between"><h2 className="font-semibold">{formatMonthLabel(today.slice(0, 7), locale)}</h2><NewHabit data={data} /></div>
       <ol className="grid grid-cols-7 gap-1 text-center">
         {m.dates.pickerWeekdays.map((label, index) => {
           const date = addDaysIso(nextWeek, index - 7);
@@ -49,7 +60,7 @@ export default async function HabitsPage() {
         })}
       </ol>
     </section>
-    {list(active.filter(habit => habit.startDate <= today))}
+    {list(active.filter(habit => isHabitDue(habit, today)))}
   </>;
 
   return (
@@ -65,7 +76,7 @@ export default async function HabitsPage() {
       </header>
       <PageTabs label="Orbit Habits" tabs={[
         { id: "today", label: m.dayTabs.today, content: week },
-        { id: "habits", label: labels.title, content: list(active) },
+        { id: "habits", label: labels.title, content: <HabitManager data={data} /> },
         { id: "insights", label: labels.insights, content: active.length ? (
           <dl className="grid grid-cols-2 gap-3">
             {(["build", "limit"] as const).map(direction => (
