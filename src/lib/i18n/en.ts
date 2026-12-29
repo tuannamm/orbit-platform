@@ -682,7 +682,6 @@ export const en = {
     markedDone: (title: string | number) => `Marked done: ${title}`,
     allReviewed: (result: string | number) => `${result}. All remaining tasks have been reviewed.`,
     newReviewDay: "A new review day has started (after 03:00). Reloading the page to update the task list.",
-    intro: "Select one or more tasks, then choose what to do.",
     firstStep: "Step 1/2",
     reload: "Reload",
     chooseDecision: "Choose what to do with the selected tasks",

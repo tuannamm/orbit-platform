@@ -453,16 +453,13 @@ export function ReviewFlow({
       {step === 1 && (
         <>
           <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3">
-            <div>
-              <h1
-                ref={step1HeadingRef}
-                tabIndex={-1}
-                className="text-2xl font-semibold tracking-tight text-ink focus:outline-none"
-              >
-                {m.reviewFlow.heading(formatShortTaskDate(review.reviewDay, review.reviewDay, locale))}
-              </h1>
-              {remainingCount > 0 && <p className="mt-1 text-sm text-muted">{m.reviewFlow.intro}</p>}
-            </div>
+            <h1
+              ref={step1HeadingRef}
+              tabIndex={-1}
+              className="text-2xl font-semibold tracking-tight text-ink focus:outline-none"
+            >
+              {m.reviewFlow.heading(formatShortTaskDate(review.reviewDay, review.reviewDay, locale))}
+            </h1>
             <span className="text-sm font-medium text-muted tabular-nums">{m.reviewFlow.firstStep}</span>
           </header>
 

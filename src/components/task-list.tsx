@@ -36,9 +36,9 @@ export function TaskList({
     <section>
       <div className={hideHeading && hideCount ? "sr-only" : "bloc-heading-row"}>
         <h2 className={hideHeading ? "sr-only" : "bloc-heading"}>{title}</h2>
+        {description && <p className="flex-1 text-xs text-muted text-balance sm:text-sm">{description}</p>}
         {!hideCount && <span className="bloc-count">{countLabel ?? m.common.tasks(tasks.length)}</span>}
       </div>
-      {description && <p className="mb-2 text-sm text-muted">{description}</p>}
       {tasks.length === 0 ? (
         empty ? (
           <EmptyState label={empty} />

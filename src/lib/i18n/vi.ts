@@ -684,7 +684,6 @@ export const vi: Messages = {
     markedDone: (title: string | number) => `Đã đánh dấu xong: ${title}`,
     allReviewed: (result: string | number) => `${result}. Đã chốt xong các việc còn lại.`,
     newReviewDay: "Đã sang ngày chốt mới (sau 03:00). Trang đang tải lại để cập nhật đúng danh sách.",
-    intro: "Chọn một hoặc nhiều việc, rồi bấm cách xử lý.",
     firstStep: "Bước 1/2",
     reload: "Tải lại",
     chooseDecision: "Chọn cách xử lý các việc đã chọn",
