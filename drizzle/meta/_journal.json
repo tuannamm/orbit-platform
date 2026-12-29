@@ -141,6 +141,13 @@
       "when": 1798525210209,
       "tag": "0019_journal",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798532379877,
+      "tag": "0020_journal_mood",
+      "breakpoints": true
     }
   ]
 }

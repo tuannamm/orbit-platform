@@ -27,6 +27,15 @@ async function handle(request: Request) {
     }
     // A tab left open after switching accounts must never write to the new account.
     if (request.headers.get("X-Orbit-Journal") !== user.id) return fail(403);
+    if (request.method === "PATCH") {
+      const data = await request.json().catch(() => null);
+      if (typeof data?.favorite === "boolean") {
+        await editJournal(user.id, day, { favorite: data.favorite });
+      } else if (data?.mood === null || (Number.isInteger(data?.mood) && data.mood >= 1 && data.mood <= 5)) {
+        await editJournal(user.id, day, { mood: data.mood });
+      } else return fail(400);
+      return new Response(null, { status: 204 });
+    }
     if (request.method === "GET") return Response.json(await readJournal(user.id, day), { headers });
     if (request.method === "PUT") {
       const data = await request.json().catch(() => null);
@@ -66,4 +75,4 @@ async function handle(request: Request) {
   }
 }
 
-export { handle as GET, handle as PUT, handle as POST, handle as DELETE };
+export { handle as GET, handle as PATCH, handle as PUT, handle as POST, handle as DELETE };

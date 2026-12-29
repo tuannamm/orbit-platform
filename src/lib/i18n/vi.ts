@@ -2,6 +2,22 @@ import type { Messages } from "./en.ts";
 
 export const vi: Messages = {
   journal: {
+    write: "Viết",
+    timeline: "Dòng thời gian",
+    calendar: "Lịch",
+    search: "Tìm trong nhật ký",
+    favorites: "Yêu thích",
+    mood: "Cảm xúc",
+    awful: "Rất tệ",
+    bad: "Tệ",
+    okay: "Bình thường",
+    good: "Tốt",
+    great: "Rất tốt",
+    more: "Xem thêm",
+    empty: "Không có nhật ký phù hợp",
+    failed: "Không thể lưu thay đổi. Hãy thử lại.",
+    loading: "Đang tải…",
+    hasEntry: "Có nhật ký",
     prompt: "Hôm nay của bạn thế nào?",
     past: "Viết nhật ký…",
     saved: "Đã lưu",

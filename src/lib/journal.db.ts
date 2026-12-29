@@ -10,7 +10,7 @@ after(async () => {
   await db.$client.end();
   await isolated.drop();
 });
-const { readJournal, editJournal, photoKey } = await import("./journal.ts");
+const { listJournal, readJournal, editJournal, photoKey } = await import("./journal.ts");
 const { purgeOrphanObjects } = await import("./files.ts");
 const { defaultStorage } = await import("./storage.ts");
 await db.insert(user).values(["a", "b"].map(id => ({ id, name: id, email: id + "@example.test" })));
@@ -31,7 +31,7 @@ test("photo edits survive concurrent text saves and only orphan photos are purge
   const date = "2026-11-02";
   await Promise.all([editJournal("a", date, { add: "1.jpg" }), editJournal("a", date, { body: "Day", revision: 0 })]);
   assert.equal(await editJournal("b", date, { remove: "1.jpg" }), null);
-  assert.deepEqual(await readJournal("a", date), { body: "Day", revision: 1, photos: ["1.jpg"] });
+  assert.deepEqual(await readJournal("a", date), { mood: null, favorite: false, body: "Day", revision: 1, photos: ["1.jpg"] });
   const deleted: string[] = [];
   await purgeOrphanObjects({ storage: {
     ...defaultStorage, isConfigured: () => true,
@@ -40,4 +40,37 @@ test("photo edits survive concurrent text saves and only orphan photos are purge
   } });
   assert.deepEqual(deleted, [photoKey("2.jpg")]);
   assert.deepEqual((await editJournal("a", date, { remove: "1.jpg" }))?.photos, []);
+});
+
+test("calendar and timeline isolate accounts, omit cleared days and search literal text", async () => {
+  const id = "b";
+  await editJournal(id, day, { body: "100% Orbit", revision: 0 });
+  await editJournal(id, day, { favorite: true });
+  await editJournal(id, day, { mood: 5 });
+  await editJournal(id, "2026-12-28", { mood: 3 });
+  await editJournal(id, "2026-12-27", { add: "pic.jpg" });
+  await editJournal(id, "2026-12-26", { mood: null });
+  await editJournal(id, "2026-11-30", { body: "Orbit", revision: 0 });
+  const { rows } = await listJournal(id, { month: "2026-12" });
+  assert.deepEqual(rows.map(r => r.day), [day, "2026-12-28", "2026-12-27"]);
+  assert.equal(rows[0].mood, 5);
+  assert.equal(rows[2].photoCount, 1);
+  assert.equal((await listJournal(id, { query: "% orbit" })).rows.length, 1);
+  assert.equal((await listJournal(id, { favorites: true })).rows.length, 1);
+  assert.equal((await listJournal(id, { before: day, query: "ORBIT" })).rows.length, 1);
+  await editJournal(id, day, { favorite: false });
+  assert.equal((await listJournal(id, { favorites: true })).rows.length, 0);
+});
+
+test("timeline pages never repeat or skip a day across month boundaries", async () => {
+  const id = "a";
+  for (let i = 1; i <= 31; i++) {
+    await editJournal(id, "2026-10-" + String(i).padStart(2, "0"), { mood: 4 });
+  }
+  const first = await listJournal(id, {});
+  const next = await listJournal(id, { before: first.rows.at(-1)?.day });
+  assert.equal(first.more, true);
+  assert.equal(next.more, false);
+  assert.deepEqual(next.rows.map(r => r.day), ["2026-10-02", "2026-10-01"]);
+  assert.equal((await listJournal(id, { month: "2026-10" })).rows.length, 31);
 });

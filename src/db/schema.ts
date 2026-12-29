@@ -413,5 +413,7 @@ export const journalEntries = pgTable("journal_entries", {
   day: date("day").notNull(),
   body: text("body").notNull().default(""),
   revision: integer("revision").notNull().default(0),
+  mood: integer("mood"),
+  favorite: boolean("favorite").notNull().default(false),
   photos: jsonb("photos").$type<string[]>().notNull().default([]),
 }, t => [primaryKey({ columns: [t.userId, t.day] })]);
