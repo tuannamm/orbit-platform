@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, LoaderCircle, Minus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { HabitTimer } from "./habit-timer";
 import { saveHabitEntry } from "@/app/habits/actions";
-import { isYesNoHabit } from "@/lib/habit-schedule";
+import { isYesNoHabit, yesNoStatus } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
 import type { getHabitEntries } from "@/lib/habit-entries";
 import { formatShortTaskDate, formatTime } from "@/lib/i18n/format";
@@ -19,7 +19,7 @@ type Props = {
 };
 
 export function HabitCell({ habit, entries, date, today, review }: Props) {
-  const { habitReview, habitEntry: m, habitManager: labels, habitForm } = useMessages();
+  const { habitResult, habitReview, habitEntry: m, habitManager: labels, habitForm } = useMessages();
   const locale = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const pressed = useRef(0);
@@ -40,10 +40,11 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
   const total = entries.reduce((sum, entry) => sum + Math.round(Number(entry.amount) * 1000), 0) / 1000;
   const skipped = entries.length > 0 && total === 0;
   const single = isYesNoHabit(habit);
+  const result = single ? yesNoStatus(habit.direction, total, skipped, zero) : null;
   const unit = habit.measure === "duration" ? labels.minutes : habit.unit;
   const day = formatShortTaskDate(date, today, locale);
   const number = (n: number) => n.toLocaleString(locale, { useGrouping: false });
-  const description = (n: number) => check ? labels.times(n) : number(n) + " " + unit;
+  const description = (n: number) => result ? habitResult[result] : check ? labels.times(n) : number(n) + " " + unit;
   const title = [habit.name, day, skipped ? m.skipped : total || zero ? description(total) : review ? habitReview.closed : date <= today ? m.add : ""].filter(Boolean).join(" · ");
 
   useEffect(() => {
@@ -126,9 +127,9 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
         else setOpen(true);
       }}>
       {pending ? <LoaderCircle size={16} className="animate-spin" /> : skipped ? <Minus size={16} />
-        : habit.binaryLimit && total > 0 ? <X size={18} className="text-danger" />
-        : habit.binaryLimit && zero ? <Check size={18} />
-        : zero ? "0" : !total ? review ? "–" : date <= today && <Plus size={14} /> : single ? <Check size={18} />
+        : result === "missed" ? <X size={18} className="text-danger" />
+        : result === "met" ? <Check size={18} className="text-cat-teal" />
+        : zero ? "0" : !total ? review ? "–" : date <= today && <Plus size={14} />
         : <span className="max-w-full truncate">{number(total).length > 5 ? total.toLocaleString(locale, { notation: "compact", maximumSignificantDigits: 2 }) : number(total)}</span>}
     </button>
     {open && <dialog ref={dialog} aria-label={title}
@@ -138,7 +139,7 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 wrap-anywhere">
           <h2 className="font-semibold">{habit.name}</h2>
-          <p className="text-sm text-muted">{day}{total ? " · " + description(total) : ""}</p>
+          <p className="text-sm text-muted">{day}{total || zero ? " · " + description(total) : ""}</p>
         </div>
         <button type="button" className="row-toggle shrink-0" disabled={pending} aria-label={labels.close}
           onClick={() => dialog.current?.close()}><X size={18} /></button>

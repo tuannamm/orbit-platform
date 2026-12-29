@@ -505,6 +505,7 @@ export const vi: Messages = {
     interval: (n: number) => `Mỗi ${n} ngày`, hit: (n: number, total: number) => `Đạt ${n}/${total} ngày`,
   },
   habitStats: {
+    streakDays: (n: number) => `${n} ngày`,
     sample: "Mẫu", clean: "Dọn dữ liệu", removeSample: "Xóa dữ liệu mẫu", removeAll: "Xóa toàn bộ dữ liệu Habits",
     sampleHint: "Xóa các thói quen mẫu, kể cả những lần bạn ghi thêm vào chúng. Giữ lại thói quen riêng và dữ liệu Orbit Plan.",
     allHint: "Xóa vĩnh viễn mọi thói quen, nhóm, lịch sử, lần chốt ngày và ghi chú tuần/tháng trong Orbit Habits. Giữ lại danh mục và dữ liệu Orbit Plan.",
@@ -514,6 +515,7 @@ export const vi: Messages = {
     activity: "12 tuần gần nhất", low: "Ít", high: "Nhiều", off: "Ngoài lịch",
     limit: "Chỉ tính đạt khi đã chốt đủ các ngày trong kỳ.", counted: (met: number, count: number, unit: string) => `Đạt ${met}/${count} ${unit} có kết quả`,
   },
+  habitResult: { met: "Đạt", missed: "Không đạt", skipped: "Bỏ qua", missing: "Chưa ghi nhận", no: "Không làm", confirmed: "Đã xác nhận" },
   habitReview: {
     reopenHint: "Khi mở lại, ghi chú và các số 0 chỉ được giữ tạm. Chốt lại trước khi đổi ngày hoặc rời trang để lưu.",
     confirmed: "Đã xác nhận 0",

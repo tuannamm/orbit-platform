@@ -38,3 +38,14 @@ test("previous targets apply before their replacement date", () => {
     [{ ...habit, until: "2026-12-25", target: "2" }]);
   assert.deepEqual([stats.met, stats.missed], [1, 1]);
 });
+
+test("a daily limit streak counts confirmed days, ignores skips and resets on use", () => {
+  const limit = { ...habit, direction: "limit", target: "0" } as const;
+  const closed = [review("2026-12-24", ["a"]), review("2026-12-26", ["a"])];
+  const logs = [entry("2026-12-25", "0")];
+  const stats = habitInsights(limit, "2026-12-27", logs, closed);
+  assert.equal(stats.current, 2);
+  assert.deepEqual(stats.days.slice(-4).map(day => day.result), ["met", "skipped", "met", "missing"]);
+  assert.equal(habitInsights(limit, "2026-12-27", [...logs, entry("2026-12-27")], closed).current, 0);
+  assert.equal(habitInsights(limit, "2026-12-28", logs, closed).current, 0);
+});

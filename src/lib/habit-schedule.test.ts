@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { habitTotal, isHabitDue, isYesNoHabit, trackerRange } from "./habit-schedule.ts";
+import { habitTotal, isHabitDue, isYesNoHabit, trackerRange, yesNoStatus } from "./habit-schedule.ts";
+
+test("yes/no distinguishes missing, skipped and confirmed days for both directions", () => {
+  for (const direction of ["build", "limit"] as const) {
+    assert.equal(yesNoStatus(direction, 0, false), "missing");
+    assert.equal(yesNoStatus(direction, 0, true), "skipped");
+    assert.equal(yesNoStatus(direction, 0, false, true), direction === "limit" ? "met" : "missed");
+    assert.equal(yesNoStatus(direction, 1, false), direction === "build" ? "met" : "missed");
+  }
+});
 
 test("yes/no distinguishes a daily limit from a repeatable zero target", () => {
   const goal = { binaryLimit: false, measure: "check", direction: "build", period: "day", target: "1.000" } as const;

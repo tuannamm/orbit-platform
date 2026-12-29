@@ -8,6 +8,7 @@ import type { getReflections } from "@/lib/habit-reflections";
 import type { getHabitReviews } from "@/lib/habit-review";
 import type { getHabits } from "@/lib/habits";
 import { type habitDays, type Period, periodRange, summarizePeriod } from "@/lib/habit-period";
+import { isYesNoHabit } from "@/lib/habit-schedule";
 import { addDaysIso } from "@/lib/ui-dates";
 import { calendarHeading, formatDayMonth, formatMonthLabel } from "@/lib/i18n/format";
 import { useMessages, useLocale } from "@/lib/i18n/provider";
@@ -96,7 +97,7 @@ export function HabitPeriodReview({ rows, selected, today, reviews, reflections 
           return <li key={h.id} className="flex items-center gap-2 py-3">
             <HabitIcon icon={h.icon} color={h.color}/>
             <div className="min-w-0 flex-1 wrap-anywhere">
-              <div className="flex flex-wrap justify-between gap-x-2 text-sm font-medium"><span>{h.name}</span><span>{value}</span></div>
+              <div className="flex flex-wrap justify-between gap-x-2 text-sm font-medium"><span>{h.name}</span>{!isYesNoHabit(h) && <span>{value}</span>}</div>
               <p className="mt-1 text-xs text-muted">{[...result, r.logged && t.logged + " " + r.logged + "/" + r.due,
                 r.skipped && t.skipped + " " + r.skipped, missing && t.missing + " " + missing].filter(Boolean).join(" · ")}</p>
             </div>

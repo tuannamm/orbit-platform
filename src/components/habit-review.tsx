@@ -6,7 +6,7 @@ import { saveHabitReview } from "@/app/habits/actions";
 import type { getHabitEntries } from "@/lib/habit-entries";
 import type { getHabitReview } from "@/lib/habit-review";
 import { reviewRevision } from "@/lib/habit-review-state";
-import { habitTotal, isHabitDue } from "@/lib/habit-schedule";
+import { habitTotal, isHabitDue, isYesNoHabit, yesNoStatus } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
 import { formatCalendarDayHeading } from "@/lib/i18n/format";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
@@ -22,7 +22,7 @@ export function HabitReview({ data, entries, selected, today, review }: {
   today: string;
   review: Awaited<ReturnType<typeof getHabitReview>>;
 }) {
-  const { habitReview: m, habitManager: labels, habitEntry } = useMessages();
+  const { habitResult, habitReview: m, habitManager: labels, habitEntry } = useMessages();
   const locale = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -101,6 +101,8 @@ export function HabitReview({ data, entries, selected, today, review }: {
             const target = Number(h.target);
             const daily = h.period === "day";
             const progress = daily ? total : habitTotal(h.period, selected, entries.filter(e => e.habitId === h.id));
+            const result = isYesNoHabit(h) ? yesNoStatus(h.direction, total, skipped, zero) : null;
+            const confirmLabel = result ? habitResult.no : m.zero;
             const status = skipped ? habitEntry.skipped : missing ? m.missing : !daily ? ""
               : limit ? total > target ? m.exceeded : review ? m.within : ""
               : total >= target ? m.met : m.missed;
@@ -111,14 +113,16 @@ export function HabitReview({ data, entries, selected, today, review }: {
               <div className="min-w-0 flex-1 wrap-anywhere">
                 <h3 className="text-sm font-medium">{h.name}</h3>
                 <p className="mt-0.5 text-xs text-muted tabular-nums">
+                  {result ? <span className={result === "met" ? "text-cat-teal" : result === "missed" ? "text-danger" : ""}>{habitResult[result]}</span> : <>
                   {status && <span className={status === m.exceeded ? "text-danger" : ""}>{status} · </span>}
                   {daily && (skipped || missing) ? "–" : progress.toLocaleString(locale)} / {limit && "≤ "}{goal}{!daily && "/" + labels[h.period]}
+                  </>}
                 </p>
               </div>
               {!review && !logs.length && <button type="button" aria-pressed={zero}
-                aria-label={m.zero + " · " + h.name} onClick={() => setZeros(zero ? zeros.filter(id => id !== h.id) : [...zeros, h.id])}
+                aria-label={confirmLabel + " · " + h.name} onClick={() => setZeros(zero ? zeros.filter(id => id !== h.id) : [...zeros, h.id])}
                 className="min-h-10 shrink-0 rounded-xl border border-line px-2 text-xs font-medium text-muted aria-pressed:border-accent aria-pressed:bg-cat-violet-soft aria-pressed:text-accent">
-                {zero ? m.confirmed : m.zero}
+                {zero ? (result ? habitResult.confirmed : m.confirmed) : confirmLabel}
               </button>}
               {review && !daily && !skipped && <span className="text-sm tabular-nums">{total.toLocaleString(locale)}</span>}
               {!review && <HabitCell habit={h} date={selected} today={today} entries={logs} />}

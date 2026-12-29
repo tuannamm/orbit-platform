@@ -1,5 +1,5 @@
 import type { habits } from "../db/schema.ts";
-import { isHabitDue } from "./habit-schedule.ts";
+import { isHabitDue, yesNoStatus } from "./habit-schedule.ts";
 import { addDaysIso, nextMondayIso, shiftMonthKey } from "./ui-dates.ts";
 
 type Goal = Pick<typeof habits.$inferSelect, "direction" | "period" | "target" | "startDate" | "frequency" | "days" | "intervalDays">;
@@ -32,7 +32,10 @@ export function habitInsights(habit: Goal & { id: string }, today: string, entri
     const amount = totals.get(date);
     const due = isHabitDue(goal, date) || amount !== undefined;
     const skip = amount === 0 && !zeros.has(date);
-    if (date >= heatStart) days.push({ date, amount: amount === undefined ? null : amount / 1000, skip, due });
+    if (date >= heatStart) days.push({
+      date, amount: amount === undefined ? null : amount / 1000, skip, due,
+      result: yesNoStatus(goal.direction, amount ?? 0, skip, zeros.has(date)),
+    } as const);
     // Streaks cannot mix day, week and month units.
     if (goal.period !== habit.period) {
       periods.clear();

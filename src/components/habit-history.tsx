@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, History, X } from "lucide-react";
 import { habitMonth } from "@/app/habits/actions";
 import type { getHabitEntries } from "@/lib/habit-entries";
 import type { getHabitReviews } from "@/lib/habit-review";
+import { isYesNoHabit, yesNoStatus } from "@/lib/habit-schedule";
 import { historyRows } from "@/lib/habit-review-state";
 import type { getHabits } from "@/lib/habits";
 import { formatDayMonth, formatMonthLabel, formatTime } from "@/lib/i18n/format";
@@ -62,10 +63,11 @@ export function HabitHistory({ habit, selected, today, entries, reviews }: {
       <ul className="divide-y divide-line text-sm aria-busy:opacity-50" aria-busy={pending}>
         {(page?.rows ?? []).slice().reverse().map(entry => {
           const n = Number(entry.amount);
+          const result = isYesNoHabit(habit) ? yesNoStatus(habit.direction, n, entry.amount !== null && !n, entry.amount === null) : null;
           return <li key={entry.id} className="py-3">
             <div className="flex justify-between gap-2 tabular-nums">
               <span className="text-muted">{formatDayMonth(entry.date, locale)} · {formatTime(entry.recordedAt, locale)}</span>
-              <strong className="text-right font-medium wrap-anywhere">{entry.amount === null ? m.habitReview.confirmed : !n ? m.habitEntry.skipped : habit.measure === "check" ? m.habitManager.times(n) : n.toLocaleString(locale) + " " + unit}</strong>
+              <strong className="text-right font-medium wrap-anywhere">{result ? m.habitResult[result] : entry.amount === null ? m.habitReview.confirmed : !n ? m.habitEntry.skipped : habit.measure === "check" ? m.habitManager.times(n) : n.toLocaleString(locale) + " " + unit}</strong>
             </div>
             {entry.note && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{entry.note}</p>}
           </li>;

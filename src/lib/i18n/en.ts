@@ -503,6 +503,7 @@ export const en = {
     interval: (n: number) => `Every ${n} days`, hit: (n: number, total: number) => `Met on ${n}/${total} days`,
   },
   habitStats: {
+    streakDays: (n: number) => `${n} ${n === 1 ? "day" : "days"}`,
     sample: "Sample", clean: "Clear data", removeSample: "Delete sample data", removeAll: "Delete all Habits data",
     sampleHint: "Delete sample habits and all entries added to them. Your own habits and Orbit Plan data will stay.",
     allHint: "Permanently delete all habits, groups, entries, day reviews and weekly/monthly notes in Orbit Habits. Categories and Orbit Plan data will stay.",
@@ -512,6 +513,7 @@ export const en = {
     activity: "Last 12 weeks", low: "Less", high: "More", off: "Off schedule",
     limit: "Staying within a limit counts only after all scheduled days are reviewed.", counted: (met: number, count: number, unit: string) => `Goal met in ${met} of ${count} ${unit}${count === 1 ? "" : "s"} with results`,
   },
+  habitResult: { met: "Met", missed: "Not met", skipped: "Skipped", missing: "Not logged", no: "Did not do", confirmed: "Confirmed" },
   habitReview: {
     reopenHint: "Reopening keeps notes and zeros as drafts. Review again before changing dates or leaving to save them.",
     confirmed: "Confirmed 0",

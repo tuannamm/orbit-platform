@@ -9,6 +9,12 @@ export function isYesNoHabit(habit: Pick<typeof habits.$inferSelect, "direction"
     (habit.direction === "build" ? Number(habit.target) === 1 : habit.binaryLimit && Number(habit.target) === 0);
 }
 
+export function yesNoStatus(direction: "build" | "limit", total: number, skipped: boolean, confirmedZero = false) {
+  if (skipped) return "skipped";
+  if (!total && !confirmedZero) return "missing";
+  return (direction === "build") === (total > 0) ? "met" : "missed";
+}
+
 export function isHabitDue(habit: Schedule, date: string) {
   if (date < habit.startDate) return false;
   switch (habit.frequency) {
