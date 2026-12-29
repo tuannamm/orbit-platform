@@ -914,6 +914,7 @@ export const en = {
   },
   taskVideos: {
     title: "YouTube videos",
+    links: "Paste YouTube links",
     paste: "Paste one or more YouTube links",
     add: "Add",
     remaining: "Remaining",
@@ -1001,6 +1002,9 @@ export const en = {
     testing: "Testing",
   },
   errors: {
+    invalidVideoLinks: "Paste YouTube video links separated by spaces or new lines.",
+    videoLimit: "Up to 50 videos per task.",
+    videoLookupFailed: "Could not load video details. Check the YouTube links and try again.",
     videoDuration: "Enter mm:ss or h:mm:ss, from one second to 24 hours.",
     filesNotConfigured: "Files are not set up yet.",
     fileLimit: "A task can have up to 10 files.",

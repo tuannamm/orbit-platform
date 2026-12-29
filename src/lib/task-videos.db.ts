@@ -38,3 +38,36 @@ test("video order and progress are independent of estimates, completion and othe
   assert.equal(await editVideos("b", task.id, { kind: "remove", id: first }), "failed");
   assert.deepEqual(await editVideos("a", task.id, { kind: "remove", id: first }), [updated.videos[0]]);
 });
+
+test("new task saves all linked videos together or keeps the draft unsaved", async t => {
+  const { createActions } = await import("./day.ts");
+  await db.insert(user).values({ id: "new", name: "New", email: "new@example.test" });
+  const { addTask } = createActions({ getUser: async () => ({ id: "new" }), revalidate() {} });
+  const previous = process.env.YOUTUBE_API_KEY;
+  process.env.YOUTUBE_API_KEY = "test";
+  t.after(() => {
+    if (previous === undefined) delete process.env.YOUTUBE_API_KEY;
+    else process.env.YOUTUBE_API_KEY = previous;
+  });
+  const ids = ["abc-DEF_123", "12345678901"];
+  const links = ids.map(id => "https://youtu.be/" + id);
+  const form = new FormData();
+  const id = crypto.randomUUID();
+  form.set("id", id);
+  form.set("title", "Learn Go");
+  form.set("durationMinutes", "30");
+  const api = t.mock.method(globalThis, "fetch", async () => Response.json({ items: ids.map(id =>
+    ({ id, snippet: { title: id }, contentDetails: { duration: "PT2M" } })) }));
+  const tooMany = Array.from({ length: 51 }, (_, i) => "https://youtu.be/" + String(i).padStart(11, "0")).join(" ");
+  for (const bad of ["invalid", "https://youtu.be/00000000000", tooMany]) {
+    form.set("videoLinks", links[0] + " " + bad);
+    assert.equal((await addTask(form)).ok, false);
+  }
+  assert.equal(api.mock.callCount(), 1);
+  assert(!(await db.select().from(tasks)).some(row => row.id === id));
+  form.set("videoLinks", [...links, links[0]].join("\n"));
+  assert((await addTask(form)).ok);
+  const saved = (await db.select().from(tasks)).find(row => row.id === id);
+  assert.equal(saved?.durationMinutes, 30);
+  assert.deepEqual(saved?.videos.map(v => v.id), ids);
+});

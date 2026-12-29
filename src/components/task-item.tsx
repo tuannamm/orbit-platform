@@ -1,6 +1,6 @@
 "use client";
 
-import { TaskVideos, YoutubeButton } from "./task-videos";
+import { TaskVideos, YoutubeButton, VideoLinksField } from "./task-videos";
 import { clock, youtubeLink } from "@/lib/course";
 
 import { useMessages, useLocale } from "@/lib/i18n/provider";
@@ -169,6 +169,7 @@ export function TaskEditorForm({
   const showMoreTime = !(task.videoSeconds || project?.course) || Number(fields.travelMinutes) > 0 || fields.repeatsWeekly
     || Number(baseline.travelMinutes) > 0 || Boolean(baselineTask.repeatsWeekly);
 
+  const [videoLinks, setVideoLinks] = useState("");
   const [timeOpen, setTimeOpen] = useState(false);
   const timeId = useId();
   const [error, setError] = useState<(InlineError & { fields: TaskDraftFields }) | null>(null);
@@ -213,6 +214,7 @@ export function TaskEditorForm({
 
     if (creating) {
       form.set("id", task.id);
+      form.set("videoLinks", videoLinks);
       form.set("title", fields.title);
       form.set("plannedDate", fields.plannedDate ?? "");
       form.set("startTime", fields.startTime);
@@ -270,6 +272,10 @@ export function TaskEditorForm({
         aria-label={m.taskItem.title} placeholder={m.taskItem.title} value={fields.title}
         onChange={event => updateTaskDraft(task.id, { title: event.target.value })} />
         : !inlineTitle && <ItemTitle open value={fields.title} savedValue={baselineTask.title} label={m.taskItem.title} onChange={title => updateTaskDraft(task.id, { title })} titleErrorVersion={stored?.titleErrorVersion} />}
+      {creating && <VideoLinksField value={videoLinks} disabled={pending} onChange={text => {
+        setVideoLinks(text);
+        setError(cur => cur?.unauthenticated ? cur : null);
+      }} />}
       {!inlineTitle && task.videoSeconds && <div className="-mt-4">
         <LessonFooter seconds={task.videoSeconds} youtube={youtube} categoryId={fields.categoryId}>
           <ProjectLabel projectId={fields.projectId} name={project?.name} compact />

@@ -916,6 +916,7 @@ export const vi: Messages = {
   },
   taskVideos: {
     title: "Video YouTube",
+    links: "Dán link YouTube",
     paste: "Dán một hoặc nhiều link YouTube",
     add: "Thêm",
     remaining: "Còn lại",
@@ -1003,6 +1004,9 @@ export const vi: Messages = {
     testing: "Đang thử",
   },
   errors: {
+    invalidVideoLinks: "Hãy dán link video YouTube, mỗi link cách nhau bằng khoảng trắng hoặc xuống dòng.",
+    videoLimit: "Tối đa 50 video mỗi việc.",
+    videoLookupFailed: "Không lấy được thông tin video. Hãy kiểm tra các link YouTube và thử lại.",
     videoDuration: "Nhập thời lượng video theo mm:ss hoặc h:mm:ss, từ 1 giây đến 24 giờ.",
     filesNotConfigured: "Chưa thiết lập lưu trữ tệp.",
     fileLimit: "Mỗi việc có tối đa 10 tệp.",

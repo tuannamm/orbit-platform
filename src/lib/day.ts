@@ -1,3 +1,4 @@
+import { initialVideos } from "./task-videos.ts";
 import { assignment, courseForTask, taskColumns } from "./projects.ts";
 import { changedTemplateFields, enableSeries, stopSeries, type SeriesApply, type SeriesStopUndo } from "./series.ts";
 import { urgencyOverride } from "./matrix.ts";
@@ -274,56 +275,60 @@ export function createActions(deps: {
         now,
         parse: () => parseAddTaskForm(form),
         getUser: deps.getUser,
-        mutate: async (user, input) => accountWrite(user.id, async tx => {
-          const { repeatsWeekly, ...taskInput } = input;
-          await checkCategory(tx, user.id, taskInput.categoryId);
-          const values = { userId: user.id, ...taskInput,
-            ...(taskInput.important == null && taskInput.urgent !== undefined && { urgent: urgencyOverride(taskInput.urgent, taskInput.dueDate, localDate(now())) }),
-            ...await assignment(tx, user.id, taskInput) };
-          let taskRow: Task | undefined;
-          if (!taskInput.id) {
-            const [row] = await tx.insert(tasks).values(values).returning();
-            taskRow = row;
-          } else {
-            const inserted = await tx
-              .insert(tasks)
-              .values(values)
-              .onConflictDoNothing({ target: tasks.id })
-              .returning();
-            if (inserted.length > 0) {
-              taskRow = inserted[0];
+        mutate: async (user, input) => {
+          const videos = await initialVideos(form.get("videoLinks"));
+          if (input.videoSeconds && videos.length) throw new ValidationError("invalidVideoLinks");
+          return accountWrite(user.id, async tx => {
+            const { repeatsWeekly, ...taskInput } = input;
+            await checkCategory(tx, user.id, taskInput.categoryId);
+            const values = { userId: user.id, ...taskInput, videos,
+              ...(taskInput.important == null && taskInput.urgent !== undefined && { urgent: urgencyOverride(taskInput.urgent, taskInput.dueDate, localDate(now())) }),
+              ...await assignment(tx, user.id, taskInput) };
+            let taskRow: Task | undefined;
+            if (!taskInput.id) {
+              const [row] = await tx.insert(tasks).values(values).returning();
+              taskRow = row;
             } else {
-              // Includes soft-deleted rows owned by this user so retries stay idempotent without restoring.
-              const [existing] = await tx
-                .select({ id: tasks.id })
-                .from(tasks)
-                .where(and(eq(tasks.id, taskInput.id), eq(tasks.userId, user.id)));
-              if (existing) return { kind: "task", id: existing.id };
-              throw new Error("Duplicate id");
+              const inserted = await tx
+                .insert(tasks)
+                .values(values)
+                .onConflictDoNothing({ target: tasks.id })
+                .returning();
+              if (inserted.length > 0) {
+                taskRow = inserted[0];
+              } else {
+                // Includes soft-deleted rows owned by this user so retries stay idempotent without restoring.
+                const [existing] = await tx
+                  .select({ id: tasks.id })
+                  .from(tasks)
+                  .where(and(eq(tasks.id, taskInput.id), eq(tasks.userId, user.id)));
+                if (existing) return { kind: "task", id: existing.id };
+                throw new Error("Duplicate id");
+              }
             }
-          }
-          if (repeatsWeekly) {
-            const { createdIds } = await enableSeries(tx, user.id, taskRow, {
-              ...values,
-              title: taskRow.title,
-              notes: taskRow.notes,
-              plannedDate: taskRow.plannedDate,
-              dueDate: taskRow.dueDate,
-              startTime: taskRow.startTime,
-              durationMinutes: taskRow.durationMinutes,
-              travelMinutes: taskRow.travelMinutes,
-              remindMinutes: taskRow.remindMinutes,
-              important: taskRow.important,
-              urgent: taskRow.urgent,
-              categoryId: taskRow.categoryId,
-              projectId: taskRow.projectId,
-              stageId: taskRow.stageId,
-              projectPosition: taskRow.projectPosition,
-            }, localDate(now()));
-            return { kind: "tasks", ids: [taskRow.id, ...createdIds] };
-          }
-          return { kind: "task", id: taskRow.id };
-        }),
+            if (repeatsWeekly) {
+              const { createdIds } = await enableSeries(tx, user.id, taskRow, {
+                ...values,
+                title: taskRow.title,
+                notes: taskRow.notes,
+                plannedDate: taskRow.plannedDate,
+                dueDate: taskRow.dueDate,
+                startTime: taskRow.startTime,
+                durationMinutes: taskRow.durationMinutes,
+                travelMinutes: taskRow.travelMinutes,
+                remindMinutes: taskRow.remindMinutes,
+                important: taskRow.important,
+                urgent: taskRow.urgent,
+                categoryId: taskRow.categoryId,
+                projectId: taskRow.projectId,
+                stageId: taskRow.stageId,
+                projectPosition: taskRow.projectPosition,
+              }, localDate(now()));
+              return { kind: "tasks", ids: [taskRow.id, ...createdIds] };
+            }
+            return { kind: "task", id: taskRow.id };
+          });
+        },
         onSuccess: deps.revalidate,
         onError: logError("addTask"),
         fallbackError: ACTION_ERROR.save,

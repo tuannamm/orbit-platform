@@ -15,6 +15,16 @@ const icon = <svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true">
         <path fill="white" d="M10.5 6v8l7-4z" />
       </svg>;
 
+export function VideoLinksField({ value, onChange, disabled }: { value: string; onChange: (text: string) => void; disabled: boolean }) {
+  const labels = useMessages().taskVideos;
+  return <label className="relative block">
+    <span className="pointer-events-none absolute top-3 left-3 [&_svg]:w-5">{icon}</span>
+    <textarea name="videoLinks" rows={value ? 2 : 1} className="field block resize-none pl-10" maxLength={32000}
+      aria-label={labels.paste} placeholder={labels.links} value={value} disabled={disabled} spellCheck={false}
+      autoCapitalize="none" onChange={event => onChange(event.target.value)} />
+  </label>;
+}
+
 export function YoutubeButton({ href, seconds }: { href: string; seconds?: number }) {
   const label = useMessages().projects.watchYoutube;
   return (

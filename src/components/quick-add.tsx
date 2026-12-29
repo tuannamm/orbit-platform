@@ -16,6 +16,7 @@ import { useUndo } from "@/components/undo-toast";
 import { usePathname } from "next/navigation";
 import { resolveActiveDate } from "@/lib/ui-dates";
 import { CalendarAdd, useCalendarChoices } from "./calendar-add";
+import { VideoLinksField } from "./task-videos";
 import { EventForm } from "./event-form";
 import { PageTabs } from "./page-tabs";
 import { DraftProvider, useDraftStore } from "@/components/draft-store";
@@ -46,6 +47,7 @@ export function QuickAdd({ today }: { today: string }) {
   const close = () => dialog.current?.close();
   const draftIdRef = useRef<string>("");
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [videoLinks, setVideoLinks] = useState("");
   const [title, setTitle] = useState("");
   const [plannedDate, setPlannedDate] = useState<string | null>(null);
   const [startTime, setStartTime] = useState("");
@@ -84,6 +86,7 @@ export function QuickAdd({ today }: { today: string }) {
           return;
         }
         setCategoryId(null);
+        setVideoLinks("");
         draftIdRef.current = crypto.randomUUID();
         const cur = latestRef.current;
         const detailsUnchanged =
@@ -160,6 +163,10 @@ export function QuickAdd({ today }: { today: string }) {
           />
           <CategoryPicker paired value={categoryId} onChange={setCategoryId} disabled={pending} />
         </div>
+        <VideoLinksField value={videoLinks} disabled={pending} onChange={text => {
+          setVideoLinks(text);
+          setError(cur => cur?.unauthenticated ? cur : null);
+        }} />
         {error && <ActionAlert error={error} />}
         <div className="flex gap-2">
           <button type="button" className="button flex-1" disabled={pending} onClick={close}>{m.taskItem.close}</button>
