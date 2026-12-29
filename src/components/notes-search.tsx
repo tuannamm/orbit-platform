@@ -1,14 +1,15 @@
 "use client";
 
-import { Code, Folder, Search, SlidersHorizontal } from "lucide-react";
+import { Code, Folder, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { vietnamDate } from "@/lib/i18n/format";
-import { useLocale, useMessages } from "@/lib/i18n/provider";
+import { TIME_ZONE, vietnamDate } from "@/lib/i18n/format";
+import { useMessages } from "@/lib/i18n/provider";
 import { loadPage } from "@/app/notes/actions";
 import { searchPreview, type SearchHit, type SearchFilters, type SearchPart } from "@/lib/notes-search";
-import type { NotesData } from "@/lib/notes-types";
+import type { Note, NotesData } from "@/lib/notes-types";
 import { DatePickerField } from "./date-picker";
 import { EmptyState } from "./empty-state";
+import { useSwipeLeft } from "./use-swipe-left";
 import { folderTree } from "./notes-organizer";
 
 function highlight(parts: SearchPart[]) {
@@ -17,12 +18,36 @@ function highlight(parts: SearchPart[]) {
     : text);
 }
 
-export function NotesSearch({ account, data, pending, heading, onMore, onSelect, selectedId }: {
+const date = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit", month: "2-digit", timeZone: TIME_ZONE,
+});
+
+function NoteRow({ children, pending, onRemove, title }: {
+  children: React.ReactNode; pending: boolean; onRemove: () => void; title: string;
+}) {
+  const { notes: m, swipeRow } = useMessages();
+  const { handlers, offset, dragging, threshold } = useSwipeLeft(!pending, onRemove);
+  return <li className="group relative overflow-clip lg:my-1 lg:rounded-xl">
+    {offset < 0 && <div aria-hidden className="absolute inset-0 flex items-center justify-end gap-2 bg-danger px-4 text-sm text-surface">
+      <Trash2 size={17} />{offset <= -threshold ? swipeRow.releaseToDelete : m.delete}
+    </div>}
+    <div {...handlers} className="relative touch-pan-y bg-surface transition-transform duration-150 motion-reduce:transition-none select-none [-webkit-touch-callout:none] lg:bg-bg"
+      style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined }}>
+      {children}
+      <button type="button" disabled={pending} aria-label={m.remove + " · " + title} onClick={onRemove}
+        className="pointer-events-none absolute top-1 right-1 grid size-11 place-items-center rounded-lg bg-surface text-muted opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100">
+        <Trash2 size={17} />
+      </button>
+    </div>
+  </li>;
+}
+
+export function NotesSearch({ account, data, pending, heading, onMore, onSelect, onRemove, selectedId }: {
   account: string; data: NotesData; pending: boolean; selectedId?: string;
-  heading?: string; onMore: () => void; onSelect: (id: string) => void;
+  heading?: string; onRemove: (note: Note) => void; onMore: () => void; onSelect: (id: string) => void;
 }) {
   const { notes: m, journal, errors } = useMessages();
-  const locale = useLocale();
+
   const input = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
   const [query, setQuery] = useState("");
@@ -71,10 +96,6 @@ export function NotesSearch({ account, data, pending, heading, onMore, onSelect,
   const total = searching ? (fresh ? result.total : 0) : data.total ?? hits.length;
   const folders = new Map(data.folders.map(f => [f.id, f.name]));
   const tags = new Map(data.tags.map(t => [t.id, t.name]));
-  const date = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
-    day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh",
-  });
-
   return <section ref={panel} aria-label={searching ? m.searchNotes : heading} className="min-w-0 overflow-y-auto scroll-pt-14 max-lg:pb-20 lg:border-x lg:border-line lg:px-3">
     <div role="search" className="sticky top-0 z-10 flex items-center gap-1 bg-bg pb-2">
       <div className="relative min-w-0 flex-1">
@@ -135,15 +156,16 @@ export function NotesSearch({ account, data, pending, heading, onMore, onSelect,
       <ul className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
         {hits.map(({ note, title, snippet }) => {
           const stamp = created && note.createdAt ? note.createdAt : note.updatedAt;
-          return <li key={note.id}>
+          return <NoteRow key={note.id} pending={pending} onRemove={() => onRemove(note)} title={note.title || m.untitled}>
             <button type="button" disabled={pending} aria-current={selectedId === note.id || undefined}
-              className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 lg:my-1 lg:rounded-xl lg:aria-current:bg-cat-orange-soft"
+              className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 [@media(hover:hover)]:pr-12 lg:aria-current:bg-cat-orange-soft"
               onClick={() => onSelect(note.id)}
               onKeyDown={e => {
+                if (e.key === "Delete") { e.preventDefault(); if (!e.repeat) onRemove(note); return; }
                 if (e.key === "Escape") return input.current?.focus();
                 if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
                 e.preventDefault();
-                const item = e.currentTarget.parentElement;
+                const item = e.currentTarget.closest("li");
                 const next = e.key === "ArrowUp" ? item?.previousElementSibling : item?.nextElementSibling;
                 if (next) next.querySelector("button")?.focus();
                 else if (e.key === "ArrowUp") input.current?.focus();
@@ -159,7 +181,7 @@ export function NotesSearch({ account, data, pending, heading, onMore, onSelect,
                 {!!note.tagIds.length && <span className="truncate text-accent">{note.tagIds.map(id => "#" + tags.get(id)).join(" ")}</span>}
               </span>
             </button>
-          </li>;
+          </NoteRow>;
         })}
       </ul>}
     {hits.length < total &&

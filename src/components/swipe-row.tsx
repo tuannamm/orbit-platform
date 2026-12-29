@@ -1,5 +1,6 @@
 "use client";
 
+import { useSwipeLeft } from "./use-swipe-left";
 import type { Task } from "@/db/schema";
 import { useProjectChoices } from "./project-store";
 import type { ProjectReorder } from "./project-drag";
@@ -27,15 +28,12 @@ export function SwipeRow({ task, courseId, reorder, children, id, title, kind, e
   const { notify } = useUndo();
   const { setDraftHidden } = useDraftStore();
   const row = useRef<HTMLLIElement>(null);
-  const gesture = useRef<{ id: number; x: number; y: number; at: number; active: boolean } | null>(null);
-  const blockClick = useRef(false);
   const busy = useRef(false);
-  const [offset, setOffset] = useState(0);
   const [choices, setChoices] = useState(false);
   const [error, setError] = useState<InlineError | null>(null);
   const [pending, setPending] = useState(false);
-  const [threshold, setThreshold] = useState(144);
-  const [dragging, setDragging] = useState(false);
+  const { gesture, blockClick, offset, setOffset, threshold, dragging, handlers } =
+    useSwipeLeft(canRemove && !pending, () => void remove(), !!reorder);
   const armOrigin = useRef<{ x: number; y: number } | null>(null);
   const [pointerArmed, setPointerArmed] = useState(false);
   const [prevEditing, setPrevEditing] = useState(editing);
@@ -142,40 +140,7 @@ export function SwipeRow({ task, courseId, reorder, children, id, title, kind, e
       {unschedule ? m.swipeRow.unschedule : offset <= -threshold ? m.swipeRow.releaseToDelete : m.swipeRow.delete}
     </div>
     <div className={`relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${editing || reorder ? "" : "[@media(hover:hover)]:pr-12"}`} style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined, backgroundColor: overlap ? "var(--warn-bg)" : undefined }}
-      onClickCapture={event => { if (blockClick.current && (!reorder || event.detail > 0)) { event.preventDefault(); event.stopPropagation(); blockClick.current = false; } }}
-      onPointerDown={event => {
-        if (!event.isPrimary) { gesture.current = null; blockClick.current = false; setDragging(false); setOffset(0); return; }
-        if (!canRemove || pending || event.button !== 0 || (event.target as HTMLElement).closest("form")) return;
-        setThreshold(event.currentTarget.clientWidth * .4);
-        gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), active: false };
-      }}
-      onPointerMove={event => {
-        const start = gesture.current;
-        if (!start || start.id !== event.pointerId) return;
-        const dx = event.clientX - start.x, dy = event.clientY - start.y;
-        if (!start.active) {
-          if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { gesture.current = null; return; }
-          if (dx >= -10 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-          start.active = true;
-          setDragging(true);
-          blockClick.current = true;
-          event.currentTarget.setPointerCapture(event.pointerId);
-        }
-        setOffset(Math.min(0, dx));
-      }}
-      onPointerUp={event => {
-        const start = gesture.current;
-        if (!start || start.id !== event.pointerId) return;
-        gesture.current = null;
-        setDragging(false);
-        setTimeout(() => { blockClick.current = false; }, 0);
-        if (start.active) {
-          const dx = event.clientX - start.x;
-          if (-dx >= threshold || (-dx > 50 && -dx / (performance.now() - start.at) > .6)) void remove();
-          else setOffset(0);
-        }
-      }}
-      onPointerCancel={() => { blockClick.current = false; setDragging(false); gesture.current = null; setOffset(0); }}>
+      {...handlers}>
       {children}
       <RowEditor open={hint && editing} reveal={false}><p className="px-3 pb-3 text-sm text-muted">{m.swipeRow.swipeHint}</p></RowEditor>
       {/* Touch can synthesize hover before clicking on hybrid devices. */}

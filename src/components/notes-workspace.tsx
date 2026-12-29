@@ -7,7 +7,7 @@ import { Backlinks, NotesGraph } from "./notes-links";
 import { NotesSearch } from "./notes-search";
 import { NotesEditor } from "./notes-editor";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Files, Folders, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, Files, Folders, Plus, Tags, X, Check, LoaderCircle } from "lucide-react";
 import { useMessages } from "@/lib/i18n/provider";
 import type { Note, NotesChange, NotesData, NotesFilter, NotesResult } from "@/lib/notes-types";
 import { NotesOrganizer, folderTree } from "./notes-organizer";
@@ -43,7 +43,9 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   const router = useRouter();
   const [editorKey, resetEditor] = useState(0);
   const [status, setStatus] = useState<"saved" | "saving" | "unsaved" | null>(null);
-  const savedNoteId = useRef("");
+  const savedNote = useRef<Note | null>(null);
+  const tagDialog = useRef<HTMLDialogElement>(null);
+  const [deleteError, setDeleteError] = useState("");
   const latest = useRef<Note | null>(null);
   const flight = useRef<Promise<boolean> | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -103,7 +105,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
           total: (prev.total ?? prev.notes.length) + Number(added && !movedOut) - Number(wasListed && movedOut) };
       });
       setDraft(latest.current);
-      savedNoteId.current = saved.id;
+      savedNote.current = saved;
       setCurrent(saved);
     }).catch(() => "failed" as const).then(problem => {
       flight.current = null;
@@ -182,6 +184,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
 
   async function select(id: string | null, next?: NotesFilter, navigation?: "follow" | "back") {
     if (!await leave()) return;
+    setDeleteError("");
     setError("");
     setStatus(null);
     setLoadError(false);
@@ -200,10 +203,10 @@ export function NotesWorkspace({ initial, changeAction, account }: {
         resetList(key => key + 1);
       }
       if (id === "") resetList(key => key + 1);
-      const from = savedNoteId.current;
+      const from = savedNote.current?.id;
       setTrail(navigation === "back" ? trail.slice(0, -1) :
         navigation === "follow" && from ? [...trail, from] : []);
-      savedNoteId.current = item?.id ?? "";
+      savedNote.current = item;
       setCurrent(item);
       title.current?.form?.scrollTo(0, 0);
     } catch { setLoadError(true); return; }
@@ -223,9 +226,9 @@ export function NotesWorkspace({ initial, changeAction, account }: {
         resetEditor(key => key + 1);
         setFilter({ kind: "all" });
         setTrail([]);
-        savedNoteId.current = "";
+        savedNote.current = null;
         setCurrent(null);
-        if (input.kind !== "deleteNote") resetList(key => key + 1);
+        resetList(key => key + 1);
         if (input.kind === "clearSamples") setMobile("list");
       }
       return result;
@@ -236,17 +239,37 @@ export function NotesWorkspace({ initial, changeAction, account }: {
     }
   }
 
-  async function remove() {
-    if (pending || flight.current || !window.confirm(m.confirmDelete)) return;
-    window.clearTimeout(timer.current);
-    window.clearTimeout(limit.current);
-    limit.current = undefined;
-    const result = await change({ kind: "deleteNote", id: note.id, revision: note.revision });
-    if ("error" in result) return setError(m.errors[result.error]);
-    latest.current = null;
-    setDraft(null);
-    setError("");
-    setMobile("list");
+  async function remove(target: Note) {
+    if (pending || !window.confirm(m.confirmDelete + "\n" + (target.title || m.untitled))) return;
+    setDeleteError("");
+    setPending(true);
+    try {
+      const active = target.id === savedNote.current?.id;
+      if (active && !await save()) return;
+      const revision = active && savedNote.current ? savedNote.current.revision : target.revision;
+      const result = await changeAction({ kind: "deleteNote", id: target.id, revision });
+      if ("error" in result) return setDeleteError(m.errors[result.error]);
+      if (!("data" in result)) return setDeleteError(m.errors.failed);
+      setData(prev => ({
+        ...prev, hasSamples: result.data.hasSamples,
+        notes: prev.notes.filter(row => row.id !== target.id),
+        total: (prev.total ?? prev.notes.length) - Number(matches(target, filter)),
+      }));
+      setTrail(prev => prev.filter(id => id !== target.id));
+      if (active) {
+        savedNote.current = null;
+        setCurrent(null);
+        setStatus(null);
+        setError("");
+        setTrail([]);
+        resetEditor(key => key + 1);
+        setMobile("list");
+      } else if (savedNote.current) setRetry(n => n + 1);
+    } catch {
+      setDeleteError(m.errors.failed);
+    } finally {
+      setPending(false);
+    }
   }
 
   function edit(patch: Partial<Note>) {
@@ -282,6 +305,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
         <Plus size={20} /><span className="hidden lg:inline">{m.newNote}</span>
       </button>
     </header>
+    {deleteError && <p role="alert" className="text-sm text-danger">{deleteError}</p>}
     {loadError && <p role="alert" className="text-sm text-danger">{errors.load}</p>}
 
     <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-3 py-3 lg:grid-cols-[14rem_minmax(16rem,1fr)_minmax(0,1.9fr)]">
@@ -292,7 +316,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
 
       <div className={mobile === "list" ? "contents" : "hidden lg:contents"}>
         <NotesSearch key={listKey} account={account} data={data} pending={pending} selectedId={note.id}
-          heading={heading} onSelect={select} onMore={more} />
+          heading={heading} onSelect={select} onRemove={remove} onMore={more} />
       </div>
 
       <form className={`flex [--notes-toolbar-top:61px] min-w-0 flex-col overflow-y-auto rounded-xl border border-line bg-surface px-3 sm:px-5 ${mobile !== "edit" ? "max-lg:hidden" : ""}`}
@@ -303,33 +327,49 @@ export function NotesWorkspace({ initial, changeAction, account }: {
             void save();
           }
         }}>
-        <div className="sticky top-0 z-20 flex h-[61px] shrink-0 items-center gap-2 border-b border-line bg-surface py-2">
+        <div className="sticky top-0 z-20 flex h-[61px] shrink-0 items-center gap-1 border-b border-line bg-surface py-2">
           <button type="button" aria-label={m.back} disabled={pending} className={`row-toggle -ml-2 ${trail.length ? "" : "lg:hidden"}`}
             onClick={() => select(trail.at(-1) ?? null, undefined, "back")}><ChevronLeft size={20} /></button>
-          {note.id && <button type="button" aria-label={m.remove} disabled={pending || status === "saving"} onClick={remove} className="row-toggle hover:text-danger"><Trash2 size={18}/></button>}
+          <input ref={title} data-item-title aria-label={m.title} placeholder={m.title} value={note.title} maxLength={200} disabled={pending}
+            className="min-h-11 min-w-0 flex-1 rounded-md text-lg font-semibold tracking-tight text-ellipsis placeholder:text-muted focus:text-clip focus-visible:outline-offset-0 sm:text-2xl"
+            onChange={event => edit({ title: event.target.value })} />
+          <span role="status" className="grid w-4 shrink-0 place-items-center text-muted" title={status ? m[status] : undefined}>
+            {status && <span className="sr-only">{m[status]}</span>}
+            {status === "saved" && <Check size={15} className="text-accent" />}
+            {status === "saving" && <LoaderCircle size={15} className="motion-safe:animate-spin" />}
+            {status === "unsaved" && <span className="block size-1.5 rounded-full bg-accent" />}
+          </span>
           {links && <NotesGraph {...linkProps} links={links} />}
-          <span role="status" className="ml-auto text-xs text-muted">{status && m[status]}</span>
-          {error && dirty && <button className="button button-primary" disabled={pending || status === "saving"}>{m.retry}</button>}
         </div>
-        {error && <p role="alert" className="pt-3 text-sm text-danger">{error}</p>}
-        <input ref={title} data-item-title aria-label={m.title} placeholder={m.title} value={note.title} maxLength={200} disabled={pending}
-          className="my-3 min-h-11 w-full rounded-md text-xl font-semibold tracking-tight placeholder:text-muted focus-visible:outline-offset-0 sm:text-2xl"
-          onChange={event => edit({ title: event.target.value })} />
-        {!!folders.length && <select aria-label={m.folder} className="field mb-2" disabled={pending}
-          value={note.folderId ?? ""} onChange={event => edit({ folderId: event.target.value || null })}>
-          <option value="">{m.inbox}</option>
-          {folders.map(f => <option key={f.id} value={f.id}>{f.path}</option>)}
-        </select>}
-        {!!data.tags.length && <div role="group" aria-label={m.tags} className="flex shrink-0 gap-1 overflow-x-auto py-1">
+        {error && <p role="alert" className="pt-3 text-sm text-danger">{error}
+          {dirty && <button className="button button-primary" disabled={pending || status === "saving"}>{m.retry}</button>}
+        </p>}
+        {(!!folders.length || !!data.tags.length) && <div className="flex shrink-0 items-center gap-2 pt-2">
+          {!!folders.length && <select aria-label={m.folder} className="field min-w-0 flex-1" disabled={pending}
+            value={note.folderId ?? ""} onChange={event => edit({ folderId: event.target.value || null })}>
+            <option value="">{m.inbox}</option>
+            {folders.map(f => <option key={f.id} value={f.id}>{f.path}</option>)}
+          </select>}
+          {!!data.tags.length && <button type="button" className="button shrink-0 gap-1.5 text-sm" title={m.tags}
+            aria-label={m.tags} aria-haspopup="dialog" disabled={pending} onClick={() => tagDialog.current?.showModal()}>
+            <Tags size={17} />{note.tagIds.length || null}
+          </button>}
+        </div>}
+        <dialog ref={tagDialog} aria-label={m.tags}
+          className="m-auto max-h-[70dvh] w-[min(92vw,24rem)] overflow-y-auto rounded-2xl border border-line bg-bg px-4 pb-4 text-ink backdrop:bg-black/50">
+          <div className="sticky top-0 flex items-center justify-between bg-bg py-2">
+            <h2 className="font-semibold">{m.tags}</h2>
+            <button type="button" className="row-toggle" aria-label={m.close} onClick={() => tagDialog.current?.close()}><X size={18}/></button>
+          </div>
           {data.tags.map(tag => {
             const active = note.tagIds.includes(tag.id);
             return <button key={tag.id} type="button" disabled={pending || (!active && note.tagIds.length >= 100)} aria-pressed={active}
-              className="min-h-10 shrink-0 cursor-pointer rounded-lg px-2 text-sm text-muted outline-offset-[-2px] hover:bg-surface-2 aria-pressed:bg-cat-orange-soft aria-pressed:text-accent"
+              className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-left text-sm wrap-anywhere text-muted hover:bg-surface-2 aria-pressed:bg-cat-orange-soft aria-pressed:text-accent"
               onClick={() => edit({ tagIds: active ? note.tagIds.filter(id => id !== tag.id) : [...note.tagIds, tag.id] })}>
-              #{tag.name}
+              #{tag.name}{active && <Check size={16} className="shrink-0" />}
             </button>;
           })}
-        </div>}
+        </dialog>
         <NotesEditor key={editorKey} account={account} noteId={note.id} onNavigate={linkProps.onNavigate} body={note.body} document={note.document ?? null} disabled={pending}
           onChange={(body, document) => edit({ body, document })} />
         {links && <Backlinks {...linkProps} links={links} />}
