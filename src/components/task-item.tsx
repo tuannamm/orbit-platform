@@ -19,7 +19,7 @@ import type { ProjectReorder } from "./project-drag";
 import { SwipeRow } from "@/components/swipe-row";
 import { CategoryPicker } from "@/components/category-picker";
 import { CategoryLabel } from "@/components/category-label";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { addTask, applySeriesChanges, restoreSeries, setTaskDone, updateTask, type SeriesApply, type SeriesStopUndo } from "@/app/actions";
 import {
   ActionAlert,
@@ -182,6 +182,8 @@ export function TaskEditorForm({
   const showMoreTime = !(task.videoSeconds || project?.course) || Number(fields.travelMinutes) > 0 || fields.repeatsWeekly
     || Number(baseline.travelMinutes) > 0 || Boolean(baselineTask.repeatsWeekly);
 
+  const [timeOpen, setTimeOpen] = useState(false);
+  const timeId = useId();
   const [error, setError] = useState<(InlineError & { fields: TaskDraftFields }) | null>(null);
   const shownError = error && (error.unauthenticated || error.fields === fields) ? error : null;
   const estimateError = shownError && isEstimateErrorKey(shownError.message) ? m.errors[shownError.message] : null;
@@ -343,17 +345,6 @@ export function TaskEditorForm({
               onStart={startTime => updateTaskDraft(task.id, { startTime, plannedDate: fields.plannedDate ?? localDate() })}
               onMinutes={minutes => updateTaskDraft(task.id, { durationMinutes: String(minutes) })}
             />
-            {!task.videoSeconds && <div className="col-span-2">
-              <EstimateInput
-                inputRef={estimateRef}
-                value={fields.durationMinutes}
-                disabled={pending}
-                error={estimateError}
-                onChange={(durationMinutes) =>
-                  updateTaskDraft(task.id, { durationMinutes })
-                }
-              />
-            </div>}
         </div>
       {dateConflict && fields.plannedDate && fields.dueDate && (
         <p
@@ -371,19 +362,34 @@ export function TaskEditorForm({
           {m.series.needsPlannedDay}
         </p>
       )}
-        {showMoreTime && <details className="group rounded-lg border border-line">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0">
-              <span className="block font-medium text-ink">{m.editor.moreTime}</span>
-              <span className="block text-muted">{[
+        {(!task.videoSeconds || showMoreTime) && <div className={showMoreTime && !task.videoSeconds
+          ? "@container grid grid-cols-[minmax(5.75rem,1fr)_minmax(0,2fr)] items-start gap-3" : ""}>
+          {!task.videoSeconds && (
+            <EstimateInput
+              inputRef={estimateRef}
+              value={fields.durationMinutes}
+              disabled={pending}
+              error={estimateError}
+              onChange={(durationMinutes) =>
+                updateTaskDraft(task.id, { durationMinutes })
+              }
+            />
+          )}
+          {showMoreTime && <button type="button" aria-expanded={timeOpen} aria-controls={timeId}
+            className="group flex w-full min-w-0 cursor-pointer flex-col gap-1 text-left text-sm text-muted"
+            onClick={() => setTimeOpen(open => !open)}>
+            <span className="font-medium @max-[18rem]:text-xs @max-[18rem]:leading-5">{m.editor.moreTime}</span>
+            <span className="flex min-h-11 w-full items-center justify-between gap-1 rounded-lg border border-line bg-surface px-3 text-ink group-hover:bg-surface-2 @max-[18rem]:px-2 @max-[18rem]:text-xs">
+              <span className="truncate">{[
                 fields.remindMinutes ? m.editor.remindSummary(fields.remindMinutes) : m.taskItem.noReminder,
                 Number(fields.travelMinutes) > 0 && m.editor.travelSummary(formatDuration(Number(fields.travelMinutes), locale)),
                 fields.repeatsWeekly && m.series.repeatsWeekly,
               ].filter(Boolean).join(" · ")}</span>
+              <svg className="size-5 shrink-0 text-muted transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
             </span>
-            <svg className="size-5 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-          </summary>
-          <div className="grid grid-cols-2 items-end gap-3 p-3 pt-1">
+          </button>}
+        </div>}
+        {showMoreTime && <div id={timeId} hidden={!timeOpen} className="grid grid-cols-2 items-end gap-3">
             <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
               {m.taskItem.remindBefore}
               <input
@@ -417,8 +423,7 @@ export function TaskEditorForm({
                 <option value="weekly">{m.series.weekly}</option>
               </select>
             </label>
-          </div>
-        </details>}
+        </div>}
       </fieldset>
 
       <fieldset className="min-w-0 space-y-3 border-t border-line pt-3 [&_label]:font-medium [&_label]:text-muted">
