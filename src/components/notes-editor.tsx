@@ -82,7 +82,7 @@ function Toolbar({ editor, m, openMedia }: { editor: Editor; m: Labels; openMedi
       <Icon size={17} />
     </button>;
   }
-  return <div role="group" aria-label={m.format} className="sticky top-[var(--notes-toolbar-top,61px)] z-10 shrink-0 border-b border-line bg-surface">
+  return <div role="group" aria-label={m.format} className="lg:sticky lg:top-[var(--notes-toolbar-top,61px)] z-10 shrink-0 border-b border-line bg-surface">
     <div className="flex overflow-x-auto overscroll-x-none py-1">
       {tool("undo", Undo2, () => chain().undo().run())}
       {tool("redo", Redo2, () => chain().redo().run())}
@@ -115,7 +115,8 @@ function Toolbar({ editor, m, openMedia }: { editor: Editor; m: Labels; openMedi
   </div>;
 }
 
-export function NotesEditor({ body, document: doc, disabled, onChange, account, noteId, onNavigate }: {
+export function NotesEditor({ body, document: doc, disabled, onChange, account, noteId, onNavigate, children }: {
+  children: React.ReactNode;
   account: string; noteId: string; onNavigate: (id: string) => void;
   body: string; document: JSONContent | null; disabled: boolean;
   onChange: (body: string, document: JSONContent) => void;
@@ -148,38 +149,41 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
     {editor && media.panel && <MediaDialog editor={editor} media={media} />}
     {photo && <ImageLightbox images={[photo]} index={0} src={image => image.src}
       closeOnBackground onClose={() => setPhoto(null)} />}
-    <EditorContent editor={editor} data-note-id={noteId} className="notes-editor flex min-h-48 flex-auto flex-col"
-      onPasteCapture={event => {
-        const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith("image/"));
-        if (!image || !editor?.isEditable || editor.isActive("codeBlock")) return;
-        event.preventDefault();
-        event.stopPropagation();
-        void media.send(editor, image);
-      }}
-      onClickCapture={event => {
-        const target = event.target as HTMLElement;
-        const image = target.closest("[data-preview]")?.querySelector("img");
-        if (image) {
+    <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-none lg:contents">
+      <EditorContent editor={editor} data-note-id={noteId} className="notes-editor flex min-h-48 flex-auto flex-col"
+        onPasteCapture={event => {
+          const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith("image/"));
+          if (!image || !editor?.isEditable || editor.isActive("codeBlock")) return;
           event.preventDefault();
           event.stopPropagation();
-          setPhoto({ src: image.src, name: image.alt });
-          return;
-        }
-        const id = target.closest<HTMLElement>("[data-wiki-id]")?.dataset.wikiId;
-        if (!disabled && id) {
+          void media.send(editor, image);
+        }}
+        onClickCapture={event => {
+          const target = event.target as HTMLElement;
+          const image = target.closest("[data-preview]")?.querySelector("img");
+          if (image) {
+            event.preventDefault();
+            event.stopPropagation();
+            setPhoto({ src: image.src, name: image.alt });
+            return;
+          }
+          const id = target.closest<HTMLElement>("[data-wiki-id]")?.dataset.wikiId;
+          if (!disabled && id) {
+            event.preventDefault();
+            onNavigate(id);
+          }
+        }}
+        onKeyDownCapture={event => {
+          if (event.nativeEvent.isComposing) return;
+          const target = event.target as HTMLElement;
+          const preview = target.hasAttribute("data-preview");
+          if (!preview && !target.dataset.wikiId) return;
+          if (event.key !== "Enter" && !(preview && event.key === " ")) return;
           event.preventDefault();
-          onNavigate(id);
-        }
-      }}
-      onKeyDownCapture={event => {
-        if (event.nativeEvent.isComposing) return;
-        const target = event.target as HTMLElement;
-        const preview = target.hasAttribute("data-preview");
-        if (!preview && !target.dataset.wikiId) return;
-        if (event.key !== "Enter" && !(preview && event.key === " ")) return;
-        event.preventDefault();
-        event.stopPropagation();
-        target.click();
-      }} />
+          event.stopPropagation();
+          target.click();
+        }} />
+      {children}
+    </div>
   </>;
 }

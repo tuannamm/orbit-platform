@@ -1,3 +1,10 @@
+@media (width < 64rem) {
+  html:has(.notes-form), body:has(.notes-form) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}
+
 .notes-editor .tiptap {
   flex: 1;
   outline: none;

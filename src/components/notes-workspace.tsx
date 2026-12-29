@@ -380,7 +380,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
           heading={heading} onSelect={select} onRemove={remove} onMore={more} />
       </div>
 
-      <form className={`flex [container-type:size] [--notes-toolbar-top:61px] min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-none scroll-pt-28 rounded-xl border border-line bg-surface px-3 sm:px-5 ${mobile !== "edit" ? "max-lg:hidden" : ""}`}
+      <form className={`notes-form flex max-lg:overflow-clip [container-type:size] [--notes-toolbar-top:61px] min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-none scroll-pt-28 rounded-xl border border-line bg-surface px-3 sm:px-5 ${mobile !== "edit" ? "max-lg:hidden" : ""}`}
         onSubmit={event => { event.preventDefault(); void save(); }}
         onKeyDown={event => {
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -388,7 +388,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
             void save();
           }
         }}>
-        <div className="sticky top-0 z-20 flex h-[61px] shrink-0 items-center gap-1 border-b border-line bg-surface py-2">
+        <div className="lg:sticky top-0 z-20 flex h-[61px] shrink-0 items-center gap-1 border-b border-line bg-surface py-2">
           <button type="button" aria-label={m.back} disabled={pending} className={`row-toggle -ml-2 ${trail.length ? "" : "lg:hidden"}`}
             onClick={() => select(trail.at(-1) ?? null, undefined, "back")}><ChevronLeft size={20} /></button>
           <input ref={title} data-item-title aria-label={m.title} placeholder={m.title} value={note.title} maxLength={200} disabled={pending}
@@ -442,11 +442,12 @@ export function NotesWorkspace({ initial, changeAction, account }: {
           })}
         </dialog>
         <NotesEditor key={editorKey} account={account} noteId={note.id} onNavigate={linkProps.onNavigate} body={note.body} document={note.document ?? null} disabled={pending}
-          onChange={(body, document) => edit({ body, document })} />
-        {links && <Backlinks {...linkProps} links={links} />}
-        {links === null && <button type="button" className="button my-2" onClick={() => setRetry(n => n + 1)}>
-          {errors.load} {m.retry}
-        </button>}
+          onChange={(body, document) => edit({ body, document })}>
+          {links && <Backlinks {...linkProps} links={links} />}
+          {links === null && <button type="button" className="button my-2" onClick={() => setRetry(n => n + 1)}>
+            {errors.load} {m.retry}
+          </button>}
+        </NotesEditor>
       </form>
     </div>
 
