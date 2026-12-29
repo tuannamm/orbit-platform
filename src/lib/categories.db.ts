@@ -430,3 +430,25 @@ test("weekly carry and delays count distinct unfinished moves, respect undo and 
   await move(two.id, "2024-12-30");
   assert.deepEqual(await counts("2025-01-06"), [0, 0]);
 });
+
+test("delay details group moves by original day and keep moved-out tasks in the rate", async t => {
+  const { a } = await setup(t);
+  const now = new Date("2025-01-06T02:00:00Z");
+  const base = { userId: a, title: "x", plannedDate: "2024-12-30" };
+  const [one, two, late] = await db.insert(tasks).values([
+    { ...base, plannedDate: "2024-12-29" }, base, base,
+  ]).returning({ id: tasks.id });
+  const move = (id: string, plannedDate: string) => db.update(tasks).set({ plannedDate }).where(eq(tasks.id, id));
+  await move(one.id, "2024-12-30");
+  await move(one.id, "2024-12-31");
+  await move(one.id, "2025-01-03");
+  await move(one.id, "2025-01-06");
+  await move(two.id, "2025-01-01");
+  await db.update(tasks).set({ completedAt: new Date("2025-01-01T02:00:00Z") }).where(eq(tasks.id, two.id));
+  const { week } = await getOverview(a, now, "2024-12-30");
+  assert.deepEqual([week.carried, week.forwarded, week.delayed, week.occurrences, week.base], [1, 1, 2, 4, 3]);
+  assert.deepEqual(week.previous, { delayed: 1, occurrences: 1 });
+  assert.deepEqual(week.days.map(day => day.count), [2, 1, 0, 0, 1, 0, 0]);
+  assert.deepEqual(week.ranked.map(row => [row.id, row.history.length]), [[one.id, 3], [two.id, 1]]);
+  assert.deepEqual(week.overdue.map(row => row.id), [late.id]);
+});

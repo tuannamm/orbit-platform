@@ -1,3 +1,4 @@
+import { moveTrackingStart } from "@/lib/task-delays";
 import { EmptyState } from "@/components/empty-state";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { addDaysIso, parseIsoDate } from "@/lib/ui-dates";
@@ -12,8 +13,6 @@ import { topCategories, type Overview } from "@/lib/overview";
 import { formatCompactDate, formatDuration, formatHours, formatScheduledDuration, formatDateCompact, formatTime } from "@/lib/i18n/format";
 import { OverviewAddEvent } from "./overview-add-event";
 
-// Migration 0022 began recording moves on this date in Vietnam.
-const moveTrackingStart = "2026-12-29";
 const dayHref = (date: string) => `/plan?date=${date}`;
 const linkClass = "inline-flex min-h-11 items-center rounded text-sm font-medium text-accent hover:underline";
 const surface = "rounded-xl border border-line bg-surface";
@@ -38,6 +37,8 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
   const calendarHref = `/calendar?view=week&date=${data.today}`;
   const current = week.from <= data.today && week.to >= data.today;
   const weekRatio = week.totalTasks ? week.doneTasks / week.totalTasks : 0;
+  const tracked = week.to >= moveTrackingStart || week.occurrences > 0;
+  const rate = tracked && week.base ? week.delayed / week.base : null;
   const weekHref = `/calendar?view=week&date=${week.from}`;
 
   return (
@@ -63,14 +64,25 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
           <div className="h-full rounded-full bg-accent" style={{ width: `${weekRatio * 100}%` }} />
         </div>
-        <dl className="mt-3 grid grid-cols-2 divide-x divide-line text-xs text-muted">
-          {([["carried", week.carried], ["delayed", week.delayed]] as const).map(([key, count]) => (
-            <div key={key} className="flex items-center justify-between gap-1 first:pr-3 last:pl-3">
+        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted">
+          {(["carried", "forwarded", "delayed", "occurrences"] as const).map(key => (
+            <div key={key} className="flex items-center justify-between gap-1">
               <dt>{m.overviewView[key]}</dt>
-              <dd className="text-base font-semibold text-ink tabular-nums">{!count && week.to < moveTrackingStart ? "—" : count}</dd>
+              <dd className="text-base font-semibold text-ink tabular-nums">{tracked || week[key] ? week[key] : "—"}</dd>
             </div>
           ))}
         </dl>
+        <div className="mt-2 flex justify-between text-sm">
+          <span>{m.overviewView.delayRate} {rate !== null && <span className="ml-1 text-xs text-muted tabular-nums">{week.delayed}/{week.base}</span>}</span>
+          <span className="font-semibold text-warn-ink">{rate === null ? "—" : percent.format(rate)}</span>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-full rounded-full bg-orange-400" style={{ width: `${(rate ?? 0) * 100}%` }} />
+        </div>
+        <div className="flex items-center justify-between gap-2 text-xs text-muted">
+          <span>{m.overviewView.stillOverdue} · {week.overdue.length}</span>
+          <Link className={linkClass} href={`/overview?week=${week.from}&view=delays`}>{m.overviewView.delayDetails}<ChevronRight size={16}/></Link>
+        </div>
         {week.from <= moveTrackingStart && <p className="mt-1 text-xs text-muted">
           {m.overviewView.moveTracking(formatDateCompact(moveTrackingStart, data.today, locale))}
         </p>}

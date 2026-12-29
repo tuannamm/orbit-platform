@@ -1,10 +1,11 @@
-import { and, between, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { regularProgress, quietProjects, taskColumns, type Project } from "./projects.ts";
 import { db } from "../db/index.ts";
-import { projects, projectStages, taskMoves, tasks, type Task } from "../db/schema.ts";
+import { projects, projectStages, tasks, type Task } from "../db/schema.ts";
 import { getRange, type CalendarItem } from "./calendar.ts";
 import { getDay } from "./day.ts";
 import { addDays, timeToMinutes, vietnamInstant, type Next } from "./schedule.ts";
+import { delaySummary, getDelayMoves } from "./task-delays.ts";
 import { resolveActiveDate } from "./ui-dates.ts";
 import { localDate } from "./tasks.ts";
 
@@ -44,7 +45,7 @@ export type Overview = {
   today: string; next: Next | null; openToday: number; doneToday: number; overlapsToday: number;
   upcoming: CalendarItem[];
   load: { date: string; minutes: number; taskCount: number; videoSeconds: number }[];
-  week: { from: string; to: string; doneTasks: number; totalTasks: number; carried: number; delayed: number; minutesByCategory: CategoryTime[] };
+  week: { from: string; to: string; doneTasks: number; totalTasks: number; overdue: Task[]; minutesByCategory: CategoryTime[] } & ReturnType<typeof delaySummary>;
   attention: { quietProjects: Project[]; overdueCount: number; overdue: Task[]; oldInboxCount: number; oldInbox: Task[] };
 };
 
@@ -56,17 +57,11 @@ export async function getOverview(userId: string, now = new Date(), weekDate?: s
   const to = addDays(from, 6);
   const active = and(eq(tasks.userId, userId), isNull(tasks.deletedAt));
   const upcomingItems = getRange(userId, today, addDays(today, 6));
-  const [day, items, weekItems, [moves], old, quiet, courses, regular] = await Promise.all([
+  const [day, items, weekItems, moves, old, quiet, courses, regular] = await Promise.all([
     getDay(userId, today, now),
     upcomingItems,
     from === today ? upcomingItems : getRange(userId, from, to),
-    db.select({
-      carried: sql<number>`count(distinct ${taskMoves.taskId}) filter (where ${taskMoves.fromDate} < ${from})::int`,
-      delayed: sql<number>`count(distinct ${taskMoves.taskId}) filter (where ${taskMoves.fromDate} >= ${from}
-        and ${taskMoves.movedOn} >= ${taskMoves.fromDate})::int`,
-    }).from(taskMoves).innerJoin(tasks, eq(tasks.id, taskMoves.taskId))
-      .where(and(active, between(taskMoves.toDate, from, to),
-        between(taskMoves.fromDate, addDays(from, -7), to))),
+    getDelayMoves(userId, from, to),
     db.select({ task: taskColumns, total: sql<number>`count(*) over ()::int` }).from(tasks)
       .where(and(active, isNull(tasks.completedAt), isNull(tasks.plannedDate), isNull(tasks.projectId),
         lt(tasks.createdAt, new Date(now.getTime() - 7 * 86400000))))
@@ -118,7 +113,14 @@ export async function getOverview(userId: string, now = new Date(), weekDate?: s
     openToday: day.untimed.length + day.timed.filter(item => item.kind === "task" && !item.done).length,
     doneToday: day.completed.length + day.timed.filter(item => item.done).length,
     overlapsToday: day.timed.filter(item => item.overlaps.length).length,
-    week: { from, to, doneTasks, totalTasks, ...moves, minutesByCategory: [...byCategory.values()] },
+    week: {
+      from, to, doneTasks, totalTasks, ...delaySummary(from, to, weekItems, moves),
+      overdue: day.overdue.filter(task => {
+        const date = task.plannedDate ?? task.dueDate;
+        return date && date >= from && date <= to;
+      }),
+      minutesByCategory: [...byCategory.values()],
+    },
     attention: {
       quietProjects: quiet,
       overdueCount: day.overdue.length, overdue: day.overdue.slice(0, 5),
