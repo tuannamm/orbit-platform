@@ -1,8 +1,13 @@
 export type Lesson = { title: string; seconds: number; chapter: string; youtubeId?: string };
 
+export function youtubeIds(notes: string) {
+  const matches = notes.matchAll(/\bhttps?:\/\/(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})(?![\w-])/gi);
+  return [...new Set(Array.from(matches, match => match[1]))];
+}
+
 export function youtubeLink(notes: string) {
-  const match = notes.match(/\bhttps?:\/\/(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})(?![\w-])/i);
-  return match ? "https://www.youtube.com/watch?v=" + match[1] : null;
+  const [id] = youtubeIds(notes);
+  return id ? "https://www.youtube.com/watch?v=" + id : null;
 }
 
 export function clock(seconds: number) {

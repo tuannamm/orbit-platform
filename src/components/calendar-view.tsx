@@ -11,6 +11,7 @@ import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions"
 import { CalendarDialog, type Editor } from "./calendar-add";
 import { SwipeRow } from "@/components/swipe-row";
 import { LessonFooter } from "./task-item";
+import { TaskVideos } from "./task-videos";
 import { youtubeLink } from "@/lib/course";
 import { ProjectLabel } from "./project-label";
 import { useProjectChoices } from "./project-store";
@@ -320,9 +321,10 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                   </div>
                 ) : <>
                 {checkable && <AgendaCheckbox item={item} />}
+                <div className="flex items-center">
                 <button
                   type="button"
-                  className="calendar-agenda-row"
+                  className="calendar-agenda-row min-w-0"
                   style={itemStyle(item)}
                   aria-label={itemLabel(item)}
                   onClick={() => setEditor({ item })}
@@ -342,6 +344,8 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                     )}
                   </span>
                 </button>
+                {item.kind === "task" && <TaskVideos task={item.task} />}
+                </div>
                 </>}
               </SwipeRow>
             );

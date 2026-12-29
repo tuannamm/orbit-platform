@@ -157,7 +157,9 @@ export const taskSeries = pgTable("task_series", {
 
 export type TaskSeries = Omit<typeof taskSeries.$inferSelect, "stageProjectId">;
 
+export type TaskVideo = { id: string; title: string; seconds: number; done: boolean };
 export const tasks = pgTable("tasks", {
+  videos: jsonb("videos").$type<TaskVideo[]>().notNull().default(sql`'[]'::jsonb`),
   videoSeconds: integer("video_seconds"),
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
@@ -203,7 +205,7 @@ export const tasks = pgTable("tasks", {
   check("tasks_checklist_array", sql`jsonb_typeof("checklist") = 'array' and jsonb_array_length("checklist") <= 50`),
 ]);
 
-export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId" | "videoSeconds"> & { videoSeconds?: number | null; projectName?: string | null; repeatsWeekly?: boolean; fileCount?: number };
+export type Task = Omit<typeof tasks.$inferSelect, "stageProjectId" | "videoSeconds" | "videos"> & { videos?: TaskVideo[]; videoSeconds?: number | null; projectName?: string | null; repeatsWeekly?: boolean; fileCount?: number };
 
 export const events = pgTable("events", {
   id: uuid("id").primaryKey().defaultRandom(),

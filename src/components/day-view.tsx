@@ -35,6 +35,7 @@ import { DatePickerDialog } from "@/components/date-picker";
 import { eventDraftKey, taskDraftKey, useDraftStore } from "@/components/draft-store";
 import { decidedStorageKey, readDecidedIds } from "@/components/review-storage";
 import { EventForm } from "@/components/event-form";
+import { TaskVideos } from "./task-videos";
 import { youtubeLink } from "@/lib/course";
 import { LessonFooter, TaskEditorForm } from "@/components/task-item";
 import { TaskList } from "@/components/task-list";
@@ -183,6 +184,7 @@ function TimedItemRow({
                 titleClassName={`font-semibold ${item.done ? "text-muted line-through" : "text-ink"}`}
                 metadata={metadata}
               />
+              {item.kind === "task" && !item.task.videoSeconds && !isEditing && <TaskVideos task={item.task} />}
               <button type="button" className="row-toggle" aria-label={isEditing ? m.dayView.close : item.title} aria-expanded={isEditing} onClick={() => void toggleEdit()}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
             </div>
           </div>

@@ -176,6 +176,13 @@
       "when": 1798545518511,
       "tag": "0024_notes_editor",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798548956044,
+      "tag": "0025_task_videos",
+      "breakpoints": true
     }
   ]
 }

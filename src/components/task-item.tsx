@@ -1,5 +1,6 @@
 "use client";
 
+import { TaskVideos, YoutubeButton } from "./task-videos";
 import { clock, youtubeLink } from "@/lib/course";
 
 import { useMessages, useLocale } from "@/lib/i18n/provider";
@@ -107,20 +108,6 @@ export function notifyTaskUpdate(
     return;
   }
   notify(withReminderWarning(savedMessage, result.reminderWarning, m.actionAlert.reminderWarning));
-}
-
-function YoutubeButton({ href, seconds }: { href: string; seconds?: number }) {
-  const label = useMessages().projects.watchYoutube;
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={seconds ? `${label} · ${clock(seconds)}` : label} title={label}
-      className={`inline-flex h-11 shrink-0 items-center justify-center rounded-lg hover:bg-line ${seconds ? "gap-1 px-1 text-xs font-medium tabular-nums text-muted sm:text-sm [&_svg]:w-5" : "w-11"}`}>
-      <svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true">
-        <rect y="1" width="26" height="18" rx="5" fill="#f03" />
-        <path fill="white" d="M10.5 6v8l7-4z" />
-      </svg>
-      {seconds && clock(seconds)}
-    </a>
-  );
 }
 
 export function LessonFooter({ seconds, youtube, categoryId, children }: {
@@ -291,7 +278,7 @@ export function TaskEditorForm({
       <fieldset className="min-w-0 space-y-3 [&_label]:font-medium [&_label]:text-muted">
         <legend className={task.videoSeconds ? "sr-only" : "mb-2 flex w-full items-center gap-1 text-sm font-semibold text-ink"}>
           <span className="mr-auto">{m.editor.time}</span>
-          {!task.videoSeconds && youtube && <span className="-my-3 -mr-2 inline-flex"><YoutubeButton href={youtube} /></span>}
+          {!task.videoSeconds && !creating && <span className="-my-3 -mr-2 inline-flex"><TaskVideos task={task} notes={fields.notes} manage /></span>}
         </legend>
         <div className={`grid grid-cols-2 items-start gap-3 ${project?.course && !task.videoSeconds ? "[&>:first-child]:col-span-2" : ""}`}>
             <DatePickerField
@@ -626,7 +613,7 @@ export function TaskItem({ task, courseId, today, listDate = today, actions, bad
             badge={badge}
             metadata={inlineMeta ? metadata : undefined}
           />
-          {!lesson && !editing && youtube && <YoutubeButton href={youtube} />}
+          {!lesson && !editing && <TaskVideos task={task} />}
           <button type="button" className="row-toggle" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         </div>
         {task.videoSeconds && <LessonFooter seconds={task.videoSeconds} youtube={youtube} categoryId={showProject ? task.categoryId : null}>

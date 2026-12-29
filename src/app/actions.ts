@@ -212,3 +212,16 @@ export async function previewUdemy(url: string) {
     return error instanceof UdemyError ? error.code : "udemyFetch" as const;
   }
 }
+
+export async function changeTaskVideos(taskId: string, change: import("@/lib/task-videos").VideoChange) {
+  const user = await getUser();
+  if (!user) return "failed" as const;
+  try {
+    const { editVideos } = await import("@/lib/task-videos");
+    const result = await editVideos(user.id, taskId, change, process.env.YOUTUBE_API_KEY);
+    if (Array.isArray(result)) deps.revalidate();
+    return result;
+  } catch {
+    return "failed" as const;
+  }
+}

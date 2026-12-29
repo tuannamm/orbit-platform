@@ -24,7 +24,7 @@ export async function exportData(userId: string, now = new Date()) {
       dueDate: tasks.dueDate, startTime: tasks.startTime, durationMinutes: tasks.durationMinutes, videoSeconds: tasks.videoSeconds,
       important: tasks.important, urgent: tasks.urgent,
       travelMinutes: tasks.travelMinutes, remindMinutes: tasks.remindMinutes,
-      checklist: tasks.checklist,
+      checklist: tasks.checklist, videos: tasks.videos,
       completedAt: tasks.completedAt, createdAt: tasks.createdAt,
     }).from(tasks).where(and(eq(tasks.userId, userId), isNull(tasks.deletedAt)));
     const owned = and(eq(projects.userId, userId), isNull(projects.deletedAt));
