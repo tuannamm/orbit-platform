@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { drainNote } from "@/lib/notes-autosave";
+import { NotesEditor } from "./notes-editor";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, Files, Folder, Folders, Plus, Trash2 } from "lucide-react";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import type { Note, NotesChange, NotesData, NotesFilter, NotesResult } from "@/lib/notes-types";
@@ -21,7 +24,7 @@ export function NotesWorkspace({ initial, changeAction }: {
   initial: NotesData;
   changeAction: (change: NotesChange) => Promise<NotesResult>;
 }) {
-  const { notes: m, launcher } = useMessages();
+  const { notes: m, launcher, journal } = useMessages();
   const locale = useLocale();
   const [data, setData] = useState(initial);
   const [filter, setFilter] = useState<NotesFilter>({ kind: "all" });
@@ -30,7 +33,13 @@ export function NotesWorkspace({ initial, changeAction }: {
   const [draft, setDraft] = useState<Note | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
+  const router = useRouter();
+  const [editorKey, resetEditor] = useState(0);
+  const [status, setStatus] = useState<"saved" | "saving" | "unsaved" | null>(null);
+  const latest = useRef<Note | null>(null);
+  const flight = useRef<Promise<boolean> | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const limit = useRef<number | undefined>(undefined);
   const title = useRef<HTMLInputElement>(null);
   const folders = folderTree(data.folders);
   const tags = new Map(data.tags.map(t => [t.id, t.name]));
@@ -38,33 +47,74 @@ export function NotesWorkspace({ initial, changeAction }: {
     filter.kind === "tag" ? "#" + tags.get(filter.id) : m[filter.kind];
   const notes = data.notes.filter(note => matches(note, filter));
   const current = selected === null ? notes[0] : notes.find(note => note.id === selected);
-  const original = current ?? {
+  const original: Note = current ?? {
     id: "", revision: 0, title: "", body: "", updatedAt: "",
     folderId: filter.kind === "folder" ? filter.id : null,
     tagIds: filter.kind === "tag" ? [filter.id] : [],
   };
   const note = draft ?? original;
   const dirty = !!draft;
-  const canSave = dirty && !pending && !!(note.title.trim() || note.body.trim());
+  const save = useCallback(() => {
+    window.clearTimeout(timer.current);
+    window.clearTimeout(limit.current);
+    limit.current = undefined;
+    if (flight.current) return flight.current;
+    if (!latest.current) return Promise.resolve(true);
+    setStatus("saving");
+    flight.current = drainNote(latest, changeAction, (data, saved) => {
+      setData(data);
+      setDraft(latest.current);
+      setSelected(saved.id);
+      setFilter(prev => matches(saved, prev) ? prev : { kind: "all" });
+    }).catch(() => "failed" as const).then(problem => {
+      flight.current = null;
+      setStatus(problem ? "unsaved" : "saved");
+      setError(problem ? m.errors[problem] : "");
+      return !problem;
+    });
+    return flight.current;
+  }, [changeAction, m]);
 
   useEffect(() => {
-    if (!dirty) return;
-    function warn(event: BeforeUnloadEvent) { event.preventDefault(); }
+    function warn(event: BeforeUnloadEvent) {
+      if (latest.current || flight.current) event.preventDefault();
+    }
+    function background() {
+      if (document.hidden) void save();
+    }
+    document.addEventListener("visibilitychange", background);
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    return () => {
+      document.removeEventListener("visibilitychange", background);
+      window.removeEventListener("beforeunload", warn);
+      void save();
+    };
+  }, [save]);
 
-  function canLeave() {
-    return !pending && (!dirty || window.confirm(m.discard));
+  async function leave() {
+    if (pending) return false;
+    if (!latest.current && !flight.current) return true;
+    if (latest.current && !flight.current && !latest.current.id && !latest.current.body.trim() && !latest.current.title.trim()) {
+      latest.current = null;
+      setDraft(null);
+      return true;
+    }
+    setPending(true);
+    const ok = await save();
+    setPending(false);
+    if (!ok && !window.confirm(m.discard)) return false;
+    latest.current = null;
+    setDraft(null);
+    return true;
   }
 
-  function select(id: string | null, next: NotesFilter = filter) {
-    if (!canLeave()) return;
-    setDraft(null);
+  async function select(id: string | null, next?: NotesFilter) {
+    if (!await leave()) return;
     setError("");
-    setSaved(false);
-    setFilter(next);
+    setStatus(null);
+    if (next) setFilter(next);
     setSelected(id);
+    resetEditor(key => key + 1);
     setMobile(id === null ? "list" : "edit");
     if (id === "") requestAnimationFrame(() => title.current?.focus());
   }
@@ -75,7 +125,9 @@ export function NotesWorkspace({ initial, changeAction }: {
       const result = await changeAction(input);
       if ("data" in result) {
         setData(result.data);
-        if ((input.kind === "deleteFolder" && filter.kind === "folder" && input.id === filter.id) ||
+        setStatus(null);
+        resetEditor(key => key + 1);
+        if (input.kind === "clearSamples" || (input.kind === "deleteFolder" && filter.kind === "folder" && input.id === filter.id) ||
             (input.kind === "deleteTag" && filter.kind === "tag" && input.id === filter.id)) {
           setFilter({ kind: "all" });
           setSelected(null);
@@ -89,28 +141,35 @@ export function NotesWorkspace({ initial, changeAction }: {
     }
   }
 
-  async function submit(remove = false) {
-    if (pending || (remove ? !window.confirm(m.confirmDelete) : !canSave)) return;
-    const { id, revision, title, body, folderId, tagIds } = note;
-    const result = await change(remove ? { kind: "deleteNote", id, revision } :
-      { kind: "note", id: id || undefined, revision, title, body, folderId, tagIds });
+  async function remove() {
+    if (pending || flight.current || !window.confirm(m.confirmDelete)) return;
+    window.clearTimeout(timer.current);
+    window.clearTimeout(limit.current);
+    limit.current = undefined;
+    const result = await change({ kind: "deleteNote", id: note.id, revision: note.revision });
     if ("error" in result) return setError(m.errors[result.error]);
-    const updated = result.data.notes.find(n => n.id === result.id);
-    if (updated && !matches(updated, filter)) setFilter({ kind: "all" });
+    latest.current = null;
     setDraft(null);
     setError("");
-    setSaved(!remove);
-    setSelected(updated?.id ?? null);
+    setSelected(null);
     setMobile("list");
   }
 
   function edit(patch: Partial<Note>) {
-    const next = { ...note, ...patch };
-    const same = next.title === original.title && next.body === original.body && next.folderId === original.folderId &&
-      next.tagIds.length === original.tagIds.length && next.tagIds.every(id => original.tagIds.includes(id));
-    setDraft(same ? null : next);
+    const next = { ...(latest.current ?? note), ...patch };
+    latest.current = next;
+    setDraft(next);
     setError("");
-    setSaved(false);
+    if (flight.current) return;
+    setStatus("unsaved");
+    window.clearTimeout(timer.current);
+    if (!next.title.trim() && !next.body.trim()) {
+      window.clearTimeout(limit.current);
+      limit.current = undefined;
+      return;
+    }
+    timer.current = window.setTimeout(save, 700);
+    limit.current ??= window.setTimeout(save, 4000);
   }
 
   const date = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
@@ -120,7 +179,10 @@ export function NotesWorkspace({ initial, changeAction }: {
   return <div className="flex h-dvh flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
     <header className="flex min-h-16 items-center justify-between border-b border-line">
       <h1><OrbitBrand app="Notes" label={launcher.apps} onNavigate={event => {
-        if (!canLeave()) event.preventDefault();
+        if (pending || dirty || flight.current) {
+          event.preventDefault();
+          void leave().then(ok => { if (ok) router.push("/"); });
+        }
       }} /></h1>
       <button type="button" disabled={pending} aria-label={m.newNote} onClick={() => select("")}
         className={`button button-primary z-10 max-lg:fixed max-lg:right-5 max-lg:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-lg:size-11 max-lg:rounded-full max-lg:p-0 max-lg:opacity-65 max-lg:shadow-md hover:opacity-100 focus:opacity-100 active:opacity-100 ${mobile !== "list" ? "max-lg:hidden" : ""}`}>
@@ -148,6 +210,7 @@ export function NotesWorkspace({ initial, changeAction }: {
               <span className="block truncate font-semibold">{row.title || m.untitled}</span>
               {row.body && <span className="line-clamp-2 text-sm wrap-anywhere text-muted">{row.body.slice(0, 240)}</span>}
               <span className="flex items-center gap-2 pt-1 text-xs text-muted">
+                {row.sample && <span className="shrink-0 rounded bg-surface-2 px-1">{journal.sample}</span>}
                 <time dateTime={row.updatedAt} className="shrink-0">{date.format(new Date(row.updatedAt))}</time>
                 {row.folderId && <span className="flex min-w-0 items-center gap-1">
                   <Folder size={13} className="shrink-0" /><span className="truncate">{folders.find(f => f.id === row.folderId)?.name}</span>
@@ -159,20 +222,19 @@ export function NotesWorkspace({ initial, changeAction }: {
         </ul>}
       </section>
 
-      <form className={`flex min-w-0 flex-col overflow-y-auto rounded-xl border border-line bg-surface px-3 sm:px-5 ${mobile !== "edit" ? "max-lg:hidden" : ""}`}
-        onSubmit={event => { event.preventDefault(); void submit(); }}
+      <form className={`flex [--notes-toolbar-top:61px] min-w-0 flex-col overflow-y-auto rounded-xl border border-line bg-surface px-3 sm:px-5 ${mobile !== "edit" ? "max-lg:hidden" : ""}`}
+        onSubmit={event => { event.preventDefault(); void save(); }}
         onKeyDown={event => {
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
             event.preventDefault();
-            void submit();
+            void save();
           }
         }}>
-        <div className="sticky top-0 flex items-center gap-2 border-b border-line bg-surface py-2">
+        <div className="sticky top-0 z-20 flex h-[61px] shrink-0 items-center gap-2 border-b border-line bg-surface py-2">
           <button type="button" aria-label={m.back} disabled={pending} className="row-toggle -ml-2 lg:hidden" onClick={() => select(null)}><ChevronLeft size={20} /></button>
-          {dirty && <button type="button" disabled={pending} className="button max-lg:hidden" onClick={() => select(current?.id ?? null)}>{m.cancel}</button>}
-          {note.id && <button type="button" aria-label={m.remove} disabled={pending} onClick={() => submit(true)} className="row-toggle hover:text-danger"><Trash2 size={18}/></button>}
-          <span role="status" className="ml-auto text-xs text-muted">{saved && m.saved}</span>
-          <button className="button button-primary" disabled={!canSave}>{m.save}</button>
+          {note.id && <button type="button" aria-label={m.remove} disabled={pending || status === "saving"} onClick={remove} className="row-toggle hover:text-danger"><Trash2 size={18}/></button>}
+          <span role="status" className="ml-auto text-xs text-muted">{status && m[status]}</span>
+          {error && dirty && <button className="button button-primary" disabled={pending || status === "saving"}>{m.retry}</button>}
         </div>
         {error && <p role="alert" className="pt-3 text-sm text-danger">{error}</p>}
         <input ref={title} data-item-title aria-label={m.title} placeholder={m.title} value={note.title} maxLength={200} disabled={pending}
@@ -193,9 +255,8 @@ export function NotesWorkspace({ initial, changeAction }: {
             </button>;
           })}
         </div>}
-        <textarea key={note.id} aria-label={m.body} placeholder={m.body} disabled={pending} maxLength={100000}
-          data-item-title className="my-2 min-h-48 w-full flex-1 resize-none rounded-md py-1 text-base leading-7 placeholder:text-muted focus-visible:outline-offset-0"
-          value={note.body} onChange={event => edit({ body: event.target.value })} />
+        <NotesEditor key={editorKey} body={note.body} document={note.document ?? null} disabled={pending}
+          onChange={(body, document) => edit({ body, document })} />
       </form>
     </div>
 

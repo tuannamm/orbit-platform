@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { eq } from "drizzle-orm";
-import { notes, user } from "../db/schema.ts";
+import { notes, user, noteFolders, noteTags, noteTagLinks } from "../db/schema.ts";
 import type { NotesChange } from "./notes-types.ts";
 import { createIsolatedTestDatabase } from "./test-db.ts";
 
@@ -45,7 +45,7 @@ test("notes and all linked resources are scoped to one account", async () => {
   const { id: folderId } = await save(folder);
   const { id: tagId } = await save({ kind: "tag", name: "private" });
   const { id, data } = await save({ ...note, folderId, tagIds: [tagId] });
-  assert.deepEqual(await readNotes("b"), { folders: [], tags: [], notes: [] });
+  assert.deepEqual(await readNotes("b"), { folders: [], tags: [], notes: [], hasSamples: false });
   for (const change of [
     { ...note, folderId }, { ...note, tagIds: [tagId] }, { ...folder, parentId: folderId },
     { ...note, id, revision: 1 }, { kind: "deleteNote", id, revision: 1 },
@@ -92,4 +92,26 @@ test("simultaneous folder moves cannot place each folder inside the other", asyn
   ]);
   assert.equal(results.filter(r => "id" in r).length, 1);
   assert.deepEqual(results.find(r => "error" in r), { error: "cycle" });
+});
+
+test("cleanup preserves edited samples, linked folders and tags, and other accounts", async () => {
+  const sample = { userId: "b", sample: true };
+  const [root, kept] = await db.insert(noteFolders).values(["Demo", "Personal"].map(name => ({ ...sample, name }))).returning();
+  await db.insert(noteFolders).values({ ...sample, name: "Child", parentId: root.id });
+  const [tag] = await db.insert(noteTags).values(["Keep", "Unused"].map(name => ({ ...sample, name }))).returning();
+  const [item] = await db.insert(notes).values([
+    { ...sample, title: "Edited", body: "", folderId: kept.id },
+    { ...sample, title: "Unused", body: "", folderId: root.id },
+  ]).returning();
+  await db.insert(noteTagLinks).values({ userId: "b", tagId: tag.id, noteId: item.id });
+  const document = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Cache" }] }] };
+  await editNotes("b", { ...note, document, id: item.id, revision: 1, folderId: kept.id, tagIds: [tag.id] });
+  const other = await readNotes("a");
+  await editNotes("b", { kind: "clearSamples" });
+  const result = await readNotes("b");
+  assert.equal(result.hasSamples, false);
+  assert.deepEqual(result.notes.map(n => n.document), [document]);
+  assert.deepEqual(result.tags.map(t => t.id), [tag.id]);
+  assert.deepEqual(result.folders.map(f => f.id), [kept.id]);
+  assert.deepEqual(await readNotes("a"), other);
 });

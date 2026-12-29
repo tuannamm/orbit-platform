@@ -105,6 +105,14 @@ export function NotesOrganizer({ data, filter, onFilter, onChange, pending }: {
         })}
       </section>;
     })}
+    {data.hasSamples && <button type="button" disabled={pending} className="mt-4 flex min-h-11 items-center gap-2 px-2 text-sm text-muted hover:text-danger"
+      onClick={async () => {
+        if (!window.confirm(m.confirmSamples)) return;
+        const result = await onChange({ kind: "clearSamples" });
+        if ("error" in result) window.alert(m.errors[result.error]);
+      }}>
+      <Trash2 size={16} aria-hidden="true" />{m.clearSamples}
+    </button>}
     <dialog ref={dialog} aria-label={title} onCancel={e => { if (pending) e.preventDefault(); }} onClose={() => setEditor(null)}
       className="m-auto max-h-[90dvh] w-[min(24rem,calc(100vw-1.5rem))] rounded-2xl border border-line bg-surface p-4 text-ink backdrop:bg-black/50">
       {editor && <form onSubmit={submit} className="space-y-4">

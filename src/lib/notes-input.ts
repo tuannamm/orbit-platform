@@ -1,3 +1,5 @@
+import { getSchema, type JSONContent } from "@tiptap/core";
+import { allowed, noteExtensions } from "./notes-extensions.ts";
 import type { NotesChange } from "./notes-types.ts";
 
 function uuid(value: unknown): value is string {
@@ -8,11 +10,48 @@ function text(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length <= max && !value.includes("\0");
 }
 
+const schema = getSchema(noteExtensions);
+
+function parseDocument(input: unknown): JSONContent | null {
+  try {
+    if (!input || typeof input !== "object" || Buffer.byteLength(JSON.stringify(input)) > 500000) return null;
+    const doc = schema.nodeFromJSON(input);
+    if (doc.type !== schema.topNodeType) return null;
+    doc.check();
+    let valid = true;
+    doc.descendants(node => {
+      for (const [key, value] of Object.entries(node.attrs)) {
+        if (value == null) continue;
+        if (key === "colwidth") {
+          if (!Array.isArray(value) || !value.every(Number.isSafeInteger)) valid = false;
+        } else if (!["number", "boolean", "string"].includes(typeof value)) valid = false;
+      }
+      if (node.type.name === "heading" && ![1, 2, 3].includes(node.attrs.level)) valid = false;
+      if (node.type.name === "tableCell" || node.type.name === "tableHeader") {
+        const { colspan, rowspan, align } = node.attrs;
+        if (![colspan, rowspan].every(n => Number.isInteger(n) && n >= 1 && n <= 100)
+          || (align && !["left", "center", "right"].includes(align))) valid = false;
+      }
+      for (const mark of node.marks) {
+        if (mark.type.name !== "link") continue;
+        const { href } = mark.attrs;
+        if (typeof href !== "string" || !allowed(href)) valid = false;
+        if (Object.values(mark.attrs).some(value => value != null && typeof value !== "string")) valid = false;
+      }
+    });
+    return valid ? doc.toJSON() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parseNotesChange(input: unknown): NotesChange | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const { kind, id, parentId, folderId, name, title, body, tagIds, revision } = input as Record<string, unknown>;
+  const { kind, id, document, parentId, folderId, name, title, body, tagIds, revision } = input as Record<string, unknown>;
   if (id !== undefined && !uuid(id)) return null;
   switch (kind) {
+    case "clearSamples":
+      return { kind };
     case "tag":
     case "folder":
       if (!text(name, 60) || !name.trim()) return null;
@@ -29,7 +68,10 @@ export function parseNotesChange(input: unknown): NotesChange | null {
       if (!text(title, 200) || !text(body, 100000) || (!title.trim() && !body.trim())) return null;
       if (folderId !== null && !uuid(folderId)) return null;
       if (!Array.isArray(tagIds) || tagIds.length > 100 || !tagIds.every(uuid) || new Set(tagIds).size !== tagIds.length) return null;
-      return { kind, id, revision, title: title.trim(), body, folderId, tagIds };
+      const note = { kind, id, revision, title, body, folderId, tagIds } as const;
+      if (document == null) return note;
+      const parsed = parseDocument(document);
+      return parsed ? { ...note, document: parsed } : null;
     default:
       return null;
   }

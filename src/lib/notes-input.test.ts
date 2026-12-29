@@ -18,3 +18,15 @@ test("notes reject malformed actions, empty input and invalid revisions or links
     assert.equal(parseNotesChange(value), null);
   }
 });
+
+test("rich notes validate structure and links before storage", () => {
+  const content = (href: string) => ({ type: "doc", content: [{ type: "paragraph", content: [
+    { type: "text", text: "docs", marks: [{ type: "link", attrs: { href } }] },
+  ] }] });
+  assert(parseNotesChange({ ...note, document: content("https://example.com") }));
+  for (const document of [content("javascript:alert(1)"), { type: "text", text: "unwrapped" },
+    { type: "doc", content: [{ type: "script" }] }]) {
+    assert.equal(parseNotesChange({ ...note, document }), null);
+  }
+  assert.deepEqual(parseNotesChange({ kind: "clearSamples" }), { kind: "clearSamples" });
+});

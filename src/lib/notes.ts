@@ -10,13 +10,14 @@ export function readNotes(userId: string): Promise<NotesData> {
 async function snapshot(tx: Tx, userId: string): Promise<NotesData> {
   const { id, title, body, folderId, revision, updatedAt } = notes;
   const rows = await tx.select({
-    id, title, body, folderId, revision, updatedAt,
+    id, title, body, folderId, revision, updatedAt, document: notes.document, sample: notes.sample,
     tagIds: sql<string[]>`coalesce(array_agg(${links.tagId} order by ${links.tagId}) filter (where ${links.tagId} is not null), '{}')`,
   }).from(notes)
     .leftJoin(links, and(eq(links.userId, notes.userId), eq(links.noteId, id)))
     .where(and(eq(notes.userId, userId), isNull(notes.deletedAt)))
     .groupBy(notes.userId, id).orderBy(desc(updatedAt), id);
   return {
+    hasSamples: rows.some(row => row.sample),
     notes: rows.map(row => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
     folders: await tx.select({ id: folders.id, parentId: folders.parentId, name: folders.name })
       .from(folders).where(eq(folders.userId, userId)).orderBy(folders.name),
@@ -31,6 +32,19 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
   const ownNote = eq(notes.userId, userId);
   const ownFolder = eq(folders.userId, userId);
   const ownTag = eq(tags.userId, userId);
+  if (change.kind === "clearSamples") {
+    await tx.delete(notes).where(and(ownNote, eq(notes.sample, true)));
+    await tx.delete(tags).where(and(ownTag, eq(tags.sample, true),
+      sql`not exists (select 1 from note_tag_links l where l.user_id = ${tags.userId} and l.tag_id = ${tags.id})`));
+    // Remove empty leaves first so folders containing personal notes or subfolders survive.
+    while (true) {
+      const removed = await tx.delete(folders).where(and(ownFolder, eq(folders.sample, true),
+        sql`not exists (select 1 from notes n where n.user_id = ${folders.userId} and n.folder_id = ${folders.id})`,
+        sql`not exists (select 1 from note_folders f where f.user_id = ${folders.userId} and f.parent_id = ${folders.id})`));
+      if (!removed.rowCount) break;
+    }
+    return { id: "" };
+  }
   if (change.kind === "note" || change.kind === "deleteNote") {
     const current = and(ownNote, eq(notes.revision, change.revision), isNull(notes.deletedAt));
     if (change.kind === "deleteNote") {
@@ -47,7 +61,7 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
       const valid = await tx.select({ id: tags.id }).from(tags).where(and(ownTag, inArray(tags.id, tagIds)));
       if (valid.length !== tagIds.length) return { error: "invalid" };
     }
-    const fields = { title, body, folderId };
+    const fields = { title, body, folderId, document: change.document ?? null, sample: false };
     const [saved] = id
       ? await tx.update(notes).set({ ...fields, updatedAt: new Date(), revision: change.revision + 1 })
           .where(and(current, eq(notes.id, id))).returning({ id: notes.id })
@@ -68,7 +82,7 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
       }
     }
     const [folder] = id
-      ? await tx.update(folders).set({ name, parentId }).where(and(ownFolder, eq(folders.id, id))).returning({ id: folders.id })
+      ? await tx.update(folders).set({ name, parentId, sample: false }).where(and(ownFolder, eq(folders.id, id))).returning({ id: folders.id })
       : await tx.insert(folders).values({ userId, name, parentId }).returning({ id: folders.id });
     return folder ?? conflict;
   }
@@ -91,7 +105,7 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
   if (change.kind === "tag") {
     const { name } = change;
     const [tag] = id
-      ? await tx.update(tags).set({ name }).where(and(ownTag, eq(tags.id, id))).returning({ id: tags.id })
+      ? await tx.update(tags).set({ name, sample: false }).where(and(ownTag, eq(tags.id, id))).returning({ id: tags.id })
       : await tx.insert(tags).values({ userId, name }).returning({ id: tags.id });
     return tag ?? conflict;
   }

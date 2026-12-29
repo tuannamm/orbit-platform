@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import type { ColorKey } from "../lib/category-colors.ts";
 import { sql } from "drizzle-orm";
 import { foreignKey, jsonb, numeric, bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
@@ -431,6 +432,7 @@ export const taskMoves = pgTable("task_moves", {
 ]);
 
 export const noteFolders = pgTable("note_folders", {
+  sample: boolean("sample").notNull().default(false),
   userId: userId(),
   id: uuid("id").defaultRandom().notNull(),
   parentId: uuid("parent_id"),
@@ -444,6 +446,7 @@ export const noteFolders = pgTable("note_folders", {
 ]);
 
 export const noteTags = pgTable("note_tags", {
+  sample: boolean("sample").notNull().default(false),
   userId: userId(),
   id: uuid("id").defaultRandom().notNull(),
   name: text("name").notNull(),
@@ -454,6 +457,8 @@ export const noteTags = pgTable("note_tags", {
 ]);
 
 export const notes = pgTable("notes", {
+  sample: boolean("sample").notNull().default(false),
+  document: jsonb("document").$type<JSONContent>(),
   userId: userId(),
   id: uuid("id").defaultRandom().notNull(),
   title: text("title").notNull(),

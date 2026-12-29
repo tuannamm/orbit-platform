@@ -1,13 +1,16 @@
+import type { JSONContent } from "@tiptap/core";
+
 export type NoteFolder = { id: string; name: string; parentId: string | null };
 export type NoteTag = { id: string; name: string };
 export type Note = {
-  id: string; title: string; body: string; folderId: string | null; tagIds: string[];
+  sample?: boolean; id: string; title: string; body: string; document?: JSONContent | null; folderId: string | null; tagIds: string[];
   revision: number; updatedAt: string;
 };
-export type NotesData = { notes: Note[]; folders: NoteFolder[]; tags: NoteTag[] };
+export type NotesData = { hasSamples?: boolean; notes: Note[]; folders: NoteFolder[]; tags: NoteTag[] };
 export type NotesFilter = { kind: "all" | "inbox" } | { kind: "folder" | "tag"; id: string };
 export type NotesChange =
-  | { kind: "note"; id?: string; revision: number; title: string; body: string; folderId: string | null; tagIds: string[] }
+  | { kind: "clearSamples"; id?: never }
+  | { kind: "note"; id?: string; revision: number; title: string; body: string; document?: JSONContent | null; folderId: string | null; tagIds: string[] }
   | { kind: "deleteNote"; id: string; revision: number }
   | { kind: "folder"; id?: string; name: string; parentId: string | null }
   | { kind: "tag"; id?: string; name: string }

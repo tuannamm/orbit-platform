@@ -169,6 +169,13 @@
       "when": 1798541920552,
       "tag": "0023_orbit_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798545518511,
+      "tag": "0024_notes_editor",
+      "breakpoints": true
     }
   ]
 }
