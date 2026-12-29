@@ -1,12 +1,15 @@
 import { suggestionMenu } from "./notes-suggestions";
-import { Extension, type ChainedCommands } from "@tiptap/core";
+import { Extension, type Editor, type ChainedCommands } from "@tiptap/core";
 import { Suggestion } from "@tiptap/suggestion";
 import { messagesFor, type Locale, type Messages } from "@/lib/i18n/messages";
+
+import { mediaKeys, type MediaKey } from "./notes-media";
 
 type Block = {
   key: keyof Messages["notes"]["editor"];
   hint: string;
   apply: (chain: ChainedCommands) => ChainedCommands;
+  media?: MediaKey;
 };
 
 const blocks: Block[] = [
@@ -22,13 +25,14 @@ const blocks: Block[] = [
   { key: "callout", hint: "!", apply: c => c.toggleWrap("callout") },
   { key: "table", hint: "▦", apply: c => c.insertTable({ rows: 3, cols: 3 }) },
   { key: "horizontalRule", hint: "---", apply: c => c.setHorizontalRule() },
+  ...mediaKeys.map(key => ({ key, hint: "+", media: key, apply: (chain: ChainedCommands) => chain })),
 ];
 
 function normalize(text: string) {
   return text.normalize("NFD").replace(/\p{M}|\s/gu, "").toLowerCase().replace(/\u0111/g, "d");
 }
 
-export function notesSlash(locale: Locale) {
+export function notesSlash(locale: Locale, open: (editor: Editor, key: MediaKey) => void) {
   const m = messagesFor(locale).notes;
   const commands = blocks.map(block => {
     const { key, hint } = block;
@@ -48,7 +52,10 @@ export function notesSlash(locale: Locale) {
           const term = normalize(query);
           return commands.filter(({ names }) => names.some(name => name.includes(term))).map(({ block }) => block);
         },
-        command: ({ editor, range, props }) => props.apply(editor.chain().focus().deleteRange(range)).run(),
+        command: ({ editor, range, props }) => {
+          props.apply(editor.chain().focus().deleteRange(range)).run();
+          if (props.media) open(editor, props.media);
+        },
         ...suggestionMenu<Block>("notes-slash", m.slash, (option, block) => {
           const hint = document.createElement("span");
           hint.className = "w-7 font-mono text-xs text-muted";

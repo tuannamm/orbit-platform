@@ -1,3 +1,4 @@
+import { validMedia } from "./notes-media.ts";
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { allowed, noteExtensions, uuid } from "./notes-extensions.ts";
 import type { NotesChange } from "./notes-types.ts";
@@ -24,6 +25,7 @@ function parseDocument(input: unknown): JSONContent | null {
           if (!Array.isArray(value) || !value.every(Number.isSafeInteger)) valid = false;
         } else if (!["number", "boolean", "string"].includes(typeof value)) valid = false;
       }
+      if (!validMedia(node.type.name, node.attrs)) valid = false;
       if (node.type.name === "wikiLink" && (!uuid(node.attrs.id) || !text(node.attrs.label, 200) ||
         !node.attrs.label.trim() || node.marks.some(mark => mark.type.name === "link"))) valid = false;
       if (node.type.name === "heading" && ![1, 2, 3].includes(node.attrs.level)) valid = false;

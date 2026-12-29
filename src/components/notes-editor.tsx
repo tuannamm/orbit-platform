@@ -9,13 +9,14 @@ import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { createLowlight, common } from "lowlight";
 import {
   Bold, Braces, Code, Columns2, Heading1, Heading2, Heading3, Italic, Link2, List,
-  ListChecks, ListOrdered, MessageSquareText, Minus, Quote, Redo2, Rows2,
+  ListChecks, ListOrdered, Paperclip, MessageSquareText, Minus, Quote, Redo2, Rows2,
   Strikethrough, Table2, Trash2, Underline, Undo2, type LucideIcon,
 } from "lucide-react";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import type { Messages } from "@/lib/i18n/messages";
 import { notesSlash } from "./notes-slash";
 import { notesWiki } from "./notes-wiki";
+import { MediaDialog, useMedia } from "./notes-media";
 import "./notes-editor.css";
 
 const lowlight = createLowlight(common);
@@ -71,7 +72,7 @@ function editLink(editor: Editor, m: Labels) {
   chain.setLink({ href }).run();
 }
 
-function Toolbar({ editor, m }: { editor: Editor; m: Labels }) {
+function Toolbar({ editor, m, openMedia }: { editor: Editor; m: Labels; openMedia: () => void }) {
   const chain = () => editor.chain().focus();
   function tool(key: keyof Labels, Icon: LucideIcon, run: () => void, active?: boolean) {
     return <button key={key} type="button" title={m[key]} aria-label={m[key]} aria-pressed={active}
@@ -84,6 +85,7 @@ function Toolbar({ editor, m }: { editor: Editor; m: Labels }) {
     <div className="flex overflow-x-auto py-1">
       {tool("undo", Undo2, () => chain().undo().run())}
       {tool("redo", Redo2, () => chain().redo().run())}
+      {tool("media", Paperclip, openMedia)}
       {tool("bold", Bold, () => chain().toggleBold().run(), editor.isActive("bold"))}
       {tool("italic", Italic, () => chain().toggleItalic().run(), editor.isActive("italic"))}
       {tool("underline", Underline, () => chain().toggleUnderline().run(), editor.isActive("underline"))}
@@ -119,10 +121,11 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
 }) {
   const locale = useLocale();
   const { body: label, editor: m } = useMessages().notes;
+  const media = useMedia(account);
   const [initial] = useState(() => ({
     extensions: [
       ...noteExtensions.map(extension => extension === CodeBlockLowlight ? codeBlocks(m) : extension),
-      Placeholder.configure({ placeholder: m.hint }), notesSlash(locale), notesWiki(locale, account),
+      Placeholder.configure({ placeholder: m.hint }), notesSlash(locale, media.open), notesWiki(locale, account),
     ],
     editorProps: { attributes: { role: "textbox", "aria-label": label, "aria-multiline": "true" } },
     content: doc ?? { type: "doc", content: body.split(/\r?\n/).map(text =>
@@ -139,8 +142,16 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
     if (editor && editor.isEditable === disabled) editor.setEditable(!disabled, false);
   }, [editor, disabled]);
   return <>
-    {editor && !disabled && <Toolbar editor={editor} m={m} />}
+    {editor && !disabled && <Toolbar editor={editor} m={m} openMedia={() => media.open(editor, "media")} />}
+    {editor && media.panel && <MediaDialog editor={editor} media={media} />}
     <EditorContent editor={editor} data-note-id={noteId} className="notes-editor flex min-h-48 flex-1 flex-col"
+      onPasteCapture={event => {
+        const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith("image/"));
+        if (!image || !editor?.isEditable || editor.isActive("codeBlock")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void media.send(editor, image);
+      }}
       onClickCapture={event => {
         const id = (event.target as HTMLElement).closest<HTMLElement>("[data-wiki-id]")?.dataset.wikiId;
         if (!disabled && id) {

@@ -487,3 +487,14 @@ export const noteTagLinks = pgTable("note_tag_links", {
   foreignKey({ columns: [t.userId, t.tagId], foreignColumns: [noteTags.userId, noteTags.id] }).onDelete("cascade"),
   index("note_tag_links_tag_idx").on(t.userId, t.tagId),
 ]);
+
+export const noteFiles = pgTable("note_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: userId(),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  createdAt,
+}, t => [
+  index("note_files_user_idx").on(t.userId),
+]);

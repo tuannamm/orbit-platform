@@ -1,3 +1,4 @@
+import { mediaNodes } from "./notes-media.ts";
 import { Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
@@ -43,5 +44,5 @@ export const noteExtensions = [
   }),
   TaskList, TaskItem.configure({ nested: true }),
   TableKit.configure({ table: { renderWrapper: true } }),
-  callout, wikiLink, CodeBlockLowlight,
+  callout, wikiLink, CodeBlockLowlight, ...mediaNodes,
 ];

@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
 import { noteFolders as folders, noteTags as tags, noteTagLinks as links, notes } from "../db/schema.ts";
+import { validateNoteFiles } from "./note-files.ts";
 import { parseSearch, type SearchFilters } from "./notes-search.ts";
 import type { Note, NotesFilter, NotesChange, NotesData, NotesError, NotesResult } from "./notes-types.ts";
 
@@ -160,6 +161,7 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
       const valid = await tx.select({ id: tags.id }).from(tags).where(and(ownTag, inArray(tags.id, tagIds)));
       if (valid.length !== tagIds.length) return { error: "invalid" };
     }
+    if (!await validateNoteFiles(tx, userId, change.document)) return { error: "invalid" };
     const fields = { title, body, folderId, document: change.document ?? null, sample: false };
     const metadata = { id: notes.id, revision: notes.revision, updatedAt: notes.updatedAt, createdAt: notes.createdAt };
     const [saved] = id

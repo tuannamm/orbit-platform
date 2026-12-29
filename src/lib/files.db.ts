@@ -494,7 +494,7 @@ test("deletion lifecycle: file undo, task delete/undo/purge, unreachable storage
       const res = await fetch(signed.url, { method: "PUT", headers: signed.headers, body: Buffer.from(bytes) });
       assert.equal(res.status, 200);
     } else {
-      (backing as ReturnType<typeof makeMemoryStorage>).objects.set(key, { bytes, contentType });
+      (backing as ReturnType<typeof makeMemoryStorage>).put(key, bytes, contentType);
     }
   };
   const existsRaw = async (key: string) => (await backing.headObject(key)) !== null;

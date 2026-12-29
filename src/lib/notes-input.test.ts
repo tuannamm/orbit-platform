@@ -41,3 +41,21 @@ test("wiki links use stable note IDs and a bounded plain text label", () => {
     assert.equal(parseNotesChange(linked(attrs)), null);
   }
 });
+
+test("media blocks require typed, bounded attributes and safe URLs", () => {
+  const parse = (type: string, attrs: unknown) => parseNotesChange({ ...note, document: {
+    type: "doc", content: [{ type, attrs }],
+  } });
+  const file = { id, name: "file", mime: "text/plain", size: 10 };
+  for (const type of ["attachment", "pdf", "image"]) {
+    assert(parse(type, file));
+    assert.equal(parse(type, { ...file, id: "../wrong" }), null);
+    assert.equal(parse(type, { ...file, size: -1 }), null);
+  }
+  const bookmark = { url: "https://example.com", title: "Page", description: "", image: "" };
+  assert(parse("bookmark", bookmark));
+  assert.equal(parse("bookmark", { ...bookmark, url: "javascript:alert(1)" }), null);
+  assert.equal(parse("bookmark", { ...bookmark, image: "data:text/html,test" }), null);
+  assert(parse("youtube", { id: "abc-DEF_123" }));
+  assert.equal(parse("youtube", { id: "//bad.url/x" }), null);
+});
