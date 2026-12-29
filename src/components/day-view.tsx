@@ -385,8 +385,8 @@ export function DayView({
   const isSunday = parsed.dayOfWeek === 0;
   const contents = dayTabContents(data);
   const tabs = dayTabs(showOverview, desktop);
-  const rawTab = resolveDayTab(params.get("tab"), showOverview, params.has("date"), false);
-  const tab = resolveDayTab(params.get("tab"), showOverview, params.has("date"), desktop);
+  const rawTab = resolveDayTab(params.get("tab"), showOverview);
+  const tab = resolveDayTab(params.get("tab"), showOverview, desktop);
   const overlaps = uniqueOverlaps(contents.schedule);
   const rows = mergeTimelineRows(contents.schedule, data.gaps);
   const saveDrafts = useSaveDrafts(data.today, setRowError);
@@ -410,8 +410,8 @@ export function DayView({
       ? rawTab === "overview" ? "" : "hidden min-[960px]:block"
       : hasSelectedQuadrant
         ? rawTab === name ? "min-[960px]:hidden" : "hidden"
-        : name === "schedule"
-          ? rawTab === "schedule" ? "" : rawTab === "overview" ? "hidden min-[960px]:block" : "hidden"
+        : name === "tasks"
+          ? rawTab === "tasks" ? "" : rawTab === "overview" ? "hidden min-[960px]:block" : "hidden"
           : rawTab === name ? "" : "hidden";
   const hrefForDate = (date: string) => `/plan?date=${date}&tab=${tab}`;
   const prevHref = hrefForDate(addDaysIso(data.date, -1));

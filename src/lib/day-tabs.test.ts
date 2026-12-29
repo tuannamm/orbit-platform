@@ -8,23 +8,21 @@ const task = (id: string) => ({ id, plannedDate: "2026-12-26", dueDate: null }) 
 const timed = (id: string, done = false, kind = "task") => ({ id, done, kind, task: task(id) }) as TimedItem;
 const data = (): DayData => ({ date: "2026-12-26", today: "2026-12-26", timed: [timed("timed"), timed("done-timed", true), timed("event", false, "event")], untimed: [task("untimed")], overdue: [task("overdue")], completed: [task("done")], totals: { durationMinutes: 60, travelMinutes: 0 }, gaps: [], next: null });
 
-test("tab defaults preserve valid selections and date links open Schedule", () => {
-  assert.deepEqual(dayTabs(true), ["overview", "schedule", "tasks", "done"]);
-  assert.deepEqual(dayTabs(false), ["schedule", "tasks", "done"]);
-  assert.deepEqual(dayTabs(true, true), ["schedule", "tasks", "done"]);
-  assert.deepEqual(dayTabs(false, true), ["schedule", "tasks", "done"]);
-  assert.equal(resolveDayTab(null, true), "overview");
-  assert.equal(resolveDayTab(null, true, true), "schedule");
-  assert.equal(resolveDayTab("overview", false), "schedule");
-  assert.equal(resolveDayTab("overview", true, true), "overview");
-  assert.equal(resolveDayTab("overview", true, false, true), "schedule");
-  assert.equal(resolveDayTab(null, true, false, true), "schedule");
-  assert.equal(resolveDayTab("tasks", true, false, true), "tasks");
-  assert.equal(resolveDayTab("done", false, false, true), "done");
-  assert.equal(resolveDayTab("bad", true, false, true), "schedule");
-  assert.equal(resolveDayTab("done", false), "done");
-  assert.equal(resolveDayTab("tasks", true), "tasks");
-  assert.equal(resolveDayTab("bad", true), "overview");
+test("Tasks precedes Schedule and opens by default while explicit tabs remain selectable", () => {
+  assert.deepEqual(dayTabs(true), ["overview", "tasks", "schedule", "done"]);
+  assert.deepEqual(dayTabs(false), ["tasks", "schedule", "done"]);
+  assert.deepEqual(dayTabs(true, true), ["tasks", "schedule", "done"]);
+  assert.deepEqual(dayTabs(false, true), ["tasks", "schedule", "done"]);
+  for (const overview of [true, false]) {
+    for (const desktop of [true, false]) {
+      assert.equal(resolveDayTab(null, overview, desktop), "tasks");
+      assert.equal(resolveDayTab("bad", overview, desktop), "tasks");
+      assert.equal(resolveDayTab("overview", overview, desktop), overview && !desktop ? "overview" : "tasks");
+      for (const tab of ["tasks", "schedule", "done"]) {
+        assert.equal(resolveDayTab(tab, overview, desktop), tab);
+      }
+    }
+  }
 });
 
 test("tab contents count appointments, move completed timed tasks, deduplicate and exclude overdue on other days", () => {
