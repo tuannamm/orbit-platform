@@ -434,6 +434,7 @@ export const taskMoves = pgTable("task_moves", {
 ]);
 
 export const noteFolders = pgTable("note_folders", {
+  position: integer("position"),
   sample: boolean("sample").notNull().default(false),
   userId: userId(),
   id: uuid("id").defaultRandom().notNull(),

@@ -207,3 +207,22 @@ test("manual note order survives edits and only accepts active notes in this acc
   await save({ kind: "deleteNote", id: b, revision: 2 });
   assert.deepEqual(await editNotes("a", move), { error: "conflict" });
 });
+
+test("folder order is scoped to siblings, survives renaming and keeps descendants attached", async () => {
+  const create = async (name: string, parentId: string | null = null) =>
+    (await save({ kind: "folder", name, parentId })).id;
+  const parent = await create("Order test");
+  const a = await create("A", parent);
+  const b = await create("B", parent);
+  const child = await create("Child", b);
+  const move = { kind: "reorderFolder", id: b, target: a, after: false } as const;
+  await save(move);
+  await save({ kind: "folder", id: b, name: "Z", parentId: parent });
+  const rows = (await readNotes("a")).folders;
+  assert.deepEqual(rows.filter(f => f.parentId === parent).map(f => f.id), [b, a]);
+  assert.equal(rows.find(f => f.id === child)?.parentId, b);
+  assert.deepEqual(await editNotes("a", { ...move, target: child }), { error: "conflict" });
+  assert.deepEqual(await editNotes("b", move), { error: "conflict" });
+  const restored = await save({ ...move, after: true });
+  assert.deepEqual(restored.data.folders.filter(f => f.parentId === parent).map(f => f.id), [a, b]);
+});

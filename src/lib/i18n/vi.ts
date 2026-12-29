@@ -77,6 +77,8 @@ export const vi: Messages = {
     all: "Tất cả ghi chú",
     inbox: "Inbox",
     folder: "Thư mục",
+    collapseFolder: "Thu gọn",
+    expandFolder: "Mở rộng",
     folders: "Thư mục",
     tags: "Thẻ",
     newNote: "Ghi chú mới",

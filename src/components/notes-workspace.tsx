@@ -67,15 +67,15 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   const dirty = !!draft;
   const location = folders.find(f => f.id === note.folderId);
   const parent = folders.find(f => f.id === location?.parentId);
-  async function reorder(id: string, target: string, after: boolean) {
+  async function reorder(id: string, target: string, after: boolean, folder = false) {
     if (pending || dirty || flight.current) return;
-    const ordered = reorderNotes(data.notes, id, target, after);
-    if (!ordered || ordered.every((row, i) => row === data.notes[i])) return;
+    const ordered = folder ? reorderNotes(data.folders, id, target, after) : reorderNotes(data.notes, id, target, after);
+    if (!ordered) return;
     setActionError("");
     setPending(true);
-    setData({ ...data, notes: ordered });
+    setData({ ...data, [folder ? "folders" : "notes"]: ordered });
     try {
-      const result = await changeAction({ kind: "reorderNote", id, target, after });
+      const result = await changeAction({ kind: folder ? "reorderFolder" : "reorderNote", id, target, after });
       if ("error" in result) {
         setData(data);
         setActionError(m.errors[result.error]);
@@ -366,12 +366,12 @@ export function NotesWorkspace({ initial, changeAction, account }: {
     {actionError && <p role="alert" className="text-sm text-danger">{actionError}</p>}
     {loadError && <p role="alert" className="text-sm text-danger">{errors.load}</p>}
 
-    <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-3 py-3 lg:grid-cols-[14rem_minmax(16rem,1fr)_minmax(0,1.9fr)]">
+    <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-3 py-3 lg:grid-cols-[clamp(17rem,21vw,20rem)_minmax(16rem,1fr)_minmax(0,1.9fr)]">
       {preview}
       <aside className={`min-w-0 overflow-y-auto p-3 ${mobile === "organize" ? "" : drag?.folders
         ? "max-lg:fixed max-lg:inset-x-2 max-lg:z-40 max-lg:h-[45dvh] max-lg:rounded-2xl max-lg:border max-lg:border-line max-lg:bg-surface max-lg:shadow-xl max-lg:bottom-16"
         : "max-lg:hidden"}`}>
-        <NotesOrganizer moving={drag?.source} startMove={start} data={data} filter={filter} pending={pending || dirty}
+        <NotesOrganizer reorder={reorder} moving={drag?.source} startMove={start} data={data} filter={filter} pending={pending || dirty}
           onChange={change} onFilter={next => select(null, next)} />
       </aside>
 

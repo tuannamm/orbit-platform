@@ -197,6 +197,13 @@
       "when": 1798555557835,
       "tag": "0027_note_order",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798555920737,
+      "tag": "0028_folder_order",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,7 @@ import { scrollAtEdge } from "./drag-handle";
 export type Source = Note | NoteFolder;
 export type StartMove = (event: ReactPointerEvent<HTMLButtonElement>, source: Source) => void;
 
-export type Reorder = (id: string, target: string, after: boolean) => void;
+export type Reorder = (id: string, target: string, after: boolean, folder?: boolean) => void;
 
 export function useNotesDrag(reorder: Reorder, move: (source: Source, destination: string | null) => void) {
   const [drag, setDrag] = useState<{ source: Source; folders: boolean }>();
@@ -39,6 +39,11 @@ export function useNotesDrag(reorder: Reorder, move: (source: Source, destinatio
         target?.removeAttribute("data-over");
         target = next;
         target?.setAttribute("data-over", "");
+      }
+      if (target?.dataset.sibling) {
+        const box = target.getBoundingClientRect();
+        const ratio = (y - box.top) / box.height;
+        target.dataset.over = ratio < .3 ? "before" : ratio > .7 ? "after" : "";
       }
       if (target && row) {
         const box = row.getBoundingClientRect();
@@ -95,11 +100,11 @@ export function useNotesDrag(reorder: Reorder, move: (source: Source, destinatio
         setTimeout(() => window.removeEventListener("click", suppress, true), 0);
       }
       const destination = target?.dataset.drop;
-      const anchor = target?.dataset.order;
+      const anchor = target?.dataset.order ?? (target?.dataset.over ? target.dataset.sibling : undefined);
       const after = target?.dataset.over === "after";
       stop();
-      if (active && moved && anchor) reorder(source.id, anchor, after);
-      if (active && moved && destination !== undefined) move(source, destination || null);
+      if (active && moved && anchor) reorder(source.id, anchor, after, "parentId" in source);
+      else if (active && moved && destination !== undefined) move(source, destination || null);
     }, options);
     window.addEventListener("pointercancel", stop, options);
     window.addEventListener("blur", stop, options);

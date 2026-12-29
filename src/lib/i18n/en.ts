@@ -75,6 +75,8 @@ export const en = {
     all: "All notes",
     inbox: "Inbox",
     folder: "Folder",
+    collapseFolder: "Collapse",
+    expandFolder: "Expand",
     folders: "Folders",
     tags: "Tags",
     newNote: "New note",

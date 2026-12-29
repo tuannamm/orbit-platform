@@ -1,0 +1,1 @@
+ALTER TABLE "note_folders" ADD COLUMN "position" integer;

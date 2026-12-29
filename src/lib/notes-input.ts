@@ -63,6 +63,7 @@ export function parseNotesChange(input: unknown): NotesChange | null {
     case "deleteFolder":
     case "deleteTag":
       return id ? { kind, id } : null;
+    case "reorderFolder":
     case "reorderNote":
       return id && uuid(target) && id !== target && typeof after === "boolean" ? { kind, id, target, after } : null;
     case "moveFolder":

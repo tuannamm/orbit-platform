@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, Files, Folder, Hash, Inbox, Plus, Trash2 } from "lucide-react";
-import type { Source, StartMove } from "./notes-drag";
+import { ChevronRight, Ellipsis, Files, Folder, Hash, Inbox, Plus, Trash2 } from "lucide-react";
+import type { Reorder, Source, StartMove } from "./notes-drag";
 import { useMessages } from "@/lib/i18n/provider";
 import type { NoteFolder, NotesChange, NotesData, NotesFilter, NotesResult } from "@/lib/notes-types";
 
-export function folderTree(folders: NoteFolder[], exclude?: string) {
+export function folderTree(folders: NoteFolder[], exclude?: string, collapsed?: Set<string>) {
   const children = new Map<string | null, NoteFolder[]>();
   for (const folder of folders) {
     if (folder.id === exclude) continue;
@@ -19,7 +19,7 @@ export function folderTree(folders: NoteFolder[], exclude?: string) {
     for (const folder of children.get(parent) ?? []) {
       const path = prefix + folder.name;
       rows.push({ ...folder, depth, path });
-      visit(folder.id, depth + 1, path + " / ");
+      if (!collapsed?.has(folder.id)) visit(folder.id, depth + 1, path + " / ");
     }
   }
   visit(null, 0, "");
@@ -28,11 +28,20 @@ export function folderTree(folders: NoteFolder[], exclude?: string) {
 
 type Editor = { kind: "folder" | "tag"; id?: string; name: string; parentId?: string | null };
 
-export function NotesOrganizer({ data, filter, onFilter, onChange, pending, moving, startMove }: {
-  moving?: Source; startMove: StartMove; data: NotesData; filter: NotesFilter; onFilter: (filter: NotesFilter) => void;
+export function NotesOrganizer({ data, filter, onFilter, onChange, pending, moving, startMove, reorder }: {
+  reorder: Reorder; moving?: Source; startMove: StartMove; data: NotesData; filter: NotesFilter; onFilter: (filter: NotesFilter) => void;
   onChange: (change: NotesChange) => Promise<NotesResult>; pending: boolean;
 }) {
   const m = useMessages().notes;
+  const [collapsed, setCollapsed] = useState(new Set<string>());
+  const parents = new Set(data.folders.map(f => f.parentId));
+  function toggle(id: string) {
+    setCollapsed(prev => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -60,7 +69,10 @@ export function NotesOrganizer({ data, filter, onFilter, onChange, pending, movi
       ? { kind: kind === "folder" ? "deleteFolder" : "deleteTag", id }
       : kind === "folder" ? { kind, id, name, parentId } : { kind, id, name });
     if ("error" in result) setError(m.errors[result.error]);
-    else dialog.current?.close();
+    else {
+      if (kind === "folder" && !deleting && parentId && collapsed.has(parentId)) toggle(parentId);
+      dialog.current?.close();
+    }
   }
 
   const movingFolder = moving && "parentId" in moving ? moving : null;
@@ -83,7 +95,7 @@ export function NotesOrganizer({ data, filter, onFilter, onChange, pending, movi
       const Icon = folder ? Folder : Hash;
       const add = folder ? m.newFolder : m.newTag;
       const edit = folder ? m.editFolder : m.editTag;
-      const items = folder ? folderTree(data.folders) : data.tags.map(tag => ({ ...tag, path: tag.name, depth: 0, parentId: null }));
+      const items = folder ? folderTree(data.folders, undefined, collapsed) : data.tags.map(tag => ({ ...tag, path: tag.name, depth: 0, parentId: null }));
       return <section key={kind} className="mt-3 border-t border-line pt-1">
         <div className="flex items-center justify-between pl-2">
           <h2 className="text-sm font-semibold text-muted">{folder ? m.folders : m.tags}</h2>
@@ -94,12 +106,30 @@ export function NotesOrganizer({ data, filter, onFilter, onChange, pending, movi
         </div>
         {items.map(item => {
           const source = folder ? item : undefined;
-          return <div key={item.id} className="flex items-center rounded-lg data-over:ring-2 data-over:ring-cat-orange data-over:bg-cat-orange-soft" data-drop={folder && (!allowed || allowed.has(item.id)) ? item.id : undefined}>
-            <button type="button" className={row} title={item.path} aria-label={item.path} disabled={pending}
+          const branch = folder && parents.has(item.id);
+          const canDrop = folder && (!allowed || allowed.has(item.id));
+          const sibling = canDrop && movingFolder?.parentId === item.parentId;
+          return <div key={item.id} data-drop={canDrop ? item.id : undefined} data-sibling={sibling ? item.id : undefined}
+            style={{ marginLeft: Math.min(item.depth, 5) * 14 }}
+            className="relative flex items-center rounded-lg [&[data-over='']]:ring-2 [&[data-over='']]:ring-cat-orange [&[data-over='']]:bg-cat-orange-soft data-[over=before]:shadow-[inset_0_3px_var(--accent)] data-[over=after]:shadow-[inset_0_-3px_var(--accent)]">
+            {branch && <button type="button" aria-expanded={!collapsed.has(item.id)}
+              aria-label={(collapsed.has(item.id) ? m.expandFolder : m.collapseFolder) + " · " + item.path}
+              className="grid h-11 w-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-surface-2 aria-expanded:[&_svg]:rotate-90"
+              onClick={() => toggle(item.id)}>
+              <ChevronRight size={17} aria-hidden="true" />
+            </button>}
+            <button type="button" className={row + (branch ? " pl-0" : "")} title={item.path} aria-label={item.path} disabled={pending}
               onPointerDown={e => source && startMove(e, source)} onContextMenu={e => { if (source) e.preventDefault(); }}
-              style={{ paddingLeft: 8 + Math.min(item.depth, 5) * 12 }}
+              onKeyDown={e => {
+                if (!folder || !e.altKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+                e.preventDefault();
+                const siblings = items.filter(f => f.parentId === item.parentId);
+                const down = e.key === "ArrowDown";
+                const target = siblings[siblings.indexOf(item) + (down ? 1 : -1)];
+                if (target) reorder(item.id, target.id, down, true);
+              }}
               aria-pressed={filter.kind === kind && filter.id === item.id} onClick={() => onFilter({ kind, id: item.id })}>
-              <Icon size={16} className="shrink-0 text-muted" aria-hidden="true" />
+              {!branch && <Icon size={16} className="shrink-0 text-muted" aria-hidden="true" />}
               <span className="truncate">{item.name}</span>
             </button>
             <button type="button" disabled={pending} className="row-toggle" aria-label={edit + " · " + item.path}

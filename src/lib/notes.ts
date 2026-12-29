@@ -26,7 +26,7 @@ export async function readNote(userId: string, id: string) {
 async function organize(client: Pick<Tx, "select">, userId: string) {
   return {
     folders: await client.select({ id: folders.id, parentId: folders.parentId, name: folders.name })
-      .from(folders).where(eq(folders.userId, userId)).orderBy(folders.name),
+      .from(folders).where(eq(folders.userId, userId)).orderBy(folders.position, folders.name, folders.id),
     tags: await client.select({ id: tags.id, name: tags.name }).from(tags).where(eq(tags.userId, userId)).orderBy(tags.name),
   };
 }
@@ -137,6 +137,17 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
   const ownNote = eq(notes.userId, userId);
   const ownFolder = eq(folders.userId, userId);
   const ownTag = eq(tags.userId, userId);
+  if (change.kind === "reorderFolder") {
+    const rows = await tx.select({ id: folders.id, parentId: folders.parentId }).from(folders)
+      .where(ownFolder).orderBy(folders.position, folders.name, folders.id);
+    const parent = rows.find(row => row.id === change.id)?.parentId;
+    const ordered = reorderNotes(rows.filter(row => row.parentId === parent), change.id, change.target, change.after);
+    if (!ordered) return conflict;
+    await tx.execute(sql`update note_folders f set position = r.pos::int
+      from unnest(${sql.param(ordered.map(row => row.id))}::uuid[]) with ordinality as r(id, pos)
+      where f.user_id = ${userId} and f.id = r.id and f.position is distinct from r.pos`);
+    return { id: change.id };
+  }
   if (change.kind === "reorderNote") {
     const rows = await tx.select({ id: notes.id }).from(notes)
       .where(and(ownNote, isNull(notes.deletedAt))).orderBy(...noteOrder);
@@ -205,13 +216,13 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
       }
     }
     if (change.kind === "moveFolder") {
-      const [moved] = await tx.update(folders).set({ parentId, sample: false })
+      const [moved] = await tx.update(folders).set({ parentId, position: null, sample: false })
         .where(and(ownFolder, eq(folders.id, change.id))).returning({ id: folders.id });
       return moved ?? conflict;
     }
     const { name } = change;
     const [folder] = id
-      ? await tx.update(folders).set({ name, parentId, sample: false }).where(and(ownFolder, eq(folders.id, id))).returning({ id: folders.id })
+      ? await tx.update(folders).set({ name, parentId, position: sql`case when ${folders.parentId} is not distinct from ${parentId}::uuid then ${folders.position} end`, sample: false }).where(and(ownFolder, eq(folders.id, id))).returning({ id: folders.id })
       : await tx.insert(folders).values({ userId, name, parentId }).returning({ id: folders.id });
     return folder ?? conflict;
   }
