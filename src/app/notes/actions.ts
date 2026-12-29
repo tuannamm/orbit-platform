@@ -2,7 +2,7 @@
 
 import { redactFailure } from "@/db";
 import { isValidIsoDate } from "@/lib/ui-dates";
-import { editNotes, notePage, readNote, type NotePageRequest } from "@/lib/notes";
+import { editNotes, notePage, noteSuggestions, readNote, readNoteLinks, type NotePageRequest } from "@/lib/notes";
 import { parseNotesChange, uuid } from "@/lib/notes-input";
 import type { NotesChange, NotesResult } from "@/lib/notes-types";
 import { getUser } from "@/lib/session";
@@ -25,6 +25,19 @@ export async function loadNote(account: string, id: string) {
   const user = await getUser();
   if (!user || user.id !== account || !uuid(id)) return null;
   return readNote(user.id, id).catch(redactFailure);
+}
+
+export async function loadLinks(account: string, id: string) {
+  const user = await getUser();
+  if (!user || user.id !== account || !uuid(id)) return null;
+  return readNoteLinks(user.id, id).catch(redactFailure);
+}
+
+export async function suggestNotes(account: string, query: string, excludeId: string) {
+  const user = await getUser();
+  if (!user || user.id !== account || typeof query !== "string" || query.length > 200 || query.includes("\0")
+    || (excludeId !== "" && !uuid(excludeId))) return null;
+  return noteSuggestions(user.id, query, excludeId).catch(redactFailure);
 }
 
 export async function loadPage(account: string, request: NotePageRequest) {

@@ -1,5 +1,12 @@
 export const en = {
   notes: {
+    graph: "Local graph",
+    backlinks: "Backlinks",
+    incoming: "Incoming",
+    outgoing: "Outgoing",
+    noLinks: "No linked notes",
+    close: "Close",
+    unavailable: "This note is no longer available.",
     searchNotes: "Search notes",
     filters: "Filters",
     clearFilters: "Clear filters",
@@ -14,7 +21,7 @@ export const en = {
     results: (count: number) => `${count} ${count === 1 ? "result" : "results"}`,
     editor: {
       format: "Formatting",
-      hint: "Write or type / for commands",
+      hint: "Write, type / for commands or [[ to link a note",
       bold: "Bold",
       italic: "Italic",
       underline: "Underline",

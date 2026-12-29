@@ -15,6 +15,7 @@ import {
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import type { Messages } from "@/lib/i18n/messages";
 import { notesSlash } from "./notes-slash";
+import { notesWiki } from "./notes-wiki";
 import "./notes-editor.css";
 
 const lowlight = createLowlight(common);
@@ -52,6 +53,12 @@ function codeBlocks(labels: Labels) {
 }
 
 function editLink(editor: Editor, m: Labels) {
+  const { from, to } = editor.state.selection;
+  let internal = false;
+  editor.state.doc.nodesBetween(from, to, node => {
+    if (node.type.name === "wikiLink") internal = true;
+  });
+  if (internal) return;
   const input = window.prompt(m.url, editor.getAttributes("link").href ?? "")?.trim();
   if (input === undefined) return;
   const chain = editor.chain().focus().extendMarkRange("link");
@@ -105,7 +112,8 @@ function Toolbar({ editor, m }: { editor: Editor; m: Labels }) {
   </div>;
 }
 
-export function NotesEditor({ body, document: doc, disabled, onChange }: {
+export function NotesEditor({ body, document: doc, disabled, onChange, account, noteId, onNavigate }: {
+  account: string; noteId: string; onNavigate: (id: string) => void;
   body: string; document: JSONContent | null; disabled: boolean;
   onChange: (body: string, document: JSONContent) => void;
 }) {
@@ -114,7 +122,7 @@ export function NotesEditor({ body, document: doc, disabled, onChange }: {
   const [initial] = useState(() => ({
     extensions: [
       ...noteExtensions.map(extension => extension === CodeBlockLowlight ? codeBlocks(m) : extension),
-      Placeholder.configure({ placeholder: m.hint }), notesSlash(locale),
+      Placeholder.configure({ placeholder: m.hint }), notesSlash(locale), notesWiki(locale, account),
     ],
     editorProps: { attributes: { role: "textbox", "aria-label": label, "aria-multiline": "true" } },
     content: doc ?? { type: "doc", content: body.split(/\r?\n/).map(text =>
@@ -132,6 +140,21 @@ export function NotesEditor({ body, document: doc, disabled, onChange }: {
   }, [editor, disabled]);
   return <>
     {editor && !disabled && <Toolbar editor={editor} m={m} />}
-    <EditorContent editor={editor} className="notes-editor flex min-h-48 flex-1 flex-col" />
+    <EditorContent editor={editor} data-note-id={noteId} className="notes-editor flex min-h-48 flex-1 flex-col"
+      onClickCapture={event => {
+        const id = (event.target as HTMLElement).closest<HTMLElement>("[data-wiki-id]")?.dataset.wikiId;
+        if (!disabled && id) {
+          event.preventDefault();
+          onNavigate(id);
+        }
+      }}
+      onKeyDownCapture={event => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        const target = event.target as HTMLElement;
+        if (!target.dataset.wikiId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        target.click();
+      }} />
   </>;
 }

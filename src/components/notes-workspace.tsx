@@ -1,11 +1,12 @@
 "use client";
 
-import { loadNote, loadPage } from "@/app/notes/actions";
+import { loadLinks, loadNote, loadPage } from "@/app/notes/actions";
 import { useRouter } from "next/navigation";
 import { drainNote } from "@/lib/notes-autosave";
+import { Backlinks, NotesGraph } from "./notes-links";
 import { NotesSearch } from "./notes-search";
 import { NotesEditor } from "./notes-editor";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Files, Folders, Plus, Trash2 } from "lucide-react";
 import { useMessages } from "@/lib/i18n/provider";
 import type { Note, NotesChange, NotesData, NotesFilter, NotesResult } from "@/lib/notes-types";
@@ -32,6 +33,9 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   const [listKey, resetList] = useState(0);
   const [mobile, setMobile] = useState<"list" | "organize" | "edit">("list");
   const [current, setCurrent] = useState<Note | null>(null);
+  const [trail, setTrail] = useState<string[]>([]);
+  const [relations, setRelations] = useState<{ id: string; links: Awaited<ReturnType<typeof loadLinks>> }>();
+  const [retry, setRetry] = useState(0);
   const [loadError, setLoadError] = useState(false);
   const [draft, setDraft] = useState<Note | null>(null);
   const [pending, setPending] = useState(false);
@@ -39,6 +43,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   const router = useRouter();
   const [editorKey, resetEditor] = useState(0);
   const [status, setStatus] = useState<"saved" | "saving" | "unsaved" | null>(null);
+  const savedNoteId = useRef("");
   const latest = useRef<Note | null>(null);
   const flight = useRef<Promise<boolean> | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -56,6 +61,30 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   };
   const note = draft ?? original;
   const dirty = !!draft;
+  // Text-only edits should not rescan all notes for backlinks.
+  const outgoingIds = useMemo(() => {
+    const ids = new Set<string>();
+    function collect(node: Note["document"]) {
+      if (node?.type === "wikiLink" && node.attrs) ids.add(node.attrs.id);
+      node?.content?.forEach(collect);
+    }
+    collect(current?.document);
+    return [...ids].join(":");
+  }, [current]);
+  const savedId = current?.id;
+  const links = relations?.id === savedId ? relations?.links : undefined;
+  useEffect(() => {
+    if (!savedId) return;
+    let stale = false;
+    loadLinks(account, savedId).catch(() => null).then(links => {
+      if (!stale) setRelations({ id: savedId, links });
+    });
+    return () => { stale = true; };
+  }, [account, savedId, outgoingIds, retry, editorKey]);
+
+  const linkProps = { title: note.title, pending, onNavigate: (id: string) => {
+    if (id !== note.id) void select(id, undefined, "follow");
+  } };
   const save = useCallback(() => {
     window.clearTimeout(timer.current);
     window.clearTimeout(limit.current);
@@ -74,6 +103,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
           total: (prev.total ?? prev.notes.length) + Number(added && !movedOut) - Number(wasListed && movedOut) };
       });
       setDraft(latest.current);
+      savedNoteId.current = saved.id;
       setCurrent(saved);
     }).catch(() => "failed" as const).then(problem => {
       flight.current = null;
@@ -150,7 +180,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
     finally { setPending(false); }
   }
 
-  async function select(id: string | null, next?: NotesFilter) {
+  async function select(id: string | null, next?: NotesFilter, navigation?: "follow" | "back") {
     if (!await leave()) return;
     setError("");
     setStatus(null);
@@ -158,7 +188,10 @@ export function NotesWorkspace({ initial, changeAction, account }: {
     setPending(true);
     try {
       const item = id ? await loadNote(account, id) : null;
-      if (id && !item) return setLoadError(true);
+      if (id && !item) {
+        if (navigation === "back") setTrail([]);
+        return navigation ? setError(m.unavailable) : setLoadError(true);
+      }
       if (next) {
         const page = await loadPage(account, { filter: next, offset: 0 });
         if (!page) return setLoadError(true);
@@ -167,7 +200,12 @@ export function NotesWorkspace({ initial, changeAction, account }: {
         resetList(key => key + 1);
       }
       if (id === "") resetList(key => key + 1);
+      const from = savedNoteId.current;
+      setTrail(navigation === "back" ? trail.slice(0, -1) :
+        navigation === "follow" && from ? [...trail, from] : []);
+      savedNoteId.current = item?.id ?? "";
       setCurrent(item);
+      title.current?.form?.scrollTo(0, 0);
     } catch { setLoadError(true); return; }
     finally { setPending(false); }
     resetEditor(key => key + 1);
@@ -184,6 +222,8 @@ export function NotesWorkspace({ initial, changeAction, account }: {
         setStatus(null);
         resetEditor(key => key + 1);
         setFilter({ kind: "all" });
+        setTrail([]);
+        savedNoteId.current = "";
         setCurrent(null);
         if (input.kind !== "deleteNote") resetList(key => key + 1);
         if (input.kind === "clearSamples") setMobile("list");
@@ -264,8 +304,10 @@ export function NotesWorkspace({ initial, changeAction, account }: {
           }
         }}>
         <div className="sticky top-0 z-20 flex h-[61px] shrink-0 items-center gap-2 border-b border-line bg-surface py-2">
-          <button type="button" aria-label={m.back} disabled={pending} className="row-toggle -ml-2 lg:hidden" onClick={() => select(null)}><ChevronLeft size={20} /></button>
+          <button type="button" aria-label={m.back} disabled={pending} className={`row-toggle -ml-2 ${trail.length ? "" : "lg:hidden"}`}
+            onClick={() => select(trail.at(-1) ?? null, undefined, "back")}><ChevronLeft size={20} /></button>
           {note.id && <button type="button" aria-label={m.remove} disabled={pending || status === "saving"} onClick={remove} className="row-toggle hover:text-danger"><Trash2 size={18}/></button>}
+          {links && <NotesGraph {...linkProps} links={links} />}
           <span role="status" className="ml-auto text-xs text-muted">{status && m[status]}</span>
           {error && dirty && <button className="button button-primary" disabled={pending || status === "saving"}>{m.retry}</button>}
         </div>
@@ -288,8 +330,12 @@ export function NotesWorkspace({ initial, changeAction, account }: {
             </button>;
           })}
         </div>}
-        <NotesEditor key={editorKey} body={note.body} document={note.document ?? null} disabled={pending}
+        <NotesEditor key={editorKey} account={account} noteId={note.id} onNavigate={linkProps.onNavigate} body={note.body} document={note.document ?? null} disabled={pending}
           onChange={(body, document) => edit({ body, document })} />
+        {links && <Backlinks {...linkProps} links={links} />}
+        {links === null && <button type="button" className="button my-2" onClick={() => setRetry(n => n + 1)}>
+          {errors.load} {m.retry}
+        </button>}
       </form>
     </div>
 

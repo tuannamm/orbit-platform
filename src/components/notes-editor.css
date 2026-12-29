@@ -23,6 +23,15 @@
   & input[type=checkbox] { width: 1.15rem; height: 1.15rem; vertical-align: middle; cursor: pointer; }
   & li[data-checked=true] > div > p { text-decoration: line-through; color: var(--muted); }
   & a { color: var(--accent); text-decoration: underline; cursor: pointer; }
+  & [data-wiki-id] {
+    color: var(--accent);
+    background: var(--cat-orange-soft);
+    border-radius: .25rem;
+    padding: .1em .25em;
+    cursor: pointer;
+    box-decoration-break: clone;
+  }
+  & [data-wiki-id]:is(:hover,:focus-visible) { text-decoration: underline; }
   & hr { border-color: var(--line); }
   & blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; color: var(--muted); }
   & aside, & .note-code { padding: .75rem; border-radius: .6rem; background: var(--cat-orange-soft); }

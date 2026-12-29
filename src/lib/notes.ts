@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
 import { noteFolders as folders, noteTags as tags, noteTagLinks as links, notes } from "../db/schema.ts";
 import { parseSearch, type SearchFilters } from "./notes-search.ts";
@@ -33,6 +33,40 @@ export type NotePageRequest = { offset: number } & ({ filter: NotesFilter } | { 
 
 function fold(value: SQL) {
   return sql`replace(regexp_replace(lower(normalize(${value}, NFD)), ${"[\u0300-\u036f]"}, '', 'g'), ${"\u0111"}, 'd')`;
+}
+
+export async function noteSuggestions(userId: string, query: string, excludeId: string) {
+  const title = fold(sql`${notes.title}`);
+  const term = fold(sql`${query.trim()}::text`);
+  const position = sql`strpos(${title}, ${term})`;
+  const order = [desc(notes.updatedAt), sql`${notes.id}`];
+  if (query.trim()) order.unshift(desc(sql`${title} = ${term}`), position);
+  return db.select({ id: notes.id, title: notes.title }).from(notes)
+    .where(and(eq(notes.userId, userId), isNull(notes.deletedAt), excludeId ? ne(notes.id, excludeId) : undefined,
+      query.trim() ? sql`${position} > 0` : undefined))
+    .orderBy(...order).limit(8);
+}
+
+export async function readNoteLinks(userId: string, id: string) {
+  type Link = Pick<Note, "id" | "title">;
+  const { rows } = await db.execute<{ incoming: Link[]; outgoing: Link[] }>(sql`
+    select
+      array(select json_build_object('id', n.id, 'title', n.title)
+        from notes n
+        where n.user_id = src.user_id and n.deleted_at is null and n.id <> src.id
+          and jsonb_path_exists(n.document, '$.** ? (@.type == "wikiLink" && @.attrs.id == $id)',
+            jsonb_build_object('id', src.id))
+        order by n.updated_at desc, n.id) as incoming,
+      array(select json_build_object('id', n.id, 'title', n.title)
+        from (select distinct value as id from jsonb_array_elements_text(
+          jsonb_path_query_array(src.document, '$.** ? (@.type == "wikiLink").attrs.id'))) refs
+        join notes n on n.id::text = refs.id
+        where n.user_id = src.user_id and n.deleted_at is null and n.id <> src.id
+        order by n.updated_at desc, n.id) as outgoing
+    from notes src
+    where src.user_id = ${userId} and src.id = ${id} and src.deleted_at is null
+  `);
+  return rows.at(0) ?? null;
 }
 
 export async function notePage(userId: string, request: NotePageRequest, client: Pick<Tx, "select"> = db) {

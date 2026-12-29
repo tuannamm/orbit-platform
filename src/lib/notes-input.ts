@@ -1,10 +1,8 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
-import { allowed, noteExtensions } from "./notes-extensions.ts";
+import { allowed, noteExtensions, uuid } from "./notes-extensions.ts";
 import type { NotesChange } from "./notes-types.ts";
 
-export function uuid(value: unknown): value is string {
-  return typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
-}
+export { uuid };
 
 function text(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length <= max && !value.includes("\0");
@@ -26,6 +24,8 @@ function parseDocument(input: unknown): JSONContent | null {
           if (!Array.isArray(value) || !value.every(Number.isSafeInteger)) valid = false;
         } else if (!["number", "boolean", "string"].includes(typeof value)) valid = false;
       }
+      if (node.type.name === "wikiLink" && (!uuid(node.attrs.id) || !text(node.attrs.label, 200) ||
+        !node.attrs.label.trim() || node.marks.some(mark => mark.type.name === "link"))) valid = false;
       if (node.type.name === "heading" && ![1, 2, 3].includes(node.attrs.level)) valid = false;
       if (node.type.name === "tableCell" || node.type.name === "tableHeader") {
         const { colspan, rowspan, align } = node.attrs;

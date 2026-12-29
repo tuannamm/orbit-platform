@@ -30,3 +30,14 @@ test("rich notes validate structure and links before storage", () => {
   }
   assert.deepEqual(parseNotesChange({ kind: "clearSamples" }), { kind: "clearSamples" });
 });
+
+test("wiki links use stable note IDs and a bounded plain text label", () => {
+  const linked = (attrs: unknown) => ({ ...note, document: { type: "doc", content: [
+    { type: "paragraph", content: [{ type: "wikiLink", attrs }] },
+  ] } });
+  assert(parseNotesChange(linked({ id, label: "Golang & SQL" })));
+  for (const attrs of [{ id }, { id: "bad", label: "Other" }, { id, label: " " },
+    { id, label: "x".repeat(201) }, { id, label: ["script"] }]) {
+    assert.equal(parseNotesChange(linked(attrs)), null);
+  }
+});

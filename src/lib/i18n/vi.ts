@@ -2,6 +2,13 @@ import type { Messages } from "./en.ts";
 
 export const vi: Messages = {
   notes: {
+    graph: "Sơ đồ liên kết",
+    backlinks: "Liên kết ngược",
+    incoming: "Liên kết đến đây",
+    outgoing: "Liên kết đi",
+    noLinks: "Chưa có liên kết",
+    close: "Đóng",
+    unavailable: "Ghi chú này không còn khả dụng.",
     searchNotes: "Tìm ghi chú",
     filters: "Bộ lọc",
     clearFilters: "Xóa bộ lọc",
@@ -16,7 +23,7 @@ export const vi: Messages = {
     results: (count: number) => `${count} kết quả`,
     editor: {
       format: "Định dạng",
-      hint: "Viết hoặc gõ / để chọn lệnh",
+      hint: "Viết, gõ / để chọn lệnh hoặc [[ để liên kết ghi chú",
       bold: "In đậm",
       italic: "In nghiêng",
       underline: "Gạch chân",

@@ -12,7 +12,7 @@ after(async () => {
   await db.$client.end();
   await isolated.drop();
 });
-const { readNotes, editNotes, readNote, notePage } = await import("./notes.ts");
+const { readNotes, editNotes, readNote, notePage, readNoteLinks, noteSuggestions } = await import("./notes.ts");
 await db.insert(user).values(["a", "b"].map(id => ({ id, name: id, email: id + "@example.test" })));
 
 const note = { kind: "note" as const, revision: 0, title: "Redis", body: "Cache", folderId: null, tagIds: [] };
@@ -152,4 +152,27 @@ test("SQL filters respect account, folder hierarchy, tags, code marks and delete
   await save({ kind: "deleteNote", id: row.id, revision: 1 });
   assert.equal((await notePage("a", request)).total, 0);
   assert.equal(await readNote("a", row.id), null);
+});
+
+test("WikiLinks resolve active notes by account and ID, once per direction", async () => {
+  const doc = (...ids: string[]) => ({ type: "doc", content: [{ type: "blockquote", content: [
+    { type: "paragraph", content: ids.map(id => ({ type: "wikiLink", attrs: { id, label: "Old title" } })) },
+  ] }] });
+  const source = await save({ ...note, title: "Source" });
+  const target = await save({ ...note, title: "Đường dẫn", document: doc(source.id, source.id) });
+  const other = await editNotes("b", { ...note, title: "Đường dẫn", document: doc(source.id) });
+  assert("id" in other);
+  await db.insert(notes).values({ userId: "b", id: target.id, title: "Private", body: "", document: doc(source.id) });
+  await save({ ...note, title: "Source", id: source.id, revision: 1, document: doc(source.id, target.id, target.id, other.id) });
+  const linked = [{ id: target.id, title: "Đường dẫn" }];
+  assert.deepEqual(await readNoteLinks("a", source.id), { incoming: linked, outgoing: linked });
+  assert.equal(await readNoteLinks("b", source.id), null);
+  assert.deepEqual(await noteSuggestions("a", "DUONG dan", source.id), linked);
+  assert.deepEqual(await noteSuggestions("a", "Đường", target.id), []);
+  await db.insert(notes).values(Array.from({ length: 9 }, (_, i) => ({ userId: "b", title: "Candidate " + i, body: "" })));
+  assert.equal((await noteSuggestions("b", "", "")).length, 8);
+  await save({ kind: "deleteNote", id: target.id, revision: 1 });
+  assert.equal(await readNoteLinks("a", target.id), null);
+  assert.deepEqual(await readNoteLinks("a", source.id), { incoming: [], outgoing: [] });
+  assert.deepEqual(await noteSuggestions("a", "duong", source.id), []);
 });
