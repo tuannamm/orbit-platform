@@ -1,5 +1,9 @@
 "use client";
 
+import { HabitDetail } from "./habit-detail";
+import type { Insight } from "./habit-insights";
+import type { getHabitEntries } from "@/lib/habit-entries";
+import type { getHabitReviews } from "@/lib/habit-review";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronDown, Ellipsis, Folder, Plus, Trash2, X } from "lucide-react";
@@ -15,9 +19,15 @@ type Data = Awaited<ReturnType<typeof getHabits>>;
 type Habit = Data["habits"][number];
 type Group = Data["groups"][number];
 
-export function HabitManager({ data, samples }: { data: Data; samples: string[] }) {
+export function HabitManager({ data, samples, insights, selected, today, entries, reviews }: {
+  data: Data; samples: string[]; insights: Insight[]; selected: string; today: string;
+  entries: Awaited<ReturnType<typeof getHabitEntries>>; reviews: Awaited<ReturnType<typeof getHabitReviews>>;
+}) {
+  const [detail, setDetail] = useState("");
+  const insight = insights.find(i => i.habit.id === detail);
   const { habits, groups } = data;
   const t = useMessages().habitStats;
+  const mEntry = useMessages().habitEntry;
   const locale = useLocale();
   const m = useMessages().habitManager;
   const labels = useMessages().habits;
@@ -87,7 +97,7 @@ export function HabitManager({ data, samples }: { data: Data; samples: string[] 
           };
           return <li key={habit.id}>
             <div className="flex items-center pr-1">
-              <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-3 text-left hover:bg-surface-2" disabled={pending} onClick={() => setEditing(habit)}>
+              <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-3 text-left hover:bg-surface-2" disabled={pending} aria-haspopup="dialog" onClick={() => setDetail(habit.id)}>
                 <HabitIcon icon={habit.icon} color={habit.color} />
                 <span className="min-w-0 text-sm font-medium wrap-anywhere">
                   {habit.name} {samples.includes(habit.id) && <span className="rounded-md bg-cat-violet-soft px-1.5 py-0.5 text-xs text-accent">{t.sample}</span>}
@@ -99,6 +109,7 @@ export function HabitManager({ data, samples }: { data: Data; samples: string[] 
               <button type="button" className="row-toggle" disabled={pending} aria-label={m.actions + " " + habit.name} aria-expanded={menu === habit.id} onClick={() => setMenu(menu === habit.id ? null : habit.id)}><Ellipsis size={20} /></button>
             </div>
             {menu === habit.id && <div className="flex flex-wrap items-center gap-1 border-t border-line bg-bg px-2 py-1 text-sm">
+              <button className="min-h-11 px-2" onClick={() => setEditing(habit)}>{mEntry.edit}</button>
               {!habit.archivedAt && arrows(habit.name, index, rows.length, update)}
               <button className="min-h-11 cursor-pointer px-2 text-accent" disabled={pending} onClick={() => update(action)}>{m[action]}</button>
               {!habit.archivedAt && <button className="min-h-11 cursor-pointer px-2" disabled={pending} onClick={() => update("archive")}>{m.archive}</button>}
@@ -146,6 +157,8 @@ export function HabitManager({ data, samples }: { data: Data; samples: string[] 
         </div>;
       })}
     </details>
+    {insight && <HabitDetail data={data} insight={insight} selected={selected} today={today}
+      entries={entries.filter(e => e.habitId === detail)} reviews={reviews} close={() => setDetail("")}/>}
     {editing && <HabitForm data={data} habit={editing === "new" ? undefined : editing} close={() => setEditing(null)} />}
     {managing && <dialog ref={dialog} aria-label={m.groups} className="m-auto max-h-[85dvh] w-[min(90vw,30rem)] rounded-2xl border border-line bg-bg p-3 text-ink backdrop:bg-black/50"
       onCancel={event => { if (pending) event.preventDefault(); }}

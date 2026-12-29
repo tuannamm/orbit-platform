@@ -348,10 +348,16 @@ export const en = {
     signIn: "Sign in",
   },
   habits: { tracker: "Tracker", title: "Habits", insights: "Insights", empty: "No habits yet", noStats: "No insights yet", build: "Build", limit: "Limit" },
+  habitPeriod: {
+    review: "Review", all: "All habits", detail: "Details", logged: "Logged", days: "Days logged",
+    closed: "Days reviewed", skipped: "Skipped", missing: "Unlogged", saved: "Saved", daily: "Daily notes",
+    note: "What worked? What would you change?", discard: "Discard unsaved changes?", current: "Current",
+    interval: (n: number) => `Every ${n} days`, hit: (n: number, total: number) => `Met on ${n}/${total} days`,
+  },
   habitStats: {
     sample: "Sample", clean: "Clear data", removeSample: "Delete sample data", removeAll: "Delete all Habits data",
     sampleHint: "Delete sample habits and all entries added to them. Your own habits and Orbit Plan data will stay.",
-    allHint: "Permanently delete all habits, groups, entries and day reviews in Orbit Habits. Categories and Orbit Plan data will stay.",
+    allHint: "Permanently delete all habits, groups, entries, day reviews and weekly/monthly notes in Orbit Habits. Categories and Orbit Plan data will stay.",
     groups: ["Morning", "Focus", "Limit"], names: ["Drink water", "Running", "Meditation", "Reading", "Social media", "Coffee"],
     current: "Current streak", best: "Longest", rate: "Success rate", range: "Last 12 months",
     chart: { day: "Last 7 days", week: "Last 7 weeks", month: "Last 7 months" },

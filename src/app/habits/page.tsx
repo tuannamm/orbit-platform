@@ -1,3 +1,6 @@
+import { HabitPeriodReview } from "@/components/habit-period-review";
+import { habitDays } from "@/lib/habit-period";
+import { getReflections } from "@/lib/habit-reflections";
 import { HabitReview } from "@/components/habit-review";
 import { getHabitReviews } from "@/lib/habit-review";
 import { HabitManager } from "@/components/habit-manager";
@@ -24,14 +27,19 @@ export default async function HabitsPage({ searchParams }: PageProps<"/habits">)
   const date = resolveActiveDate((await searchParams).date, today);
   const selected = date >= "1001-01-01" && date < "9999-01-01" ? date : today;
   const { from, to } = trackerRange(selected);
-  const [data, entries, reviews, stats, m] = await Promise.all([
-    getHabits(user.id), getHabitEntries(user.id, from, to), getHabitReviews(user.id, from, to), getHabitStats(user.id, today), getMessages(),
+  const [data, entries, reviews, stats, reflections, m] = await Promise.all([
+    getHabits(user.id), getHabitEntries(user.id, from, to), getHabitReviews(user.id, from, to), getHabitStats(user.id, today, from), getReflections(user.id, selected), getMessages(),
   ]);
-  const active = data.habits.filter(habit => !habit.archivedAt && !habit.pausedAt);
-  const insights = active.map(habit => ({
+  const insights = data.habits.map(habit => ({
     habit, ...habitInsights(habit, today, stats.entries.filter(e => e.habitId === habit.id), stats.reviews,
       stats.history.filter(g => g.habitId === habit.id)),
   }));
+  const rank = new Map(data.groups.map((g,i) => [g.id, i]));
+  const groupOrder = (id: string | null) => id ? rank.get(id) ?? rank.size : rank.size;
+  const days = data.habits.map(habit => ({
+    habit, days: habitDays(habit, entries.filter(e => e.habitId === habit.id), reviews,
+      stats.history.filter(g => g.habitId === habit.id), from, to, today),
+  })).sort((a,b) => groupOrder(a.habit.groupId) - groupOrder(b.habit.groupId));
   const labels = m.habits;
 
   return (
@@ -46,9 +54,10 @@ export default async function HabitsPage({ searchParams }: PageProps<"/habits">)
       </header>
       <main className="mx-auto max-w-xl space-y-5 px-4 pt-4 pb-8">
         <PageTabs label="Orbit Habits" tabs={[
-          { id: "today", label: labels.tracker, content: <HabitTracker reviews={reviews} data={data} today={today} selected={selected} entries={entries} /> },
-          { id: "habits", label: labels.title, content: <HabitManager data={data} samples={stats.samples} /> },
-          { id: "insights", label: labels.insights, content: <HabitInsights insights={insights} /> },
+          { id: "today", label: labels.tracker, content: <HabitTracker days={days} insights={insights} reviews={reviews} data={data} today={today} selected={selected} entries={entries} /> },
+          { id: "habits", label: labels.title, content: <HabitManager insights={insights} entries={entries} reviews={reviews} selected={selected} today={today} data={data} samples={stats.samples} /> },
+          { id: "review", label: m.habitPeriod.review, content: <HabitPeriodReview rows={days} selected={selected} today={today} reviews={reviews} reflections={reflections} /> },
+          { id: "insights", label: labels.insights, content: <HabitInsights insights={insights.filter(r => !r.habit.pausedAt && !r.habit.archivedAt)} /> },
         ]} />
       </main>
     </div>

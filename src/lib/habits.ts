@@ -1,3 +1,4 @@
+import { writeReflection } from "./habit-reflections.ts";
 import { and, eq, isNull, max } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
 import { habitEntries, habitGoalHistory, habitGroups, habits } from "../db/schema.ts";
@@ -149,6 +150,9 @@ export function createHabitActions(deps: { getUser: () => Promise<{ id: string }
   return {
     clearHabits(mode: "sample" | "all") {
       return change((tx, userId) => clearHabitData(tx, userId, mode));
+    },
+    saveReflection(form: FormData) {
+      return change((tx, userId) => writeReflection(tx, userId, form));
     },
     saveHabitReview(form: FormData) {
       return change((tx, userId) => writeHabitReview(tx, userId, form));

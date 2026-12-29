@@ -50,3 +50,7 @@ export async function habitMonth(id: string, month: string) {
 export async function clearHabits(mode: "sample" | "all") {
   return actions.clearHabits(mode);
 }
+
+export async function saveReflection(form: FormData) {
+  return actions.saveReflection(form);
+}

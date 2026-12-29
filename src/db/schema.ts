@@ -396,3 +396,14 @@ export const habitSamples = pgTable("habit_samples", {
   habitIds: uuid("habit_ids").array().notNull(),
   groupIds: uuid("group_ids").array().notNull(),
 });
+
+export const habitReflections = pgTable("habit_reflections", {
+  userId: userId(),
+  period: text("period", { enum: ["week", "month"] }).notNull(),
+  start: date("start").notNull(),
+  note: text("note").notNull(),
+  revision: uuid("revision").defaultRandom().notNull(),
+}, t => [
+  primaryKey({ columns: [t.userId, t.period, t.start] }),
+  check("habit_reflection_period", sql`"period" in ('week', 'month')`),
+]);

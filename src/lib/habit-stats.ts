@@ -5,7 +5,7 @@ import { insightsStart } from "./habit-insights.ts";
 import { vietnamInstant } from "./schedule.ts";
 import { localDate } from "./tasks.ts";
 
-export async function getHabitStats(userId: string, today: string) {
+export async function getHabitStats(userId: string, today: string, historyFrom = today) {
   const from = insightsStart(today);
   const [entries, reviews, history, [samples]] = await Promise.all([
     db.select({ habitId: logs.habitId, date: logs.date, amount: sql<string>`sum(${logs.amount})::text` })
@@ -14,7 +14,7 @@ export async function getHabitStats(userId: string, today: string) {
     db.select({ date: habitReviews.date, zeroIds: habitReviews.zeroIds, habitIds: habitReviews.habitIds })
       .from(habitReviews).where(and(eq(habitReviews.userId, userId), between(habitReviews.date, from, today))),
     db.select({ goal: goals }).from(goals).innerJoin(habits, eq(habits.id, goals.habitId))
-      .where(and(eq(habits.userId, userId), gte(goals.replacedAt, vietnamInstant(from, 0)))).orderBy(goals.replacedAt),
+      .where(and(eq(habits.userId, userId), gte(goals.replacedAt, vietnamInstant(historyFrom < from ? historyFrom : from, 0)))).orderBy(goals.replacedAt),
     db.select({ ids: habitSamples.habitIds }).from(habitSamples).where(eq(habitSamples.userId, userId)),
   ]);
   return { samples: samples?.ids ?? [], entries, reviews, history: history.map(({ goal }) => ({ ...goal, until: localDate(goal.replacedAt) })) };

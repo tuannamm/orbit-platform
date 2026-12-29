@@ -350,10 +350,16 @@ export const vi: Messages = {
     signIn: "Đăng nhập",
   },
   habits: { tracker: "Theo dõi", title: "Thói quen", insights: "Thống kê", empty: "Chưa có thói quen", noStats: "Chưa có dữ liệu thống kê", build: "Xây dựng", limit: "Hạn chế" },
+  habitPeriod: {
+    review: "Nhìn lại", all: "Tất cả thói quen", detail: "Chi tiết", logged: "Đã ghi", days: "Ngày có dữ liệu",
+    closed: "Ngày đã chốt", skipped: "Bỏ qua", missing: "Chưa ghi", saved: "Đã lưu", daily: "Ghi chú từng ngày",
+    note: "Điều gì hiệu quả? Bạn muốn điều chỉnh gì?", discard: "Bỏ thay đổi chưa lưu?", current: "Hiện tại",
+    interval: (n: number) => `Mỗi ${n} ngày`, hit: (n: number, total: number) => `Đạt ${n}/${total} ngày`,
+  },
   habitStats: {
     sample: "Mẫu", clean: "Dọn dữ liệu", removeSample: "Xóa dữ liệu mẫu", removeAll: "Xóa toàn bộ dữ liệu Habits",
     sampleHint: "Xóa các thói quen mẫu, kể cả những lần bạn ghi thêm vào chúng. Giữ lại thói quen riêng và dữ liệu Orbit Plan.",
-    allHint: "Xóa vĩnh viễn mọi thói quen, nhóm, lịch sử và lần chốt ngày trong Orbit Habits. Giữ lại danh mục và dữ liệu Orbit Plan.",
+    allHint: "Xóa vĩnh viễn mọi thói quen, nhóm, lịch sử, lần chốt ngày và ghi chú tuần/tháng trong Orbit Habits. Giữ lại danh mục và dữ liệu Orbit Plan.",
     groups: ["Buổi sáng", "Tập trung", "Hạn chế"], names: ["Uống nước", "Chạy bộ", "Thiền", "Đọc sách", "Mạng xã hội", "Cà phê"],
     current: "Chuỗi hiện tại", best: "Dài nhất", rate: "Tỷ lệ đạt", range: "12 tháng gần nhất",
     chart: { day: "7 ngày gần nhất", week: "7 tuần gần nhất", month: "7 tháng gần nhất" },

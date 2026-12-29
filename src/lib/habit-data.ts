@@ -1,10 +1,11 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "../db/index.ts";
-import { habitGroups, habitReviews, habitSamples, habits } from "../db/schema.ts";
+import { habitGroups, habitReflections, habitReviews, habitSamples, habits } from "../db/schema.ts";
 import { ValidationError } from "./tasks.ts";
 
 export async function clearHabitData(tx: Tx, userId: string, mode: "sample" | "all") {
   if (mode === "all") {
+    await tx.delete(habitReflections).where(eq(habitReflections.userId, userId));
     await tx.delete(habitReviews).where(eq(habitReviews.userId, userId));
     await tx.delete(habits).where(eq(habits.userId, userId));
     await tx.delete(habitGroups).where(eq(habitGroups.userId, userId));

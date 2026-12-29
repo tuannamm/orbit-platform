@@ -8,9 +8,9 @@ import { formatCompactDate } from "@/lib/i18n/format";
 import { EmptyState } from "./empty-state";
 import { HabitIcon } from "./habit-icon";
 
-type Insight = ReturnType<typeof habitInsights> & { habit: Awaited<ReturnType<typeof getHabits>>["habits"][number] };
+export type Insight = ReturnType<typeof habitInsights> & { habit: Awaited<ReturnType<typeof getHabits>>["habits"][number] };
 
-export function HabitInsights({ insights }: { insights: Insight[] }) {
+export function HabitInsights({ insights, embedded }: { insights: Insight[]; embedded?: boolean }) {
   const [id, setId] = useState("");
   const [date, setDate] = useState("");
   const m = useMessages();
@@ -31,13 +31,13 @@ export function HabitInsights({ insights }: { insights: Insight[] }) {
   }
 
   return <div className="space-y-4 tabular-nums">
-    <div className="flex items-center gap-3">
+    {!embedded && <div className="flex items-center gap-3">
       <HabitIcon icon={habit.icon} color={habit.color} />
       <select className="field min-w-0 flex-1 font-medium" value={habit.id} aria-label={m.habits.title}
         onChange={e => { setId(e.target.value); setDate(""); }}>
         {insights.map(({ habit: h }) => <option key={h.id} value={h.id}>{h.name}</option>)}
       </select>
-    </div>
+    </div>}
     <section className="rounded-2xl border border-line bg-surface p-3">
       <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
         <span>{t.range}</span><span>{habit.direction === "limit" ? "≤" : "≥"} {amount(Number(habit.target))}/{m.habitManager[habit.period]}</span>
@@ -61,7 +61,9 @@ export function HabitInsights({ insights }: { insights: Insight[] }) {
               style={{ height: Math.max(2, b.total / peak * 100) + "%" }} />}
             <span className="absolute inset-x-0 border-t border-dashed border-muted" style={{ bottom: b.target / peak * 100 + "%" }} />
           </div>
-          <time dateTime={b.date} className="text-muted">{habit.period === "month" ? b.date.slice(5, 7) : b.date.slice(8) + "/" + b.date.slice(5, 7)}</time>
+          <time dateTime={b.date} className="text-muted max-[370px]:text-[10px]">
+            {habit.period === "month" ? b.date.slice(5, 7) : <>{b.date.slice(8)}<span className={habit.period === "day" ? "max-[370px]:hidden" : ""}>/{Number(b.date.slice(5, 7))}</span></>}
+          </time>
         </div>)}
       </div>
     </section>
