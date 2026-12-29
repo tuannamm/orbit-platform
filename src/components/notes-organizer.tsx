@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Ellipsis, Files, Folder, Hash, Inbox, Plus, Trash2 } from "lucide-react";
+import { FolderOpen, Ellipsis, Files, Folder, Hash, Inbox, Plus, Trash2 } from "lucide-react";
 import type { Reorder, Source, StartMove } from "./notes-drag";
 import { useMessages } from "@/lib/i18n/provider";
 import type { NoteFolder, NotesChange, NotesData, NotesFilter, NotesResult } from "@/lib/notes-types";
@@ -114,9 +114,9 @@ export function NotesOrganizer({ data, filter, onFilter, onChange, pending, movi
             className="relative flex items-center rounded-lg [&[data-over='']]:ring-2 [&[data-over='']]:ring-cat-orange [&[data-over='']]:bg-cat-orange-soft data-[over=before]:shadow-[inset_0_3px_var(--accent)] data-[over=after]:shadow-[inset_0_-3px_var(--accent)]">
             {branch && <button type="button" aria-expanded={!collapsed.has(item.id)}
               aria-label={(collapsed.has(item.id) ? m.expandFolder : m.collapseFolder) + " · " + item.path}
-              className="grid h-11 w-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-surface-2 aria-expanded:[&_svg]:rotate-90"
+              className="grid h-11 w-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-surface-2 aria-expanded:text-accent"
               onClick={() => toggle(item.id)}>
-              <ChevronRight size={17} aria-hidden="true" />
+              {collapsed.has(item.id) ? <Folder size={16} aria-hidden="true" /> : <FolderOpen size={17} aria-hidden="true" />}
             </button>}
             <button type="button" className={row + (branch ? " pl-0" : "")} title={item.path} aria-label={item.path} disabled={pending}
               onPointerDown={e => source && startMove(e, source)} onContextMenu={e => { if (source) e.preventDefault(); }}
