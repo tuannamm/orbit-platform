@@ -1,6 +1,6 @@
 import { useRef, useState, type HTMLAttributes } from "react";
 
-export function useSwipeLeft(enabled: boolean, onSwipe: () => void, reorder = false) {
+export function useSwipeLeft(enabled: boolean, onSwipe: () => void, reorder = false, insideForm = false) {
   const gesture = useRef<{ id: number; x: number; y: number; at: number; active: boolean } | null>(null);
   const blockClick = useRef(false);
   const [offset, setOffset] = useState(0);
@@ -10,7 +10,7 @@ export function useSwipeLeft(enabled: boolean, onSwipe: () => void, reorder = fa
     onClickCapture(event) { if (blockClick.current && (!reorder || event.detail > 0)) { event.preventDefault(); event.stopPropagation(); blockClick.current = false; } },
     onPointerDown(event) {
       if (!event.isPrimary) { gesture.current = null; blockClick.current = false; setDragging(false); setOffset(0); return; }
-      if (!enabled || event.button !== 0 || (event.target as HTMLElement).closest("form")) return;
+      if (!enabled || event.button !== 0 || (!insideForm && (event.target as HTMLElement).closest("form"))) return;
       setThreshold(event.currentTarget.clientWidth * .4);
       gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), active: false };
     },

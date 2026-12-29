@@ -28,7 +28,8 @@ test("video order and progress are independent of estimates, completion and othe
   assert.equal(videos[0].seconds, 80);
   assert.equal(await editVideos("a", task.id, add, "key"), "duplicate");
   assert.equal(api.mock.callCount(), 1);
-  await editVideos("a", task.id, { kind: "up", id: second });
+  assert.equal(await editVideos("a", task.id, { kind: "move", id: second, over: "missing" }), "failed");
+  await editVideos("a", task.id, { kind: "move", id: second, over: first });
   await Promise.all([first, second].map(id => editVideos("a", task.id, { kind: "done", id, done: true })));
   const [updated] = await db.select().from(tasks);
   assert.equal(updated.completedAt, null);

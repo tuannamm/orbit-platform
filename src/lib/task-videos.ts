@@ -5,7 +5,7 @@ import { youtubeIds } from "./course.ts";
 import { parseTaskId } from "./tasks.ts";
 import { videoDetails } from "./youtube.ts";
 
-export type VideoChange = { kind: "add"; text: string } | { kind: "up" | "down" | "remove"; id: string } |
+export type VideoChange = { kind: "add"; text: string } | { kind: "move"; id: string; over: string } | { kind: "remove"; id: string } |
   { kind: "done"; id: string; done: boolean };
 
 export async function editVideos(userId: string, taskId: string, change: VideoChange, key?: string) {
@@ -38,9 +38,10 @@ export async function editVideos(userId: string, taskId: string, change: VideoCh
       if (i < 0) return "failed" as const;
       if (change.kind === "done" && typeof change.done === "boolean") videos[i].done = change.done;
       else if (change.kind === "remove") videos.splice(i, 1);
-      else if (change.kind === "up" || change.kind === "down") {
-        const to = change.kind === "up" ? i - 1 : i + 1;
-        if (videos[to]) [videos[to], videos[i]] = [videos[i], videos[to]];
+      else if (change.kind === "move") {
+        const to = videos.findIndex(v => v.id === change.over);
+        if (to < 0) return "failed" as const;
+        videos.splice(to, 0, videos.splice(i, 1)[0]);
       } else return "failed" as const;
     }
     await tx.update(tasks).set({ videos }).where(own);
