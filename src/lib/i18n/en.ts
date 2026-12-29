@@ -1,5 +1,19 @@
 export const en = {
   notes: {
+    search: "Search",
+    searchNotes: "Search notes",
+    closeSearch: "Close search",
+    filters: "Filters",
+    clearFilters: "Clear filters",
+    allFolders: "All folders",
+    allTags: "All tags",
+    hasCode: "Has code",
+    updated: "Updated",
+    created: "Created",
+    from: "From",
+    to: "To",
+    noMatches: "No matching notes",
+    results: (count: number) => `${count} ${count === 1 ? "result" : "results"}`,
     editor: {
       format: "Formatting",
       hint: "Write or type / for commands",

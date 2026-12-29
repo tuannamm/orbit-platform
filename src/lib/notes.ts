@@ -8,9 +8,9 @@ export function readNotes(userId: string): Promise<NotesData> {
 }
 
 async function snapshot(tx: Tx, userId: string): Promise<NotesData> {
-  const { id, title, body, folderId, revision, updatedAt } = notes;
+  const { id, title, body, folderId, revision, createdAt, updatedAt } = notes;
   const rows = await tx.select({
-    id, title, body, folderId, revision, updatedAt, document: notes.document, sample: notes.sample,
+    id, title, body, folderId, revision, createdAt, updatedAt, document: notes.document, sample: notes.sample,
     tagIds: sql<string[]>`coalesce(array_agg(${links.tagId} order by ${links.tagId}) filter (where ${links.tagId} is not null), '{}')`,
   }).from(notes)
     .leftJoin(links, and(eq(links.userId, notes.userId), eq(links.noteId, id)))
@@ -18,7 +18,7 @@ async function snapshot(tx: Tx, userId: string): Promise<NotesData> {
     .groupBy(notes.userId, id).orderBy(desc(updatedAt), id);
   return {
     hasSamples: rows.some(row => row.sample),
-    notes: rows.map(row => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
+    notes: rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() })),
     folders: await tx.select({ id: folders.id, parentId: folders.parentId, name: folders.name })
       .from(folders).where(eq(folders.userId, userId)).orderBy(folders.name),
     tags: await tx.select({ id: tags.id, name: tags.name }).from(tags).where(eq(tags.userId, userId)).orderBy(tags.name),

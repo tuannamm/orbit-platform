@@ -1,0 +1,124 @@
+"use client";
+
+import { Code, Folder, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { vietnamDate } from "@/lib/i18n/format";
+import { useLocale, useMessages } from "@/lib/i18n/provider";
+import { searchNotes, type SearchFilters, type SearchPart } from "@/lib/notes-search";
+import type { NotesData } from "@/lib/notes-types";
+import { DatePickerField } from "./date-picker";
+import { EmptyState } from "./empty-state";
+import { folderTree } from "./notes-organizer";
+
+function highlight(parts: SearchPart[]) {
+  return parts.map(({ text, match }, i) => match
+    ? <mark key={i} className="rounded-sm bg-cat-orange-soft text-cat-orange underline decoration-cat-orange/50 underline-offset-2">{text}</mark>
+    : text);
+}
+
+export function NotesSearch({ data, pending, onClose, onSelect, selectedId }: {
+  data: NotesData; pending: boolean; selectedId?: string;
+  onClose: () => void; onSelect: (id: string) => void;
+}) {
+  const m = useMessages().notes;
+  const locale = useLocale();
+  const input = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [filters, setFilters] = useState<SearchFilters>({});
+  const hits = useMemo(() => searchNotes(data, query, filters), [data, query, filters]);
+  const filtered = !!(filters.folderId || filters.tagId || filters.code || filters.from || filters.to);
+  const created = filters.dateField === "createdAt";
+
+  useEffect(() => {
+    input.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => { panel.current?.scrollTo(0, 0); }, [query, filters]);
+
+  const folders = new Map(data.folders.map(f => [f.id, f.name]));
+  const tags = new Map(data.tags.map(t => [t.id, t.name]));
+  const date = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
+    day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh",
+  });
+
+  return <section ref={panel} aria-label={m.searchNotes} className="min-w-0 overflow-y-auto pb-4 lg:border-x lg:border-line lg:px-3">
+    <div role="search" className="sticky top-0 z-10 flex items-center gap-1 bg-bg pb-2">
+      <input type="search" id="notes-search" ref={input} aria-label={m.searchNotes} placeholder={m.searchNotes}
+        className="field min-w-0 flex-1 focus-visible:outline-offset-[-2px]!" value={query} autoComplete="off" autoCapitalize="off" spellCheck={false}
+        onChange={e => setQuery(e.target.value)} onKeyDown={e => {
+          if (e.nativeEvent.isComposing || pending) return;
+          if (e.key === "Escape") { e.preventDefault(); onClose(); }
+          if (e.key === "Enter" && hits.length) onSelect(hits[0].note.id);
+          if (e.key === "ArrowDown") { e.preventDefault(); panel.current?.querySelector<HTMLButtonElement>("li button")?.focus(); }
+        }} />
+      <button type="button" aria-label={m.filters} title={m.filters} aria-expanded={expanded}
+        className="row-toggle relative aria-expanded:bg-cat-orange-soft aria-expanded:text-cat-orange" onClick={() => setExpanded(!expanded)}>
+        <SlidersHorizontal size={18} />
+        {filtered && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-cat-orange" />}
+      </button>
+      <button type="button" aria-label={m.closeSearch} title={m.closeSearch} className="row-toggle" disabled={pending} onClick={onClose}><X size={19} /></button>
+    </div>
+    {expanded && <div className="grid grid-cols-2 gap-2 [&_.date-field_.field]:px-2 [&_.date-field_.field]:text-sm">
+      <select className="field min-w-0" aria-label={m.folder} value={filters.folderId ?? ""}
+        onChange={e => setFilters({ ...filters, folderId: e.target.value || undefined })}>
+        <option value="">{m.allFolders}</option>
+        <option value="inbox">{m.inbox}</option>
+        {folderTree(data.folders).map(f => <option key={f.id} value={f.id}>{f.path}</option>)}
+      </select>
+      <select className="field min-w-0" aria-label={m.tags} value={filters.tagId ?? ""}
+        onChange={e => setFilters({ ...filters, tagId: e.target.value || undefined })}>
+        <option value="">{m.allTags}</option>
+        {data.tags.map(t => <option key={t.id} value={t.id}>#{t.name}</option>)}
+      </select>
+      <div className="col-span-2 flex gap-2">
+        <select className="field min-w-0 flex-1" aria-label={created ? m.created : m.updated} value={filters.dateField ?? "updatedAt"}
+          onChange={e => setFilters({ ...filters, dateField: e.target.value === "createdAt" ? "createdAt" : "updatedAt" })}>
+          <option value="updatedAt">{m.updated}</option>
+          <option value="createdAt">{m.created}</option>
+        </select>
+        <button type="button" className="button px-2 aria-pressed:bg-cat-orange-soft aria-pressed:text-cat-orange" aria-pressed={!!filters.code}
+          onClick={() => setFilters({ ...filters, code: !filters.code })}><Code size={16} />{m.hasCode}</button>
+      </div>
+      <DatePickerField label={m.from} title={m.from} today={vietnamDate()} value={filters.from ?? null}
+        onChange={from => setFilters({ ...filters, from: from ?? undefined, to: from && filters.to && filters.to < from ? undefined : filters.to })} />
+      <DatePickerField label={m.to} title={m.to} today={vietnamDate()} value={filters.to ?? null} min={filters.from}
+        onChange={to => setFilters({ ...filters, to: to ?? undefined })} />
+    </div>}
+    <div className="flex min-h-11 items-center justify-between gap-2 text-xs text-muted">
+      <span role="status">{m.results(hits.length)}</span>
+      {filtered ? <button type="button" className="min-h-11 cursor-pointer text-accent" onClick={() => setFilters({})}>{m.clearFilters}</button> :
+        !query && <span className="truncate font-mono">#tag · in: · has:code</span>}
+    </div>
+    {!hits.length ? <EmptyState label={m.noMatches} /> :
+      <ul className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
+        {hits.map(({ note, title, snippet }) => {
+          const stamp = created && note.createdAt ? note.createdAt : note.updatedAt;
+          return <li key={note.id}>
+            <button type="button" disabled={pending} aria-current={selectedId === note.id || undefined}
+              className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 lg:my-1 lg:rounded-xl lg:aria-current:bg-surface-2"
+              onClick={() => onSelect(note.id)}
+              onKeyDown={e => {
+                if (e.key === "Escape") return input.current?.focus();
+                if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                e.preventDefault();
+                const item = e.currentTarget.parentElement;
+                const next = e.key === "ArrowUp" ? item?.previousElementSibling : item?.nextElementSibling;
+                if (next) next.querySelector("button")?.focus();
+                else if (e.key === "ArrowUp") input.current?.focus();
+              }}>
+              <span className="line-clamp-2 font-semibold wrap-anywhere">{note.title ? highlight(title) : m.untitled}</span>
+              {!!snippet.length && <span className="line-clamp-3 text-sm wrap-anywhere text-muted">{highlight(snippet)}</span>}
+              <span className="flex items-center gap-2 pt-1 text-xs text-muted">
+                <time dateTime={stamp} className="shrink-0">{date.format(new Date(stamp))}</time>
+                {note.folderId && <span className="flex min-w-0 items-center gap-1">
+                  <Folder size={13} className="shrink-0" /><span className="truncate">{folders.get(note.folderId)}</span>
+                </span>}
+                {!!note.tagIds.length && <span className="truncate text-accent">{note.tagIds.map(id => "#" + tags.get(id)).join(" ")}</span>}
+              </span>
+            </button>
+          </li>;
+        })}
+      </ul>}
+  </section>;
+}

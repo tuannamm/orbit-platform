@@ -4,7 +4,7 @@ export type NoteFolder = { id: string; name: string; parentId: string | null };
 export type NoteTag = { id: string; name: string };
 export type Note = {
   sample?: boolean; id: string; title: string; body: string; document?: JSONContent | null; folderId: string | null; tagIds: string[];
-  revision: number; updatedAt: string;
+  revision: number; createdAt?: string; updatedAt: string;
 };
 export type NotesData = { hasSamples?: boolean; notes: Note[]; folders: NoteFolder[]; tags: NoteTag[] };
 export type NotesFilter = { kind: "all" | "inbox" } | { kind: "folder" | "tag"; id: string };

@@ -2,6 +2,20 @@ import type { Messages } from "./en.ts";
 
 export const vi: Messages = {
   notes: {
+    search: "Tìm kiếm",
+    searchNotes: "Tìm ghi chú",
+    closeSearch: "Đóng tìm kiếm",
+    filters: "Bộ lọc",
+    clearFilters: "Xóa bộ lọc",
+    allFolders: "Mọi thư mục",
+    allTags: "Mọi thẻ",
+    hasCode: "Có mã",
+    updated: "Ngày cập nhật",
+    created: "Ngày tạo",
+    from: "Từ ngày",
+    to: "Đến ngày",
+    noMatches: "Không có ghi chú phù hợp",
+    results: (count: number) => `${count} kết quả`,
     editor: {
       format: "Định dạng",
       hint: "Viết hoặc gõ / để chọn lệnh",

@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { drainNote } from "@/lib/notes-autosave";
+import { NotesSearch } from "./notes-search";
 import { NotesEditor } from "./notes-editor";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, Files, Folder, Folders, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { ChevronLeft, Files, Folder, Folders, Plus, Search, Trash2 } from "lucide-react";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import type { Note, NotesChange, NotesData, NotesFilter, NotesResult } from "@/lib/notes-types";
 import { EmptyState } from "./empty-state";
@@ -28,6 +29,7 @@ export function NotesWorkspace({ initial, changeAction }: {
   const locale = useLocale();
   const [data, setData] = useState(initial);
   const [filter, setFilter] = useState<NotesFilter>({ kind: "all" });
+  const [searching, setSearching] = useState(false);
   const [mobile, setMobile] = useState<"list" | "organize" | "edit">("list");
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<Note | null>(null);
@@ -108,11 +110,35 @@ export function NotesWorkspace({ initial, changeAction }: {
     return true;
   }
 
-  async function select(id: string | null, next?: NotesFilter) {
+  async function openSearch() {
+    if (pending) return;
+    if (mobile === "edit" && window.matchMedia("(width < 64rem)").matches) {
+      if (!await leave()) return;
+      resetEditor(key => key + 1);
+    }
+    setMobile("list");
+    setSearching(true);
+    requestAnimationFrame(() => document.getElementById("notes-search")?.focus());
+  }
+
+  const searchShortcut = useEffectEvent(() => { void openSearch(); });
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k" || event.isComposing ||
+          document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      searchShortcut();
+    }
+    document.addEventListener("keydown", shortcut, true);
+    return () => document.removeEventListener("keydown", shortcut, true);
+  }, []);
+
+  async function select(id: string | null, next?: NotesFilter, keepSearch = false) {
     if (!await leave()) return;
     setError("");
     setStatus(null);
     if (next) setFilter(next);
+    if (!keepSearch) setSearching(false);
     setSelected(id);
     resetEditor(key => key + 1);
     setMobile(id === null ? "list" : "edit");
@@ -178,14 +204,21 @@ export function NotesWorkspace({ initial, changeAction }: {
 
   return <div className="flex h-dvh flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
     <header className="flex min-h-16 items-center justify-between border-b border-line">
-      <h1><OrbitBrand app="Notes" label={launcher.apps} onNavigate={event => {
+      <h1><OrbitBrand app="Notes" label={launcher.apps} onHome={event => {
+        event.preventDefault();
+        void select(null, { kind: "all" });
+      }} onNavigate={event => {
         if (pending || dirty || flight.current) {
           event.preventDefault();
           void leave().then(ok => { if (ok) router.push("/"); });
         }
       }} /></h1>
+      <button type="button" className="button ml-auto mr-2 gap-2 text-muted max-lg:hidden" onClick={openSearch}
+        aria-pressed={searching} disabled={pending} aria-keyshortcuts="Meta+k Control+k">
+        <Search size={17} />{m.search}
+      </button>
       <button type="button" disabled={pending} aria-label={m.newNote} onClick={() => select("")}
-        className={`button button-primary z-10 max-lg:fixed max-lg:right-5 max-lg:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-lg:size-11 max-lg:rounded-full max-lg:p-0 max-lg:opacity-65 max-lg:shadow-md hover:opacity-100 focus:opacity-100 active:opacity-100 ${mobile !== "list" ? "max-lg:hidden" : ""}`}>
+        className={`button button-primary z-10 max-lg:fixed max-lg:right-5 max-lg:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-lg:size-11 max-lg:rounded-full max-lg:p-0 max-lg:opacity-65 max-lg:shadow-md hover:opacity-100 focus:opacity-100 active:opacity-100 ${mobile !== "list" || searching ? "max-lg:hidden" : ""}`}>
         <Plus size={20} /><span className="hidden lg:inline">{m.newNote}</span>
       </button>
     </header>
@@ -196,31 +229,38 @@ export function NotesWorkspace({ initial, changeAction }: {
           onChange={change} onFilter={next => select(null, next)} />
       </aside>
 
-      <section aria-label={heading} className={`min-w-0 overflow-y-auto max-lg:pb-20 lg:border-x lg:border-line lg:px-3 ${mobile !== "list" ? "max-lg:hidden" : ""}`}>
-        <div className="sticky top-0 flex min-h-11 items-center justify-between gap-2 bg-bg">
-          <h2 className="truncate font-semibold" title={heading}>{heading}</h2>
-          <span className="text-sm text-muted tabular-nums">{notes.length}</span>
+      {searching ? (
+        <div className={mobile === "list" ? "contents" : "hidden lg:contents"}>
+          <NotesSearch data={data} pending={pending} selectedId={note.id}
+            onSelect={id => select(id, { kind: "all" }, true)} onClose={() => setSearching(false)} />
         </div>
-        {!notes.length ? <EmptyState label={m.empty} /> :
-        <ul key={heading} className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
-          {notes.map(row => <li key={row.id}>
-            <button type="button" disabled={pending} aria-current={row.id === note.id || undefined}
-              onClick={() => select(row.id)}
-              className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 lg:my-1 lg:rounded-xl lg:aria-current:bg-cat-orange-soft">
-              <span className="block truncate font-semibold">{row.title || m.untitled}</span>
-              {row.body && <span className="line-clamp-2 text-sm wrap-anywhere text-muted">{row.body.slice(0, 240)}</span>}
-              <span className="flex items-center gap-2 pt-1 text-xs text-muted">
-                {row.sample && <span className="shrink-0 rounded bg-surface-2 px-1">{journal.sample}</span>}
-                <time dateTime={row.updatedAt} className="shrink-0">{date.format(new Date(row.updatedAt))}</time>
-                {row.folderId && <span className="flex min-w-0 items-center gap-1">
-                  <Folder size={13} className="shrink-0" /><span className="truncate">{folders.find(f => f.id === row.folderId)?.name}</span>
-                </span>}
-                {!!row.tagIds.length && <span className="truncate text-accent">{row.tagIds.map(id => "#" + tags.get(id)).join(" ")}</span>}
-              </span>
-            </button>
-          </li>)}
-        </ul>}
-      </section>
+      ) : (
+        <section aria-label={heading} className={`min-w-0 overflow-y-auto max-lg:pb-20 lg:border-x lg:border-line lg:px-3 ${mobile !== "list" ? "max-lg:hidden" : ""}`}>
+          <div className="sticky top-0 flex min-h-11 items-center justify-between gap-2 bg-bg">
+            <h2 className="truncate font-semibold" title={heading}>{heading}</h2>
+            <span className="text-sm text-muted tabular-nums">{notes.length}</span>
+          </div>
+          {!notes.length ? <EmptyState label={m.empty} /> :
+          <ul key={heading} className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
+            {notes.map(row => <li key={row.id}>
+              <button type="button" disabled={pending} aria-current={row.id === note.id || undefined}
+                onClick={() => select(row.id)}
+                className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 lg:my-1 lg:rounded-xl lg:aria-current:bg-cat-orange-soft">
+                <span className="block truncate font-semibold">{row.title || m.untitled}</span>
+                {row.body && <span className="line-clamp-2 text-sm wrap-anywhere text-muted">{row.body.slice(0, 240)}</span>}
+                <span className="flex items-center gap-2 pt-1 text-xs text-muted">
+                  {row.sample && <span className="shrink-0 rounded bg-surface-2 px-1">{journal.sample}</span>}
+                  <time dateTime={row.updatedAt} className="shrink-0">{date.format(new Date(row.updatedAt))}</time>
+                  {row.folderId && <span className="flex min-w-0 items-center gap-1">
+                    <Folder size={13} className="shrink-0" /><span className="truncate">{folders.find(f => f.id === row.folderId)?.name}</span>
+                  </span>}
+                  {!!row.tagIds.length && <span className="truncate text-accent">{row.tagIds.map(id => "#" + tags.get(id)).join(" ")}</span>}
+                </span>
+              </button>
+            </li>)}
+          </ul>}
+        </section>
+      )}
 
       <form className={`flex [--notes-toolbar-top:61px] min-w-0 flex-col overflow-y-auto rounded-xl border border-line bg-surface px-3 sm:px-5 ${mobile !== "edit" ? "max-lg:hidden" : ""}`}
         onSubmit={event => { event.preventDefault(); void save(); }}
@@ -231,7 +271,7 @@ export function NotesWorkspace({ initial, changeAction }: {
           }
         }}>
         <div className="sticky top-0 z-20 flex h-[61px] shrink-0 items-center gap-2 border-b border-line bg-surface py-2">
-          <button type="button" aria-label={m.back} disabled={pending} className="row-toggle -ml-2 lg:hidden" onClick={() => select(null)}><ChevronLeft size={20} /></button>
+          <button type="button" aria-label={m.back} disabled={pending} className="row-toggle -ml-2 lg:hidden" onClick={() => select(null, undefined, searching)}><ChevronLeft size={20} /></button>
           {note.id && <button type="button" aria-label={m.remove} disabled={pending || status === "saving"} onClick={remove} className="row-toggle hover:text-danger"><Trash2 size={18}/></button>}
           <span role="status" className="ml-auto text-xs text-muted">{status && m[status]}</span>
           {error && dirty && <button className="button button-primary" disabled={pending || status === "saving"}>{m.retry}</button>}
@@ -260,12 +300,17 @@ export function NotesWorkspace({ initial, changeAction }: {
       </form>
     </div>
 
-    {mobile !== "edit" && <nav aria-label="Orbit Notes" className="grid grid-cols-2 border-t border-line lg:hidden">
-      {(["list", "organize"] as const).map(view => <button key={view} type="button" disabled={pending} aria-pressed={mobile === view}
-        className="flex min-h-14 items-center justify-center gap-2 text-sm text-muted aria-pressed:font-semibold aria-pressed:text-accent"
-        onClick={() => setMobile(view)}>
-        {view === "list" ? <><Files size={18} />{m.notes}</> : <><Folders size={18} />{m.organize}</>}
-      </button>)}
+    {mobile !== "edit" && <nav aria-label="Orbit Notes" className="grid grid-cols-3 border-t border-line lg:hidden">
+      {([["list", Files, m.notes], ["organize", Folders, m.organize], ["search", Search, m.search]] as const)
+        .map(([view, Icon, label]) => <button key={view} type="button" disabled={pending}
+          aria-pressed={searching ? view === "search" : mobile === view}
+          className="flex min-h-14 items-center justify-center gap-1 text-xs text-muted aria-pressed:font-semibold aria-pressed:text-accent min-[380px]:gap-2 min-[380px]:text-sm"
+          onClick={() => {
+            if (view === "search") void openSearch();
+            else { setSearching(false); setMobile(view); }
+          }}>
+          <Icon size={18} />{label}
+        </button>)}
     </nav>}
   </div>;
 }

@@ -195,7 +195,11 @@ export function Journal({ today, userId, initial }: { today: string; userId: str
       <header className="border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between px-4">
           <h1>
-            <OrbitBrand app="Journal" label={launcher.apps} onNavigate={event => {
+            <OrbitBrand app="Journal" label={launcher.apps} onHome={event => {
+              event.preventDefault();
+              if (day === today) void selectTab("write");
+              else void open(today);
+            }} onNavigate={event => {
               if (!busy && !pending.current && draft.current === saved.current.body) return;
               event.preventDefault();
               if (busy) return;
