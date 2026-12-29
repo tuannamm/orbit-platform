@@ -347,6 +347,7 @@ export const en = {
     signingIn: "Signing in…",
     signIn: "Sign in",
   },
+  habits: { title: "Habits", insights: "Insights", empty: "No habits yet", noStats: "No insights yet", build: "Build", limit: "Limit" },
   launcher: { apps: "Orbit apps", soon: "Coming soon" },
   nav: {
     overview: "Overview",

@@ -349,6 +349,7 @@ export const vi: Messages = {
     signingIn: "Đang đăng nhập…",
     signIn: "Đăng nhập",
   },
+  habits: { title: "Thói quen", insights: "Thống kê", empty: "Chưa có thói quen", noStats: "Chưa có dữ liệu thống kê", build: "Xây dựng", limit: "Hạn chế" },
   launcher: { apps: "Ứng dụng Orbit", soon: "Sắp ra mắt" },
   nav: {
     overview: "Tổng quan",

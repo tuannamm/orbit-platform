@@ -1,6 +1,6 @@
 import type { ColorKey } from "../lib/category-colors.ts";
 import { sql } from "drizzle-orm";
-import { foreignKey, jsonb, bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { foreignKey, jsonb, numeric, bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -306,3 +306,55 @@ export const taskFiles = pgTable("task_files", {
 ]);
 
 export type TaskFile = typeof taskFiles.$inferSelect;
+
+export const habitGroups = pgTable("habit_groups", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: userId(),
+  name: text("name").notNull(),
+  position: integer("position").notNull().default(0),
+  createdAt,
+  updatedAt,
+}, t => [
+  uniqueIndex("habit_groups_owner_idx").on(t.userId, t.id),
+  check("habit_group_name", sql`char_length(btrim("name")) between 1 and 80`),
+]);
+
+export const habits = pgTable("habits", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: userId(),
+  name: text("name").notNull(),
+  groupId: uuid("group_id"),
+  categoryId: categoryId(),
+  categoryUndoId: uuid("category_undo_id"),
+  position: integer("position").notNull().default(0),
+  direction: text("direction", { enum: ["build", "limit"] }).notNull(),
+  measure: text("measure", { enum: ["check", "quantity", "duration"] }).notNull(),
+  period: text("period", { enum: ["day", "week", "month"] }).notNull(),
+  target: numeric("target", { precision: 14, scale: 3 }).notNull(),
+  unit: text("unit"),
+  startDate: date("start_date").notNull(),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  createdAt,
+  updatedAt,
+}, t => [
+  foreignKey({ columns: [t.userId, t.groupId], foreignColumns: [habitGroups.userId, habitGroups.id] }),
+  index("habits_owner_idx").on(t.userId, t.groupId, t.position),
+  check("habit_name", sql`char_length(btrim("name")) between 1 and 120`),
+  check("habit_target", sql`"target" <> 'NaN' and (("direction" = 'build' and "target" > 0) or ("direction" = 'limit' and "target" >= 0))`),
+  check("habit_measure", sql`"measure" in ('check','quantity','duration')`),
+  check("habit_period", sql`"period" in ('day','week','month')`),
+]);
+
+export const habitEntries = pgTable("habit_entries", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  habitId: uuid("habit_id").notNull().references(() => habits.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+  amount: numeric("amount", { precision: 14, scale: 3 }).notNull(),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  note: text("note"),
+  createdAt,
+  updatedAt,
+}, t => [
+  index("habit_entries_day_idx").on(t.habitId, t.date),
+  check("habit_entry_amount", sql`"amount" >= 0 and "amount" <> 'NaN'`),
+]);
