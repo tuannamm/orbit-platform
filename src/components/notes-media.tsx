@@ -37,7 +37,12 @@ export function useMedia(account: string) {
     // Insert at the caret without replacing selected text.
     const inserted = editor.commands.insertContentAt(editor.state.selection.to, content);
     setPanel(inserted ? null : "uploadError");
-    if (inserted) editor.commands.focus();
+    if (!inserted) return;
+    const { selection } = editor.state;
+    if (content.type === "youtube" && !selection.empty && selection.$from.nodeAfter?.type.name === "youtube" && selection.$to.nodeAfter?.isTextblock) {
+      editor.commands.setTextSelection(selection.to + 1);
+    }
+    editor.commands.focus();
   }
 
   async function send(editor: Editor, file: File) {
