@@ -49,7 +49,7 @@ function parseDocument(input: unknown): JSONContent | null {
 
 export function parseNotesChange(input: unknown): NotesChange | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const { kind, id, document, parentId, folderId, name, title, body, tagIds, revision } = input as Record<string, unknown>;
+  const { kind, id, target, after, document, parentId, folderId, name, title, body, tagIds, revision } = input as Record<string, unknown>;
   if (id !== undefined && !uuid(id)) return null;
   switch (kind) {
     case "clearSamples":
@@ -63,6 +63,8 @@ export function parseNotesChange(input: unknown): NotesChange | null {
     case "deleteFolder":
     case "deleteTag":
       return id ? { kind, id } : null;
+    case "reorderNote":
+      return id && uuid(target) && id !== target && typeof after === "boolean" ? { kind, id, target, after } : null;
     case "moveFolder":
       return id && (parentId === null || uuid(parentId)) ? { kind, id, parentId } : null;
     case "moveNote":

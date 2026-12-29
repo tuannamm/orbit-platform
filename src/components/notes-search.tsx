@@ -10,7 +10,7 @@ import type { Note, NotesData } from "@/lib/notes-types";
 import { DatePickerField } from "./date-picker";
 import { EmptyState } from "./empty-state";
 import { useSwipeLeft } from "./use-swipe-left";
-import type { StartMove } from "./notes-drag";
+import type { Reorder, StartMove } from "./notes-drag";
 import { folderTree } from "./notes-organizer";
 
 function highlight(parts: SearchPart[]) {
@@ -23,12 +23,12 @@ const date = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit", month: "2-digit", timeZone: TIME_ZONE,
 });
 
-function NoteRow({ children, pending, onRemove }: {
-  children: React.ReactNode; pending: boolean; onRemove: () => void;
+function NoteRow({ order, children, pending, onRemove }: {
+  order?: string; children: React.ReactNode; pending: boolean; onRemove: () => void;
 }) {
   const { notes: m, swipeRow } = useMessages();
   const { handlers, offset, dragging, threshold } = useSwipeLeft(!pending, onRemove);
-  return <li className="relative overflow-clip lg:my-1 lg:rounded-xl">
+  return <li data-order={order} className="relative data-[over=before]:before:top-0 data-[over=after]:before:bottom-0 data-over:before:absolute data-over:before:inset-x-0 data-over:before:z-10 data-over:before:h-[3px] data-over:before:bg-accent overflow-clip lg:my-1 lg:rounded-xl">
     {offset < 0 && <div aria-hidden className="absolute inset-0 flex items-center justify-end gap-2 bg-danger px-4 text-sm text-surface">
       <Trash2 size={17} />{offset <= -threshold ? swipeRow.releaseToDelete : m.delete}
     </div>}
@@ -39,8 +39,8 @@ function NoteRow({ children, pending, onRemove }: {
   </li>;
 }
 
-export function NotesSearch({ account, data, pending, heading, onMore, onSelect, onRemove, selectedId, startMove }: {
-  startMove: StartMove; account: string; data: NotesData; pending: boolean; selectedId?: string;
+export function NotesSearch({ account, data, pending, heading, onMore, onSelect, onRemove, selectedId, startMove, reorder }: {
+  reorder: Reorder; startMove: StartMove; account: string; data: NotesData; pending: boolean; selectedId?: string;
   heading?: string; onRemove: (note: Note) => void; onMore: () => void; onSelect: (id: string) => void;
 }) {
   const { notes: m, journal, errors } = useMessages();
@@ -93,7 +93,7 @@ export function NotesSearch({ account, data, pending, heading, onMore, onSelect,
   const total = searching ? (fresh ? result.total : 0) : data.total ?? hits.length;
   const folders = new Map(data.folders.map(f => [f.id, f.name]));
   const tags = new Map(data.tags.map(t => [t.id, t.name]));
-  return <section ref={panel} aria-label={searching ? m.searchNotes : heading} className="min-w-0 overflow-y-auto scroll-pt-14 max-lg:pb-20 lg:border-x lg:border-line lg:px-3">
+  return <section data-note-list ref={panel} aria-label={searching ? m.searchNotes : heading} className="min-w-0 overflow-y-auto scroll-pt-14 max-lg:pb-20 lg:border-x lg:border-line lg:px-3">
     <div role="search" className="sticky top-0 z-10 flex items-center gap-1 bg-bg pb-2">
       <div className="relative min-w-0 flex-1">
         <Search size={17} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
@@ -151,9 +151,9 @@ export function NotesSearch({ account, data, pending, heading, onMore, onSelect,
     {searching && fresh && result.failed ? <button type="button" className="button" onClick={() => { setOffset(0); setRetry(r => r + 1); }}>{errors.load} {m.retry}</button> :
     !hits.length ? (!searching || fresh) && <EmptyState label={searching ? m.noMatches : m.empty} /> :
       <ul className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
-        {hits.map(({ note, title, snippet }) => {
+        {hits.map(({ note, title, snippet }, index) => {
           const stamp = created && note.createdAt ? note.createdAt : note.updatedAt;
-          return <NoteRow key={note.id} pending={pending} onRemove={() => onRemove(note)}>
+          return <NoteRow order={searching ? undefined : note.id} key={note.id} pending={pending} onRemove={() => onRemove(note)}>
             <button type="button" disabled={pending} aria-keyshortcuts="Delete" aria-current={selectedId === note.id || undefined}
               className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 lg:aria-current:bg-cat-orange-soft"
               onPointerDown={e => startMove(e, note)} onContextMenu={e => e.preventDefault()}
@@ -163,6 +163,12 @@ export function NotesSearch({ account, data, pending, heading, onMore, onSelect,
                 if (e.key === "Escape") return input.current?.focus();
                 if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
                 e.preventDefault();
+                if (e.altKey && !searching) {
+                  const down = e.key === "ArrowDown";
+                  const adjacent = hits[index + (down ? 1 : -1)];
+                  if (adjacent) reorder(note.id, adjacent.note.id, down);
+                  return;
+                }
                 const item = e.currentTarget.closest("li");
                 const next = e.key === "ArrowUp" ? item?.previousElementSibling : item?.nextElementSibling;
                 if (next) next.querySelector("button")?.focus();

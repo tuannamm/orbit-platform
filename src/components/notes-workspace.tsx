@@ -7,6 +7,7 @@ import { Backlinks, NotesGraph } from "./notes-links";
 import { NotesSearch } from "./notes-search";
 import { NotesEditor } from "./notes-editor";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { reorderNotes } from "@/lib/note-order";
 import { useNotesDrag } from "./notes-drag";
 import { Folder, ChevronDown, ChevronRight, ChevronLeft, Files, Folders, Plus, Tags, X, Check, LoaderCircle } from "lucide-react";
 import { useMessages } from "@/lib/i18n/provider";
@@ -66,7 +67,28 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   const dirty = !!draft;
   const location = folders.find(f => f.id === note.folderId);
   const parent = folders.find(f => f.id === location?.parentId);
-  const { start, drag, preview } = useNotesDrag(async (source, destination) => {
+  async function reorder(id: string, target: string, after: boolean) {
+    if (pending || dirty || flight.current) return;
+    const ordered = reorderNotes(data.notes, id, target, after);
+    if (!ordered || ordered.every((row, i) => row === data.notes[i])) return;
+    setActionError("");
+    setPending(true);
+    setData({ ...data, notes: ordered });
+    try {
+      const result = await changeAction({ kind: "reorderNote", id, target, after });
+      if ("error" in result) {
+        setData(data);
+        setActionError(m.errors[result.error]);
+      }
+    } catch {
+      setData(data);
+      setActionError(m.errors.failed);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const { start, drag, preview } = useNotesDrag(reorder, async (source, destination) => {
     if (pending || dirty || flight.current) return;
     const isNote = "revision" in source;
     if ((isNote ? source.folderId : source.parentId) === destination) return;
@@ -137,7 +159,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
         const movedOut = !matches(saved, filter);
         const wasListed = rows.length !== prev.notes.length;
         const preview = { ...saved, document: undefined, body: saved.body.slice(0, 240) };
-        return { ...prev, notes: movedOut ? rows : [preview, ...rows],
+        return { ...prev, notes: movedOut ? rows : wasListed ? prev.notes.map(row => row.id === saved.id ? preview : row) : [preview, ...rows],
           total: (prev.total ?? prev.notes.length) + Number(added && !movedOut) - Number(wasListed && movedOut) };
       });
       setDraft(latest.current);
@@ -346,15 +368,15 @@ export function NotesWorkspace({ initial, changeAction, account }: {
 
     <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-3 py-3 lg:grid-cols-[14rem_minmax(16rem,1fr)_minmax(0,1.9fr)]">
       {preview}
-      <aside className={`min-w-0 overflow-y-auto p-3 ${mobile === "organize" ? "" : drag
-        ? "max-lg:fixed max-lg:inset-x-2 max-lg:z-40 max-lg:h-[45dvh] max-lg:rounded-2xl max-lg:border max-lg:border-line max-lg:bg-surface max-lg:shadow-xl " + (drag.top ? "top-3" : "bottom-3")
+      <aside className={`min-w-0 overflow-y-auto p-3 ${mobile === "organize" ? "" : drag?.folders
+        ? "max-lg:fixed max-lg:inset-x-2 max-lg:z-40 max-lg:h-[45dvh] max-lg:rounded-2xl max-lg:border max-lg:border-line max-lg:bg-surface max-lg:shadow-xl max-lg:bottom-16"
         : "max-lg:hidden"}`}>
         <NotesOrganizer moving={drag?.source} startMove={start} data={data} filter={filter} pending={pending || dirty}
           onChange={change} onFilter={next => select(null, next)} />
       </aside>
 
       <div className={mobile === "list" ? "contents" : "hidden lg:contents"}>
-        <NotesSearch startMove={dirty ? () => {} : start} key={listKey} account={account} data={data} pending={pending} selectedId={note.id}
+        <NotesSearch reorder={reorder} startMove={dirty ? () => {} : start} key={listKey} account={account} data={data} pending={pending} selectedId={note.id}
           heading={heading} onSelect={select} onRemove={remove} onMore={more} />
       </div>
 
@@ -431,8 +453,9 @@ export function NotesWorkspace({ initial, changeAction, account }: {
     {mobile !== "edit" && <nav aria-label="Orbit Notes" className="grid grid-cols-2 border-t border-line lg:hidden">
       {([["list", Files, m.notes], ["organize", Folders, m.organize]] as const)
         .map(([view, Icon, label]) => <button key={view} type="button" disabled={pending}
+          data-open-folders={view === "organize" && drag ? "" : undefined}
           aria-pressed={mobile === view}
-          className="flex min-h-14 items-center justify-center gap-1 text-xs text-muted aria-pressed:font-semibold aria-pressed:text-accent min-[380px]:gap-2 min-[380px]:text-sm"
+          className="flex data-open-folders:bg-cat-orange-soft data-open-folders:text-accent min-h-14 items-center justify-center gap-1 text-xs text-muted aria-pressed:font-semibold aria-pressed:text-accent min-[380px]:gap-2 min-[380px]:text-sm"
           onClick={() => setMobile(view)}>
           <Icon size={18} />{label}
         </button>)}

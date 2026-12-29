@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { FolderInput } from "lucide-react";
+import { FileText, FolderInput } from "lucide-react";
 import type { Note, NoteFolder } from "@/lib/notes-types";
 import { scrollAtEdge } from "./drag-handle";
 
 export type Source = Note | NoteFolder;
 export type StartMove = (event: ReactPointerEvent<HTMLButtonElement>, source: Source) => void;
 
-export function useNotesDrag(move: (source: Source, destination: string | null) => void) {
-  const [drag, setDrag] = useState<{ source: Source; top: boolean }>();
+export type Reorder = (id: string, target: string, after: boolean) => void;
+
+export function useNotesDrag(reorder: Reorder, move: (source: Source, destination: string | null) => void) {
+  const [drag, setDrag] = useState<{ source: Source; folders: boolean }>();
   const ghost = useRef<HTMLDivElement>(null);
   const cancel = useRef<(() => void) | null>(null);
   useEffect(() => () => cancel.current?.(), []);
@@ -20,17 +22,27 @@ export function useNotesDrag(move: (source: Source, destination: string | null) 
     const mouse = event.pointerType === "mouse";
     let active = false, moved = false, x = clientX, y = clientY, frame = 0;
     let target: HTMLElement | null = null;
+    let folders = false;
     const control = new AbortController();
     const options = { signal: control.signal, capture: true };
     const timer = mouse ? undefined : window.setTimeout(begin, 350);
 
     function highlight() {
       const element = document.elementFromPoint(x, y);
-      const next = element?.closest<HTMLElement>("[data-drop]") ?? null;
+      if (!folders && element?.closest("[data-open-folders]")) {
+        folders = true;
+        setDrag({ source, folders });
+      }
+      const row = "revision" in source && !folders ? element?.closest<HTMLElement>("[data-order]") : null;
+      const next = row?.dataset.order === source.id ? null : row ?? element?.closest<HTMLElement>("[data-drop]") ?? null;
       if (target !== next) {
         target?.removeAttribute("data-over");
         target = next;
         target?.setAttribute("data-over", "");
+      }
+      if (target && row) {
+        const box = row.getBoundingClientRect();
+        target.dataset.over = y < box.top + box.height / 2 ? "before" : "after";
       }
       return element;
     }
@@ -39,14 +51,14 @@ export function useNotesDrag(move: (source: Source, destination: string | null) 
         ghost.current.style.left = Math.min(innerWidth - ghost.current.offsetWidth - 8, Math.max(8, x - 32)) + "px";
         ghost.current.style.top = (y < 70 ? y + 24 : y - 58) + "px";
       }
-      const pane = highlight()?.closest<HTMLElement>("aside");
+      const pane = highlight()?.closest<HTMLElement>("aside, [data-note-list]");
       if (pane && moved) scrollAtEdge(pane, y);
       frame = requestAnimationFrame(draw);
     }
     function begin() {
       active = true;
       currentTarget.setPointerCapture(pointerId);
-      setDrag({ source, top: clientY > innerHeight / 2 });
+      setDrag({ source, folders });
       frame = requestAnimationFrame(draw);
     }
     function stop() {
@@ -83,7 +95,10 @@ export function useNotesDrag(move: (source: Source, destination: string | null) 
         setTimeout(() => window.removeEventListener("click", suppress, true), 0);
       }
       const destination = target?.dataset.drop;
+      const anchor = target?.dataset.order;
+      const after = target?.dataset.over === "after";
       stop();
+      if (active && moved && anchor) reorder(source.id, anchor, after);
       if (active && moved && destination !== undefined) move(source, destination || null);
     }, options);
     window.addEventListener("pointercancel", stop, options);
@@ -91,7 +106,7 @@ export function useNotesDrag(move: (source: Source, destination: string | null) 
     window.addEventListener("keydown", e => { if (e.key === "Escape") stop(); }, options);
   };
   const preview = drag && <div ref={ghost} className="pointer-events-none fixed z-50 flex max-w-[70vw] items-center gap-2 rounded-xl border border-cat-orange bg-surface px-3 py-2 text-sm text-cat-orange shadow-lg">
-    <FolderInput size={16} className="shrink-0" /><span className="truncate">{"title" in drag.source ? drag.source.title : drag.source.name}</span>
+    {"title" in drag.source ? <FileText size={16} /> : <FolderInput size={16} />}<span className="truncate">{"title" in drag.source ? drag.source.title : drag.source.name}</span>
   </div>;
   return { start, drag, preview };
 }

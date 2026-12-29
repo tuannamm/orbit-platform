@@ -459,6 +459,7 @@ export const noteTags = pgTable("note_tags", {
 ]);
 
 export const notes = pgTable("notes", {
+  position: integer("position"),
   sample: boolean("sample").notNull().default(false),
   document: jsonb("document").$type<JSONContent>(),
   userId: userId(),

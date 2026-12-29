@@ -1,3 +1,4 @@
+import { reorderNotes } from "./note-order.ts";
 import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
 import { noteFolders as folders, noteTags as tags, noteTagLinks as links, notes } from "../db/schema.ts";
@@ -70,12 +71,16 @@ export async function readNoteLinks(userId: string, id: string) {
   return rows.at(0) ?? null;
 }
 
+// New notes precede the manually ordered list until the next drag.
+const noteOrder = [sql`${notes.position} asc nulls first`, desc(notes.createdAt), sql`${notes.id}`];
+
 export async function notePage(userId: string, request: NotePageRequest, client: Pick<Tx, "select"> = db) {
   const where: SQL[] = [eq(notes.userId, userId), isNull(notes.deletedAt)];
   let preview = sql<string>`left(${notes.body}, 240)`;
   const order = [desc(notes.updatedAt), sql`${notes.id}`];
   let terms: string[] = [];
   if ("filter" in request) {
+    order.splice(0, order.length, ...noteOrder);
     const filter = request.filter;
     if (filter.kind === "inbox") where.push(isNull(notes.folderId));
     if (filter.kind === "folder") where.push(eq(notes.folderId, filter.id));
@@ -132,6 +137,16 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
   const ownNote = eq(notes.userId, userId);
   const ownFolder = eq(folders.userId, userId);
   const ownTag = eq(tags.userId, userId);
+  if (change.kind === "reorderNote") {
+    const rows = await tx.select({ id: notes.id }).from(notes)
+      .where(and(ownNote, isNull(notes.deletedAt))).orderBy(...noteOrder);
+    const ordered = reorderNotes(rows, change.id, change.target, change.after);
+    if (!ordered) return conflict;
+    await tx.execute(sql`update notes n set position = r.pos::int
+      from unnest(${sql.param(ordered.map(row => row.id))}::uuid[]) with ordinality as r(id, pos)
+      where n.user_id = ${userId} and n.id = r.id and n.position is distinct from r.pos`);
+    return { id: change.id };
+  }
   if (change.kind === "clearSamples") {
     await tx.delete(notes).where(and(ownNote, eq(notes.sample, true)));
     await tx.delete(tags).where(and(ownTag, eq(tags.sample, true),

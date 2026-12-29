@@ -191,3 +191,19 @@ test("moving notes preserves full content and rejects stale, foreign and cyclic 
   await save({ kind: "moveFolder", id: child.id, parentId: parent.id });
   assert.deepEqual(await editNotes("a", { kind: "moveFolder", id: parent.id, parentId: child.id }), { error: "cycle" });
 });
+
+test("manual note order survives edits and only accepts active notes in this account", async () => {
+  const folderId = (await save({ kind: "folder", name: "Ordered", parentId: null })).id;
+  const a = (await save({ ...note, folderId })).id;
+  const b = (await save({ ...note, folderId })).id;
+  const order = async () => (await notePage("a", { filter: { kind: "folder", id: folderId }, offset: 0 })).notes.map(n => n.id);
+  const move = { kind: "reorderNote", id: a, target: b, after: false } as const;
+  await save(move);
+  await save({ ...note, folderId, id: b, revision: 1, title: "Edited" });
+  assert.deepEqual(await order(), [a, b]);
+  await save({ ...move, after: true });
+  assert.deepEqual(await order(), [b, a]);
+  assert.deepEqual(await editNotes("b", move), { error: "conflict" });
+  await save({ kind: "deleteNote", id: b, revision: 2 });
+  assert.deepEqual(await editNotes("a", move), { error: "conflict" });
+});
