@@ -1,5 +1,6 @@
 import { EmptyState } from "@/components/empty-state";
-import { parseIsoDate } from "@/lib/ui-dates";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { addDaysIso, parseIsoDate } from "@/lib/ui-dates";
 import { clock } from "@/lib/course";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { ProjectLabel } from "./project-label";
@@ -31,8 +32,10 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
   const hasLoad = data.load.some(day => day.taskCount > 0 || day.minutes > 0);
   const attentionCount = attention.overdueCount + attention.oldInboxCount + attention.quietProjects.length;
   const hasAttention = attentionCount > 0;
-  const isEmpty = !data.projects.length && !data.courses.length && !data.next && !data.openToday && !data.doneToday && !data.overlapsToday && !data.upcoming.length && !hasLoad && !week.doneTasks && !categoryRows.length && !hasAttention;
+  const isEmpty = !data.projects.length && !data.courses.length && !data.next && !data.openToday && !data.doneToday && !data.overlapsToday && !data.upcoming.length && !hasLoad && !week.totalTasks && !categoryRows.length && !hasAttention;
   const calendarHref = `/calendar?view=week&date=${data.today}`;
+  const current = week.from <= data.today && week.to >= data.today;
+  const weekRatio = week.totalTasks ? week.doneTasks / week.totalTasks : 0;
   const weekHref = `/calendar?view=week&date=${week.from}`;
 
   return (
@@ -41,6 +44,36 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
         <h1 className="text-2xl font-bold tracking-tight">{m.overviewView.title}</h1>
         <p className="shrink-0 whitespace-nowrap text-sm text-muted">{dayLabel(data.today)}</p>
       </header>
+      <section aria-labelledby="overview-week" className={`${surface} px-4 py-3`}>
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <h2 id="overview-week" className="text-base font-semibold">{m.overviewView.weekly}</h2>
+          {!current && <Link href="/overview" scroll={false} className={linkClass}>{m.overviewView.thisWeek}</Link>}
+        </div>
+        <div className="-mx-3 flex items-center justify-between text-sm">
+          <Link href={`/overview?week=${addDaysIso(week.from, -7)}`} scroll={false} aria-label={m.overviewView.previousWeek} className="grid size-11 place-items-center rounded-lg text-muted hover:bg-surface-2"><ChevronLeft size={20}/></Link>
+          <Link href={weekHref} className={linkClass}>{formatDateCompact(week.from, data.today, locale)} – {formatDateCompact(week.to, data.today, locale)}</Link>
+          <Link href={`/overview?week=${addDaysIso(week.from, 7)}`} scroll={false} aria-label={m.overviewView.nextWeek} className="grid size-11 place-items-center rounded-lg text-muted hover:bg-surface-2"><ChevronRight size={20}/></Link>
+        </div>
+        <div className="flex items-baseline justify-between gap-2 text-sm tabular-nums">
+          <span><strong className="text-xl">{week.doneTasks}/{week.totalTasks}</strong> {m.overviewView.tasksCompleted}</span>
+          <span className="font-semibold text-accent">{week.totalTasks ? percent.format(weekRatio) : "—"}</span>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-full rounded-full bg-accent" style={{ width: `${weekRatio * 100}%` }} />
+        </div>
+        {categoryRows.length > 0 && <details className="mt-3 border-t border-line">
+          <summary className="cursor-pointer pt-3 text-sm font-semibold">{m.overviewView.timeByCategory}</summary>
+          <p className="mt-1 text-xs leading-relaxed text-muted">{m.overviewView.estimatedTimeHint}</p>
+          <ul className="mt-3 space-y-1">
+            {categoryRows.map((row) => <li key={row.categoryId ?? "uncategorized"}>
+              <Link href={weekHref} aria-label={m.overviewView.categoryTime(row.name, formatScheduledDuration(row.doneMinutes, locale, "long"), formatScheduledDuration(row.totalMinutes, locale, "long"))} className="block rounded py-2 hover:bg-surface-2 active:bg-surface-2">
+                <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 line-clamp-2 wrap-anywhere">{row.name}</span><span className="shrink-0 whitespace-nowrap tabular-nums">{formatScheduledDuration(row.doneMinutes, locale)} <span className="text-muted">/ {formatScheduledDuration(row.totalMinutes, locale)}</span></span></span>
+                <span aria-hidden="true" className="mt-2 block h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full overflow-hidden rounded-full" style={{ backgroundColor: `color-mix(in srgb, var(--cat-${row.color}) 40%, transparent)`, width: `${row.totalMinutes / categoryMax * 100}%` }}><span className="block h-full" style={{ backgroundColor: `var(--cat-${row.color})`, width: `${row.doneMinutes / row.totalMinutes * 100}%` }} /></span></span>
+              </Link>
+            </li>)}
+          </ul>
+        </details>}
+      </section>
       {isEmpty ? (
         <section className={`${surface} p-4 sm:p-5`} aria-labelledby="overview-welcome">
           <h2 id="overview-welcome" className="sr-only">{m.overviewView.emptyTitle}</h2>
@@ -164,6 +197,8 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
               </ul>
             </section>)}
 
+          </div>
+          <div className="min-w-0 space-y-5">
             {hasAttention ? <section aria-labelledby="overview-attention">
               <div className="bloc-heading-row"><h2 id="overview-attention" className="bloc-heading">{m.overviewView.needsAttention}</h2><span className="bloc-count">{attentionCount}</span></div>
               <div className={`${surface} divide-y divide-line`}>
@@ -202,24 +237,6 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
                   </Link>
                 </li>)}
               </ul> : <EmptyState compact label={m.overviewView.noAppointments} />}
-            </section>
-          </div>
-
-          <div className="min-w-0 space-y-5">
-            <section aria-labelledby="overview-week">
-              <div className="bloc-heading-row flex-wrap"><h2 id="overview-week" className="bloc-heading">{m.overviewView.thisWeek}</h2><div className="flex flex-wrap items-center gap-x-3">{week.doneTasks > 0 && <Link href={weekHref} className={linkClass}>{m.common.tasksDone(week.doneTasks)}</Link>}<Link href={weekHref} className={linkClass}>{formatDateCompact(week.from, data.today, locale)}–{formatDateCompact(week.to, data.today, locale)}</Link></div></div>
-              {categoryRows.length ? <div className={`${surface} p-4`}>
-                <h3 className="text-sm font-semibold">{m.overviewView.timeByCategory}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-muted">{m.overviewView.estimatedTimeHint}</p>
-                <ul className="mt-3 space-y-1">
-                  {categoryRows.map((row) => <li key={row.categoryId ?? "uncategorized"}>
-                    <Link href={weekHref} aria-label={m.overviewView.categoryTime(row.name, formatScheduledDuration(row.doneMinutes, locale, "long"), formatScheduledDuration(row.totalMinutes, locale, "long"))} className="block rounded py-2 hover:bg-surface-2 active:bg-surface-2">
-                      <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 line-clamp-2 wrap-anywhere">{row.name}</span><span className="shrink-0 whitespace-nowrap tabular-nums">{formatScheduledDuration(row.doneMinutes, locale)} <span className="text-muted">/ {formatScheduledDuration(row.totalMinutes, locale)}</span></span></span>
-                      <span aria-hidden="true" className="mt-2 block h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full overflow-hidden rounded-full" style={{ backgroundColor: `color-mix(in srgb, var(--cat-${row.color}) 40%, transparent)`, width: `${row.totalMinutes / categoryMax * 100}%` }}><span className="block h-full" style={{ backgroundColor: `var(--cat-${row.color})`, width: `${row.doneMinutes / row.totalMinutes * 100}%` }} /></span></span>
-                    </Link>
-                  </li>)}
-                </ul>
-              </div> : <EmptyState compact label={m.overviewView.noEstimates} />}
             </section>
           </div>
         </div>

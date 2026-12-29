@@ -375,3 +375,26 @@ test("addCategory retries an existing id at the limit and rejects a new id", asy
   assert.equal("data" in blocked, false);
   assert.equal((await getCategories(x.a)).length, 20);
 });
+
+test("selected week counts calendar tasks once and leaves the next seven days unchanged", async t => {
+  const {a,b} = await setup(t);
+  const now = new Date("2027-01-04T02:00:00Z");
+  const task = { userId: a, title: "x", plannedDate: "2026-12-28" };
+  await db.insert(tasks).values([
+    { ...task, completedAt: new Date("2027-01-03T16:59:59Z") },
+    { ...task, completedAt: new Date("2027-01-03T17:00:00Z") },
+    { ...task, plannedDate: "2027-01-03", durationMinutes: null },
+    { ...task, deletedAt: now }, { ...task, userId: b },
+  ]);
+  await db.insert(events).values({ userId: a, title: "Meeting", date: "2026-12-31", startTime: "10:00" });
+  const current = await getOverview(a, now);
+  const previous = await getOverview(a, now, "2027-01-03");
+  assert.equal(previous.week.from, "2026-12-28");
+  assert.equal(previous.week.to, "2027-01-03");
+  assert.equal(previous.week.totalTasks, 2);
+  assert.equal(previous.week.doneTasks, 1);
+  assert.equal(current.week.totalTasks, 1);
+  assert.deepEqual(previous.load, current.load);
+  assert.equal((await getOverview(a, now, "2025-01-01")).week.totalTasks, 0);
+  assert.deepEqual((await getOverview(a, now, "invalid")).week, current.week);
+});

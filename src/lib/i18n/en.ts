@@ -1,5 +1,8 @@
 export const en = {
   journal: {
+    sample: "Sample",
+    clearSamples: "Clear sample entries",
+    confirmSamples: "Remove all untouched sample entries? Your own entries and edited samples will stay.",
     write: "Write",
     timeline: "Timeline",
     calendar: "Calendar",
@@ -587,9 +590,13 @@ export const en = {
     today: "Today",
     veryBusy: "Very busy",
     noScheduledTime: "No tasks or appointments in the next 7 days.",
+    weekly: "Weekly progress",
+    previousWeek: "Previous week",
+    nextWeek: "Next week",
+    tasksCompleted: "tasks done",
     thisWeek: "This week",
     timeByCategory: "Time by category",
-    estimatedTimeHint: "Done / total this week. Estimated time, excluding travel.",
+    estimatedTimeHint: "Done / total for the selected week. Estimated time, excluding travel.",
     noEstimates: "Estimated time appears here once this week has appointments or tasks with a duration.",
     categoryTime: (name: string, done: string, total: string) => `${name}: ${done} done of ${total}`,
   },

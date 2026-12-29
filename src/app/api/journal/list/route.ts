@@ -1,5 +1,5 @@
 import { getUser } from "@/lib/session";
-import { listJournal } from "@/lib/journal";
+import { clearJournalSamples, listJournal } from "@/lib/journal";
 import { isValidIsoDate } from "@/lib/ui-dates";
 
 // Keep private search terms out of URLs and access logs.
@@ -18,4 +18,12 @@ export async function POST(request: Request) {
   } catch {
     return new Response(null, { status: 500 });
   }
+}
+
+export async function DELETE(request: Request) {
+  const user = await getUser();
+  if (!user || request.headers.get("X-Orbit-Journal") !== user.id) return new Response(null, { status: 403 });
+  if (request.headers.get("X-Clear-Samples") !== "journal") return new Response(null, { status: 400 });
+  await clearJournalSamples(user.id);
+  return new Response(null, { status: 204 });
 }

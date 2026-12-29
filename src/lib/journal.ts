@@ -32,7 +32,7 @@ export function editJournal(userId: string, day: string, change:
       row.photos = row.photos.filter(id => id !== change.remove);
     }
     await tx.insert(entries).values({ userId, day, ...row })
-      .onConflictDoUpdate({ target: [entries.userId, entries.day], set: row });
+      .onConflictDoUpdate({ target: [entries.userId, entries.day], set: { ...row, sample: false } });
     return row;
   });
 }
@@ -42,7 +42,7 @@ export async function listJournal(userId: string, { query = "", favorites = fals
 }) {
   const position = sql`strpos(lower(${entries.body}), lower(${query}))`;
   const rows = await db.select({
-    day: entries.day, mood: entries.mood, favorite: entries.favorite,
+    day: entries.day, sample: entries.sample, mood: entries.mood, favorite: entries.favorite,
     photoCount: sql<number>`jsonb_array_length(${entries.photos})`,
     preview: sql<string>`substring(${entries.body} from greatest(1, ${position} - 35) for 180)`,
   }).from(entries).where(and(
@@ -54,4 +54,10 @@ export async function listJournal(userId: string, { query = "", favorites = fals
     query ? sql`${position} > 0` : undefined,
   )).orderBy(desc(entries.day)).limit(32);
   return { rows: rows.slice(0, 31), more: rows.length > 31 };
+}
+
+export function clearJournalSamples(userId: string) {
+  return accountWrite(userId, tx => tx.delete(entries)
+    .where(and(eq(entries.userId, userId), eq(entries.sample, true)))
+    .returning({ day: entries.day }));
 }

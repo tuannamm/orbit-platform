@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createIsolatedTestDatabase } from "./test-db.ts";
-import { user } from "../db/schema.ts";
+import { journalEntries, user } from "../db/schema.ts";
 
 const isolated = await createIsolatedTestDatabase("journal");
 process.env.DATABASE_URL = isolated.databaseUrl;
@@ -10,7 +10,7 @@ after(async () => {
   await db.$client.end();
   await isolated.drop();
 });
-const { listJournal, readJournal, editJournal, photoKey } = await import("./journal.ts");
+const { clearJournalSamples, listJournal, readJournal, editJournal, photoKey } = await import("./journal.ts");
 const { purgeOrphanObjects } = await import("./files.ts");
 const { defaultStorage } = await import("./storage.ts");
 await db.insert(user).values(["a", "b"].map(id => ({ id, name: id, email: id + "@example.test" })));
@@ -73,4 +73,17 @@ test("timeline pages never repeat or skip a day across month boundaries", async 
   assert.equal(next.more, false);
   assert.deepEqual(next.rows.map(r => r.day), ["2026-10-02", "2026-10-01"]);
   assert.equal((await listJournal(id, { month: "2026-10" })).rows.length, 31);
+});
+
+test("sample cleanup keeps edited entries, personal entries and other accounts", async () => {
+  const sample = { userId: "a", day: "2025-10-01", body: "Demo", sample: true, revision: 1 };
+  await db.insert(journalEntries).values([sample, { ...sample, userId: "b" },
+    { ...sample, day: "2025-10-02" }, { ...sample, day: "2025-10-03" }]);
+  await editJournal("a", "2025-10-02", { body: "Personal", revision: 1 });
+  await editJournal("a", "2025-10-03", { add: "personal.jpg" });
+  assert.deepEqual(await clearJournalSamples("a"), [{ day: sample.day }]);
+  assert.equal((await readJournal("a", "2025-10-02")).body, "Personal");
+  assert.equal((await readJournal("b", sample.day)).body, "Demo");
+  assert.deepEqual((await readJournal("a", "2025-10-03")).photos, ["personal.jpg"]);
+  assert.deepEqual(await clearJournalSamples("a"), []);
 });

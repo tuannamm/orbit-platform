@@ -9,9 +9,9 @@ import type { listJournal } from "@/lib/journal";
 export const moods = ["😞", "🙁", "😐", "🙂", "😄"];
 type Results = Awaited<ReturnType<typeof listJournal>>;
 
-export function History({ userId, today, day, month, setMonth, query, favorites, open, busy }: {
+export function History({ userId, today, day, month, setMonth, query, favorites, open, busy, clearSamples }: {
   userId: string; today: string; day: string; month?: string; setMonth: (month: string) => void;
-  query: string; favorites: boolean; open: (day: string) => void; busy: boolean;
+  clearSamples: () => void; query: string; favorites: boolean; open: (day: string) => void; busy: boolean;
 }) {
   const { journal: m, dates, datePicker, AppError } = useMessages();
   const locale = useLocale();
@@ -41,6 +41,7 @@ export function History({ userId, today, day, month, setMonth, query, favorites,
 
   const rows = results.rows;
   return <>
+    {!month && rows.some(row => row.sample) && <button className="min-h-11 self-end text-xs text-muted underline" disabled={busy} onClick={clearSamples}>{m.clearSamples}</button>}
     {month ? <>
       <div className="flex items-center justify-between">
         <button className="grid size-11 place-items-center" aria-label={datePicker.previousMonth} disabled={month === "0100-01"} onClick={() => setMonth(shiftMonthKey(month, -1))}><ChevronLeft size={20}/></button>
@@ -72,6 +73,7 @@ export function History({ userId, today, day, month, setMonth, query, favorites,
           <span className="flex items-center gap-2 text-sm font-semibold">
             {row.mood && <span className="text-xl">{moods[row.mood - 1]}</span>}
             <time className="mr-auto" dateTime={row.day}>{formatCalendarDayHeading(row.day, today, locale)}</time>
+            {row.sample && <span className="rounded bg-surface-2 px-1.5 py-1 text-xs font-normal text-muted">{m.sample}</span>}
             {row.photoCount > 0 && <span className="flex items-center gap-1 text-xs text-muted"><ImageIcon size={14} aria-label={m.photo}/>{row.photoCount}</span>}
             {row.favorite && <Star size={16} aria-label={m.favorites} className="fill-current text-cat-orange"/>}
           </span>

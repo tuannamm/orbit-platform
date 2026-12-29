@@ -2,6 +2,9 @@ import type { Messages } from "./en.ts";
 
 export const vi: Messages = {
   journal: {
+    sample: "Mẫu",
+    clearSamples: "Xóa nhật ký mẫu",
+    confirmSamples: "Xóa tất cả nhật ký mẫu chưa chỉnh sửa? Nhật ký của bạn và các bài mẫu đã sửa sẽ được giữ lại.",
     write: "Viết",
     timeline: "Dòng thời gian",
     calendar: "Lịch",
@@ -589,6 +592,10 @@ export const vi: Messages = {
     today: "Hôm nay",
     veryBusy: "Rất kín",
     noScheduledTime: "Chưa có việc hoặc lịch hẹn trong 7 ngày tới.",
+    weekly: "Tiến độ tuần",
+    previousWeek: "Tuần trước",
+    nextWeek: "Tuần sau",
+    tasksCompleted: "việc đã xong",
     thisWeek: "Tuần này",
     timeByCategory: "Giờ theo category",
     estimatedTimeHint: "Đã xong / tổng trong tuần. Giờ dự kiến, không gồm di chuyển.",
