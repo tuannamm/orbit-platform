@@ -398,3 +398,35 @@ test("selected week counts calendar tasks once and leaves the next seven days un
   assert.equal((await getOverview(a, now, "2025-01-01")).week.totalTasks, 0);
   assert.deepEqual((await getOverview(a, now, "invalid")).week, current.week);
 });
+
+test("weekly carry and delays count distinct unfinished moves, respect undo and keep completed moves", async t => {
+  const { a, b } = await setup(t);
+  const now = new Date("2025-01-01T02:00:00Z");
+  const base = { userId: a, plannedDate: "2024-12-29", title: "x" };
+  const [one, two, foreign, done, inbox, skipped, future] = await db.insert(tasks).values([
+    base, { ...base, plannedDate: "2024-12-30" }, { ...base, userId: b }, { ...base, completedAt: now },
+    { ...base, plannedDate: null }, { ...base, plannedDate: "2024-12-22" }, { ...base, plannedDate: "2099-01-05" },
+  ]).returning({ id: tasks.id });
+  const move = (id: string, plannedDate: string) => db.update(tasks).set({ plannedDate }).where(eq(tasks.id, id));
+  const counts = async (date = "2025-01-01") => {
+    const { carried, delayed } = (await getOverview(a, now, date)).week;
+    return [carried, delayed];
+  };
+  for (const task of [one, foreign, done, inbox, skipped]) await move(task.id, "2024-12-30");
+  assert.deepEqual(await counts(), [1, 0]);
+  await move(one.id, "2024-12-31");
+  await move(one.id, "2025-01-01");
+  await move(two.id, "2025-01-02");
+  assert.deepEqual(await counts(), [1, 2]);
+  await move(two.id, "2024-12-30");
+  await db.update(tasks).set({ completedAt: now }).where(eq(tasks.id, one.id));
+  assert.deepEqual(await counts(), [1, 1]);
+  await move(future.id, "2099-01-06");
+  assert.deepEqual(await counts("2099-01-06"), [0, 0]);
+  await db.update(tasks).set({ deletedAt: now }).where(eq(tasks.id, one.id));
+  assert.deepEqual(await counts(), [0, 0]);
+  await move(two.id, "2025-01-06");
+  assert.deepEqual(await counts("2025-01-06"), [1, 0]);
+  await move(two.id, "2024-12-30");
+  assert.deepEqual(await counts("2025-01-06"), [0, 0]);
+});

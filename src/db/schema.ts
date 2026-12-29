@@ -418,3 +418,14 @@ export const journalEntries = pgTable("journal_entries", {
   favorite: boolean("favorite").notNull().default(false),
   photos: jsonb("photos").$type<string[]>().notNull().default([]),
 }, t => [primaryKey({ columns: [t.userId, t.day] })]);
+
+// Captured by the planned_date trigger in migration 0022 for all scheduling paths.
+export const taskMoves = pgTable("task_moves", {
+  taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  fromDate: date("from_date").notNull(),
+  toDate: date("to_date").notNull(),
+  movedOn: date("moved_on").notNull(),
+}, t => [
+  primaryKey({ columns: [t.taskId, t.fromDate, t.toDate] }),
+  index("task_moves_to_idx").on(t.toDate),
+]);

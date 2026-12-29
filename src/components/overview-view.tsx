@@ -12,6 +12,8 @@ import { topCategories, type Overview } from "@/lib/overview";
 import { formatCompactDate, formatDuration, formatHours, formatScheduledDuration, formatDateCompact, formatTime } from "@/lib/i18n/format";
 import { OverviewAddEvent } from "./overview-add-event";
 
+// Migration 0022 began recording moves on this date in Vietnam.
+const moveTrackingStart = "2026-12-29";
 const dayHref = (date: string) => `/plan?date=${date}`;
 const linkClass = "inline-flex min-h-11 items-center rounded text-sm font-medium text-accent hover:underline";
 const surface = "rounded-xl border border-line bg-surface";
@@ -61,6 +63,17 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
           <div className="h-full rounded-full bg-accent" style={{ width: `${weekRatio * 100}%` }} />
         </div>
+        <dl className="mt-3 grid grid-cols-2 divide-x divide-line text-xs text-muted">
+          {([["carried", week.carried], ["delayed", week.delayed]] as const).map(([key, count]) => (
+            <div key={key} className="flex items-center justify-between gap-1 first:pr-3 last:pl-3">
+              <dt>{m.overviewView[key]}</dt>
+              <dd className="text-base font-semibold text-ink tabular-nums">{!count && week.to < moveTrackingStart ? "—" : count}</dd>
+            </div>
+          ))}
+        </dl>
+        {week.from <= moveTrackingStart && <p className="mt-1 text-xs text-muted">
+          {m.overviewView.moveTracking(formatDateCompact(moveTrackingStart, data.today, locale))}
+        </p>}
         {categoryRows.length > 0 && <details className="mt-3 border-t border-line">
           <summary className="cursor-pointer pt-3 text-sm font-semibold">{m.overviewView.timeByCategory}</summary>
           <p className="mt-1 text-xs leading-relaxed text-muted">{m.overviewView.estimatedTimeHint}</p>
