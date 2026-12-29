@@ -2,14 +2,15 @@ import { and, between, eq } from "drizzle-orm";
 import { db, type Tx } from "../db/index.ts";
 import { habitEntries as entries, habits } from "../db/schema.ts";
 import { isHabitDue } from "./habit-schedule.ts";
-import { localDate, parseFormData, parseRequiredDate, parseTaskId, ValidationError } from "./tasks.ts";
+import { timeToMinutes, vietnamInstant } from "./schedule.ts";
+import { localDate, localTimeMinutes, parseNotes, parseRequiredTime, parseFormData, parseRequiredDate, parseTaskId, ValidationError } from "./tasks.ts";
 
-export async function getHabitEntries(userId: string, from: string, to: string) {
+export async function getHabitEntries(userId: string, from: string, to: string, habitId?: string) {
   return db.select({
     id: entries.id, habitId: entries.habitId, date: entries.date, amount: entries.amount,
     recordedAt: entries.recordedAt, note: entries.note,
   }).from(entries).innerJoin(habits, eq(entries.habitId, habits.id))
-    .where(and(eq(habits.userId, userId), between(entries.date, from, to)))
+    .where(and(eq(habits.userId, userId), between(entries.date, from, to), habitId ? eq(entries.habitId, habitId) : undefined))
     .orderBy(entries.date, entries.recordedAt, entries.id);
 }
 
@@ -33,13 +34,19 @@ export async function writeHabitEntry(tx: Tx, userId: string, form: FormData): P
     return;
   }
 
+  const note = form.has("note") ? parseNotes(form.get("note")).trim() || null : undefined;
+  const time = form.get("time");
+  const recordedAt = time ? vietnamInstant(date, timeToMinutes(parseRequiredTime(time)))
+    : action === "edit" || date === localDate() ? undefined : vietnamInstant(date, localTimeMinutes());
+  if (recordedAt && recordedAt > new Date()) invalid();
+  const details = { note, recordedAt };
   // A single zero marks a skipped day. Undo it before adding any observations.
   const single = habit.measure === "check" && habit.direction === "build" && habit.period === "day" && Number(habit.target) === 1;
   const [conflict] = await tx.select({ id: entries.id }).from(entries)
     .where(action === "skip" || (single && action === "add") ? day : and(day, eq(entries.amount, "0"))).limit(1);
   if (conflict) invalid();
   if (action === "skip") {
-    await tx.insert(entries).values({ habitId, date, amount: "0" });
+    await tx.insert(entries).values({ ...details, habitId, date, amount: "0" });
     return;
   }
 
@@ -48,9 +55,9 @@ export async function writeHabitEntry(tx: Tx, userId: string, form: FormData): P
   const amount = raw.replace(",", ".");
   if (!Number(amount) || (habit.measure === "check" && Number(amount) !== 1)) invalid();
   if (action === "add") {
-    await tx.insert(entries).values({ habitId, date, amount });
+    await tx.insert(entries).values({ ...details, habitId, date, amount });
   } else if (action === "edit") {
-    const [row] = await tx.update(entries).set({ amount, updatedAt: new Date() })
+    const [row] = await tx.update(entries).set({ ...details, amount, updatedAt: new Date() })
       .where(and(day, eq(entries.id, parseTaskId(form.get("id"))))).returning({ id: entries.id });
     if (!row) return "missing";
   } else invalid();

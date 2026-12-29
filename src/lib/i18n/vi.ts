@@ -351,6 +351,9 @@ export const vi: Messages = {
   },
   habits: { tracker: "Theo dõi", title: "Thói quen", insights: "Thống kê", empty: "Chưa có thói quen", noStats: "Chưa có dữ liệu thống kê", build: "Xây dựng", limit: "Hạn chế" },
   habitEntry: {
+    future: "Giờ ghi nhận không được ở tương lai.",
+    note: "Ghi chú", time: "Giờ ghi nhận", manual: "Nhập tay", stopwatch: "Bấm giờ", countdown: "Đếm ngược",
+    start: "Bắt đầu", reset: "Đặt lại", finished: "Hết giờ", logged: "Thời gian đã đo",
     add: "Ghi nhận", edit: "Sửa", skip: "Bỏ qua", skipped: "Đã bỏ qua", history: "Lịch sử",
     invalid: "Nhập số dương với tối đa 3 chữ số thập phân.", options: "Nhấn giữ để xem tùy chọn",
   },

@@ -11,6 +11,7 @@ import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { addDaysIso, nextMondayIso } from "@/lib/ui-dates";
 import { EmptyState } from "./empty-state";
 import { HabitCell } from "./habit-cell";
+import { HabitHistory } from "./habit-history";
 import { NewHabit } from "./habit-form";
 import { HabitIcon } from "./habit-icon";
 import { HabitProgress } from "./habit-progress";
@@ -105,12 +106,13 @@ export function HabitTracker({ data, today, selected, entries }: {
         </summary>
         <ul className="space-y-2">
           {rows.map(habit => <li key={habit.id} className="rounded-2xl border border-line bg-surface py-3">
-            <div className="flex items-center gap-3 px-3">
+            <div className="flex items-center gap-1 px-2 min-[360px]:gap-3 min-[360px]:px-3">
               <HabitIcon icon={habit.icon} color={habit.color} />
               <div className="min-w-0 flex-1 space-y-1">
                 <h3 className="font-medium wrap-anywhere">{habit.name}</h3>
                 <HabitProgress habit={habit} date={selected} entries={byHabit.get(habit.id) ?? []} />
               </div>
+              <HabitHistory habit={habit} today={today} selected={selected} entries={byHabit.get(habit.id) ?? []} />
               {!weekly && <HabitCell key={selected} habit={habit} date={selected} today={today}
                 entries={byHabit.get(habit.id)?.filter(e => e.date === selected) ?? []} />}
             </div>

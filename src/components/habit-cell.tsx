@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, LoaderCircle, Minus, Pencil, Plus, Trash2, X } from "lucide-react";
+import { HabitTimer } from "./habit-timer";
 import { saveHabitEntry } from "@/app/habits/actions";
 import type { getHabits } from "@/lib/habits";
 import type { getHabitEntries } from "@/lib/habit-entries";
@@ -24,6 +25,9 @@ export function HabitCell({ habit, entries, date, today }: Props) {
   const [editing, setEditing] = useState("");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const [note, setNote] = useState("");
+  const [time, setTime] = useState("");
+  const storageKey = "orbit:timer:" + habit.id + ":" + date;
   const step = Number(habit.step);
   const [draft, setValue] = useState<string | null>(null);
   const value = draft ?? String(step);
@@ -43,25 +47,38 @@ export function HabitCell({ habit, entries, date, today }: Props) {
     if (open) dialog.current?.showModal();
   }, [open]);
 
-  function save(action: "add" | "edit" | "delete" | "skip", id = "") {
+  function reset() {
+    setEditing(""); setValue(null); setError(""); setNote(""); setTime("");
+  }
+
+  function save(action: "add" | "edit" | "delete" | "skip", id = "", measured?: number) {
     if (pending || date > today) return;
+    if (action !== "delete" && date === today && time > formatTime(new Date(), locale)) {
+      setError(m.future);
+      return;
+    }
     setError("");
     const form = new FormData();
     form.set("date", date);
     form.set("habitId", habit.id);
     form.set("action", action);
     if (id) form.set("id", id);
+    form.set("note", note);
+    form.set("time", time);
     if (action === "add" || action === "edit") {
-      if (!/^\d{1,11}([.,]\d{1,3})?$/.test(value) || !(amount > 0)) {
+      if (measured === undefined && (!/^\d{1,11}([.,]\d{1,3})?$/.test(value) || !(amount > 0))) {
         setError(m.invalid);
         return;
       }
-      form.set("amount", String(amount));
+      form.set("amount", String(measured ?? amount));
     }
     start(async () => {
       try {
         const result = await saveHabitEntry(form);
         if (result.ok) {
+          if (measured !== undefined) {
+            try { localStorage.removeItem(storageKey); } catch { /* Storage unavailable. */ }
+          }
           dialog.current?.close();
           return;
         }
@@ -72,6 +89,25 @@ export function HabitCell({ habit, entries, date, today }: Props) {
       setOpen(true);
     });
   }
+
+  const timer = habit.measure === "duration" && !editing;
+  const amountField = <div className="flex items-start gap-2">
+    <button type="button" className="button w-11 shrink-0" aria-label={"−" + description(step)} disabled={!(amount > step)}
+      onClick={() => setValue(String(Number((amount - step).toFixed(3))))}><Minus size={18} /></button>
+    <label className="min-w-0 flex-1 text-center text-sm text-muted wrap-anywhere">
+      <span className="sr-only">{habitForm[habit.measure]}</span>
+      <input inputMode="decimal" className="field w-full text-center text-ink" required maxLength={15}
+        value={value} onChange={event => setValue(event.target.value)} />
+      {unit}
+    </label>
+    <button type="button" className="button w-11 shrink-0" aria-label={"+" + description(step)}
+      onClick={() => setValue(String(Number(((amount || 0) + step).toFixed(3))))}><Plus size={18} /></button>
+  </div>;
+  const buttons = <div className="flex gap-2">
+    {!entries.length && <button type="button" className="button px-4" onClick={() => save("skip")}>{m.skip}</button>}
+    {editing && <button type="button" className="button px-4" onClick={reset}>{labels.cancel}</button>}
+    <button type="submit" className="button button-primary flex-1">{editing ? labels.save : m.add}</button>
+  </div>;
 
   return <>
     <button type="button" disabled={pending || date > today} aria-busy={pending}
@@ -93,7 +129,7 @@ export function HabitCell({ habit, entries, date, today }: Props) {
     {open && <dialog ref={dialog} aria-label={title}
       className="m-auto max-h-[85dvh] w-[min(90vw,26rem)] space-y-3 overflow-y-auto rounded-2xl border border-line bg-bg p-4 text-left text-ink backdrop:bg-black/50"
       onCancel={event => { if (pending) event.preventDefault(); }}
-      onClose={() => { setOpen(false); setEditing(""); setValue(null); setError(""); }}>
+      onClose={() => { setOpen(false); reset(); }}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 wrap-anywhere">
           <h2 className="font-semibold">{habit.name}</h2>
@@ -102,30 +138,23 @@ export function HabitCell({ habit, entries, date, today }: Props) {
         <button type="button" className="row-toggle shrink-0" disabled={pending} aria-label={labels.close}
           onClick={() => dialog.current?.close()}><X size={18} /></button>
       </div>
-      {!skipped && !(single && total) && <form onSubmit={event => {
+      {!skipped && (editing || !(single && total)) && <form onSubmit={event => {
         event.preventDefault();
+        if (!(event.nativeEvent as SubmitEvent).submitter) return;
         save(editing ? "edit" : "add", editing);
       }}>
         <fieldset disabled={pending} className="min-w-0 space-y-3">
-          {!check && <div className="flex items-start gap-2">
-            <button type="button" className="button w-11 shrink-0" aria-label={"−" + description(step)} disabled={!(amount > step)}
-              onClick={() => setValue(String(Number((amount - step).toFixed(3))))}><Minus size={18} /></button>
-            <label className="min-w-0 flex-1 text-center text-sm text-muted wrap-anywhere">
-              <span className="sr-only">{habitForm[habit.measure]}</span>
-              <input inputMode="decimal" className="field w-full text-center text-ink" required maxLength={15}
-                value={value} onChange={event => setValue(event.target.value)} />
-              {unit}
-            </label>
-            <button type="button" className="button w-11 shrink-0" aria-label={"+" + description(step)}
-              onClick={() => setValue(String(Number(((amount || 0) + step).toFixed(3))))}><Plus size={18} /></button>
-          </div>}
           <div className="flex gap-2">
-            {!entries.length && <button type="button" className="button px-4" onClick={() => save("skip")}>{m.skip}</button>}
-            {editing && <button type="button" className="button px-4" onClick={() => {
-              setEditing(""); setValue(null); setError("");
-            }}>{labels.cancel}</button>}
-            <button type="submit" className="button button-primary flex-1">{editing ? labels.save : m.add}</button>
+            <input className="field min-w-0 flex-1" aria-label={m.note} placeholder={m.note} maxLength={10000}
+              value={note} onChange={e => setNote(e.target.value)} />
+            <input type="time" aria-label={m.time} className="field min-w-0 max-w-[45%]" value={time}
+              onChange={e => setTime(e.target.value)} />
           </div>
+          {timer ? <HabitTimer storageKey={storageKey} minutes={amount} manual={amountField}
+            log={minutes => save("add", "", minutes)} buttons={buttons} /> : <>
+            {!check && amountField}
+            {buttons}
+          </>}
         </fieldset>
       </form>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
@@ -134,16 +163,17 @@ export function HabitCell({ habit, entries, date, today }: Props) {
         <ul className="divide-y divide-line">
           {entries.map(entry => {
             const time = formatTime(entry.recordedAt, locale);
-            return <li key={entry.id} className="flex items-center gap-2 text-sm">
+            return <li key={entry.id} className="flex flex-wrap items-center gap-2 text-sm">
               <time className="text-muted tabular-nums">{time}</time>
               <span className="flex-1 wrap-anywhere">{skipped ? m.skipped : description(Number(entry.amount))}</span>
-              {!check && !skipped && <button type="button" className="row-toggle" aria-label={m.edit + " " + time}
+              {!skipped && <button type="button" className="row-toggle" aria-label={m.edit + " " + time}
                 disabled={pending} onClick={() => {
-                  setEditing(entry.id); setValue(String(Number(entry.amount))); setError("");
-                  dialog.current?.querySelector("input")?.focus();
+                  setNote(entry.note ?? ""); setTime(time); setEditing(entry.id); setValue(String(Number(entry.amount))); setError("");
+                  requestAnimationFrame(() => dialog.current?.querySelector("input")?.focus());
                 }}><Pencil size={16} /></button>}
               <button type="button" className="row-toggle text-danger" aria-label={labels.remove + " " + time}
                 disabled={pending} onClick={() => save("delete", entry.id)}><Trash2 size={16} /></button>
+              {entry.note && <p className="w-full pb-2 whitespace-pre-wrap wrap-anywhere">{entry.note}</p>}
             </li>;
           })}
         </ul>

@@ -349,6 +349,9 @@ export const en = {
   },
   habits: { tracker: "Tracker", title: "Habits", insights: "Insights", empty: "No habits yet", noStats: "No insights yet", build: "Build", limit: "Limit" },
   habitEntry: {
+    future: "Log time cannot be in the future.",
+    note: "Note", time: "Log time", manual: "Manual", stopwatch: "Stopwatch", countdown: "Countdown",
+    start: "Start", reset: "Reset", finished: "Time’s up", logged: "Elapsed time",
     add: "Log", edit: "Edit", skip: "Skip", skipped: "Skipped", history: "Entries",
     invalid: "Enter a positive amount with up to three decimal places.", options: "Hold for options",
   },

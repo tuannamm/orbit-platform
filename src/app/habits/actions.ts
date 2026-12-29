@@ -2,6 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { createHabitActions } from "@/lib/habits";
+import { getHabitEntries } from "@/lib/habit-entries";
+import { parseTaskId, parseRequiredDate } from "@/lib/tasks";
+import { addDaysIso, shiftMonthKey } from "@/lib/ui-dates";
 import { getUser } from "@/lib/session";
 
 const actions = createHabitActions({ getUser, revalidate: () => revalidatePath("/habits") });
@@ -24,4 +27,12 @@ export async function changeGroup(id: string, action: "delete" | "up" | "down" |
 
 export async function saveHabitEntry(form: FormData) {
   return actions.saveHabitEntry(form);
+}
+
+export async function habitMonth(id: string, month: string) {
+  const user = await getUser();
+  if (!user || typeof month !== "string" || month < "1000-01" || month > "9998-12") throw Error("Invalid request");
+  const from = parseRequiredDate(month + "-01");
+  const to = addDaysIso(shiftMonthKey(month, 1) + "-01", -1);
+  return getHabitEntries(user.id, from, to, parseTaskId(id));
 }

@@ -88,3 +88,16 @@ test("cumulative checks can repeat and inactive habits reject writes", async t =
     assert.equal((await a.save("add")).ok, false);
   }
 });
+
+test("notes and local time survive edits and monthly reads filter by habit", async t => {
+  const a = await setup(t);
+  assert.equal((await a.save("add", { time: "25:00" })).ok, false);
+  assert.equal((await a.save("add", { note: "a".repeat(10001) })).ok, false);
+  assert.ok((await a.save("add", { time: "06:15", note: "  walk  " })).ok);
+  const [entry] = await a.rows();
+  assert.equal(entry.recordedAt.toISOString(), "2025-01-05T23:15:00.000Z");
+  assert.equal(entry.note, "walk");
+  assert.deepEqual(await getHabitEntries(a.id, date, date, crypto.randomUUID()), []);
+  assert.ok((await a.save("edit", { id: entry.id, note: "" })).ok);
+  assert.deepEqual(await a.rows(), [{ ...entry, note: null }]);
+});

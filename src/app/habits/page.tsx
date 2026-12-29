@@ -2,7 +2,7 @@ import { HabitManager } from "@/components/habit-manager";
 import { HabitTracker } from "@/components/habit-tracker";
 import { getHabitEntries } from "@/lib/habit-entries";
 import { trackerRange } from "@/lib/habit-schedule";
-import Link from "next/link";
+import { OrbitBrand } from "@/components/orbit-brand";
 import { AppRefresh } from "@/components/app-refresh";
 import { EmptyState } from "@/components/empty-state";
 import { PageTabs } from "@/components/page-tabs";
@@ -27,30 +27,29 @@ export default async function HabitsPage({ searchParams }: PageProps<"/habits">)
   const labels = m.habits;
 
   return (
-    <main className="mx-auto min-h-dvh max-w-xl space-y-5 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-8 [--accent:var(--cat-violet)]">
+    <div className="min-h-dvh [--accent:var(--cat-violet)]">
       <AppRefresh serverToday={today} />
-      <header className="flex items-center justify-between border-b border-line pb-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Orbit <span className="text-accent">Habits</span></h1>
-        <Link href="/" aria-label={m.launcher.apps} className="grid size-11 place-items-center rounded-xl bg-surface text-accent hover:bg-surface-2">
-          <svg aria-hidden="true" className="size-5" viewBox="0 0 20 20" fill="currentColor">
-            {[1, 11].flatMap(x => [1, 11].map(y => <rect key={x + "-" + y} x={x} y={y} width="7" height="7" rx="2" />))}
-          </svg>
-        </Link>
+      <header className="border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
+        <h1 className="mx-auto flex min-h-14 max-w-xl items-center px-4">
+          <OrbitBrand app="Habits" label={m.launcher.apps} />
+        </h1>
       </header>
-      <PageTabs label="Orbit Habits" tabs={[
-        { id: "today", label: labels.tracker, content: <HabitTracker data={data} today={today} selected={selected} entries={entries} /> },
-        { id: "habits", label: labels.title, content: <HabitManager data={data} /> },
-        { id: "insights", label: labels.insights, content: active.length ? (
-          <dl className="grid grid-cols-2 gap-3">
-            {(["build", "limit"] as const).map(direction => (
-              <div key={direction} className="rounded-xl border border-line bg-surface p-4">
-                <dt className="text-sm text-muted">{labels[direction]}</dt>
-                <dd className="mt-1 text-2xl font-semibold">{active.filter(h => h.direction === direction).length}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : <EmptyState label={labels.noStats} /> },
-      ]} />
-    </main>
+      <main className="mx-auto max-w-xl space-y-5 px-4 pt-4 pb-8">
+        <PageTabs label="Orbit Habits" tabs={[
+          { id: "today", label: labels.tracker, content: <HabitTracker data={data} today={today} selected={selected} entries={entries} /> },
+          { id: "habits", label: labels.title, content: <HabitManager data={data} /> },
+          { id: "insights", label: labels.insights, content: active.length ? (
+            <dl className="grid grid-cols-2 gap-3">
+              {(["build", "limit"] as const).map(direction => (
+                <div key={direction} className="rounded-xl border border-line bg-surface p-4">
+                  <dt className="text-sm text-muted">{labels[direction]}</dt>
+                  <dd className="mt-1 text-2xl font-semibold">{active.filter(h => h.direction === direction).length}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : <EmptyState label={labels.noStats} /> },
+        ]} />
+      </main>
+    </div>
   );
 }
