@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { changeTaskVideos } from "@/app/actions";
 import { scrollAtEdge } from "./drag-handle";
@@ -15,14 +15,28 @@ const icon = <svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true">
         <path fill="white" d="M10.5 6v8l7-4z" />
       </svg>;
 
-export function VideoLinksField({ value, onChange, disabled }: { value: string; onChange: (text: string) => void; disabled: boolean }) {
+export function VideoLinksField({ value, onChange, disabled, children }: {
+  value: string | null; onChange: (text: string | null) => void; disabled: boolean; children: React.ReactNode;
+}) {
   const labels = useMessages().taskVideos;
-  return <label className="relative block">
-    <span className="pointer-events-none absolute top-3 left-3 [&_svg]:w-5">{icon}</span>
-    <textarea name="videoLinks" rows={value ? 2 : 1} className="field block resize-none pl-10" maxLength={32000}
+  const id = useId();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const open = value !== null;
+  return <div className="space-y-2">
+    <div className="flex items-center gap-2 [&>input]:min-w-0">
+      {children}
+      <button type="button" disabled={disabled} aria-label={labels.links} title={labels.paste}
+        aria-expanded={open} aria-controls={id}
+        className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-line aria-expanded:bg-line aria-[expanded=false]:[&_rect]:fill-muted aria-[expanded=false]:[&_path]:fill-surface [&_svg]:w-5"
+        onClick={() => {
+          if (value) input.current?.focus();
+          else onChange(open ? null : "");
+        }}>{icon}</button>
+    </div>
+    {open && <textarea ref={input} id={id} autoFocus name="videoLinks" rows={2} className="field block resize-none" maxLength={32000}
       aria-label={labels.paste} placeholder={labels.links} value={value} disabled={disabled} spellCheck={false}
-      autoCapitalize="none" onChange={event => onChange(event.target.value)} />
-  </label>;
+      autoCapitalize="none" onChange={event => onChange(event.target.value)} />}
+  </div>;
 }
 
 const videoLabel = "inline-flex min-h-11 min-w-24 shrink-0 items-center gap-1 rounded-lg px-1 text-xs font-medium text-muted tabular-nums sm:text-sm [&_svg:first-child]:w-5";

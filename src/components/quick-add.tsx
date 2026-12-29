@@ -47,7 +47,7 @@ export function QuickAdd({ today }: { today: string }) {
   const close = () => dialog.current?.close();
   const draftIdRef = useRef<string>("");
   const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [videoLinks, setVideoLinks] = useState("");
+  const [videoLinks, setVideoLinks] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [plannedDate, setPlannedDate] = useState<string | null>(null);
   const [startTime, setStartTime] = useState("");
@@ -86,7 +86,7 @@ export function QuickAdd({ today }: { today: string }) {
           return;
         }
         setCategoryId(null);
-        setVideoLinks("");
+        setVideoLinks(null);
         draftIdRef.current = crypto.randomUUID();
         const cur = latestRef.current;
         const detailsUnchanged =
@@ -109,21 +109,26 @@ export function QuickAdd({ today }: { today: string }) {
 
   const quickForm = (
       <form noValidate data-quick-add="true" onSubmit={handleSubmit} className="space-y-4 px-4 pb-4">
-        <input
-          ref={titleInput}
-          className="field"
-          name="title"
-          aria-label={m.quickAdd.titleLabel}
-          placeholder={m.quickAdd.titlePlaceholder}
-          value={title}
-          onChange={(event) => {
-            setTitle(event.target.value);
-            setError((cur) => (cur?.unauthenticated ? cur : null));
-          }}
-          maxLength={TITLE_MAX}
-          autoComplete="off"
-          aria-required="true"
-        />
+        <VideoLinksField value={videoLinks} disabled={pending} onChange={text => {
+          setVideoLinks(text);
+          setError(cur => cur?.unauthenticated ? cur : null);
+        }}>
+          <input
+            ref={titleInput}
+            className="field"
+            name="title"
+            aria-label={m.quickAdd.titleLabel}
+            placeholder={m.quickAdd.titlePlaceholder}
+            value={title}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              setError((cur) => (cur?.unauthenticated ? cur : null));
+            }}
+            maxLength={TITLE_MAX}
+            autoComplete="off"
+            aria-required="true"
+          />
+        </VideoLinksField>
         <div className="grid grid-cols-2 gap-3">
           <DatePickerField
             name="plannedDate"
@@ -163,10 +168,6 @@ export function QuickAdd({ today }: { today: string }) {
           />
           <CategoryPicker paired value={categoryId} onChange={setCategoryId} disabled={pending} />
         </div>
-        <VideoLinksField value={videoLinks} disabled={pending} onChange={text => {
-          setVideoLinks(text);
-          setError(cur => cur?.unauthenticated ? cur : null);
-        }} />
         {error && <ActionAlert error={error} />}
         <div className="flex gap-2">
           <button type="button" className="button flex-1" disabled={pending} onClick={close}>{m.taskItem.close}</button>
@@ -188,7 +189,7 @@ export function QuickAdd({ today }: { today: string }) {
     </button>
     <dialog ref={dialog} aria-label={m.quickAdd.add}
       className="m-auto h-[min(90dvh,30rem)] w-[min(94vw,28rem)] grid-rows-[auto_minmax(0,1fr)] overflow-clip open:grid [&>[role=tabpanel]]:overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink backdrop:bg-black/50 [&>[role=tablist]]:m-3 [&>[role=tablist]]:mb-4"
-      onClose={() => { setDate(null); setTab("quick-task"); }}
+      onClose={() => { if (!videoLinks) setVideoLinks(null); setDate(null); setTab("quick-task"); }}
       onCancel={event => {
         const cancel = event.currentTarget.querySelector<HTMLButtonElement>("[data-close-task]");
         if (pending || cancel) event.preventDefault();
