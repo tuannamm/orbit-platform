@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { habitTotal, isHabitDue, trackerRange } from "./habit-schedule.ts";
+import { habitTotal, isHabitDue, isYesNoHabit, trackerRange } from "./habit-schedule.ts";
+
+test("only a single daily build check uses yes/no", () => {
+  const goal = { measure: "check", direction: "build", period: "day", target: "1.000" } as const;
+  assert(isYesNoHabit(goal));
+  assert(!isYesNoHabit({ ...goal, direction: "limit" }));
+  assert(!isYesNoHabit({ ...goal, period: "week" }));
+  assert(!isYesNoHabit({ ...goal, target: "2" }));
+  assert(!isYesNoHabit({ ...goal, measure: "quantity" }));
+});
 
 test("habit schedules respect start dates, Sundays and month boundaries", () => {
   const habit = { startDate: "2026-12-27", days: [7, 1], intervalDays: 3 };

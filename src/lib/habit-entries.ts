@@ -2,7 +2,7 @@ import { and, between, eq } from "drizzle-orm";
 import { db, type Tx } from "../db/index.ts";
 import { habitEntries as entries, habits } from "../db/schema.ts";
 import { getHabitReview } from "./habit-review.ts";
-import { isHabitDue } from "./habit-schedule.ts";
+import { isHabitDue, isYesNoHabit } from "./habit-schedule.ts";
 import { timeToMinutes, vietnamInstant } from "./schedule.ts";
 import { localDate, localTimeMinutes, parseNotes, parseRequiredTime, parseFormData, parseRequiredDate, parseTaskId, ValidationError } from "./tasks.ts";
 
@@ -44,7 +44,7 @@ export async function writeHabitEntry(tx: Tx, userId: string, form: FormData): P
   if (recordedAt && recordedAt > new Date()) invalid();
   const details = { note, recordedAt };
   // A single zero marks a skipped day. Undo it before adding any observations.
-  const single = habit.measure === "check" && habit.direction === "build" && habit.period === "day" && Number(habit.target) === 1;
+  const single = isYesNoHabit(habit);
   const [conflict] = await tx.select({ id: entries.id }).from(entries)
     .where(action === "skip" || (single && action === "add") ? day : and(day, eq(entries.amount, "0"))).limit(1);
   if (conflict) invalid();

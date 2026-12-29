@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronDown, Ellipsis, Folder, Plus, Trash2, X } from "lucide-react";
 import { clearHabits, changeGroup, changeHabit, saveGroup } from "@/app/habits/actions";
+import { isYesNoHabit } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { findScrollContainer, GripIcon, scrollAtEdge } from "./drag-handle";
@@ -26,7 +27,7 @@ export function HabitManager({ data, samples, insights, selected, today, entries
   const [detail, setDetail] = useState("");
   const insight = insights.find(i => i.habit.id === detail);
   const { habits, groups } = data;
-  const t = useMessages().habitStats;
+  const { habitStats: t, habitForm } = useMessages();
   const mEntry = useMessages().habitEntry;
   const locale = useLocale();
   const m = useMessages().habitManager;
@@ -87,7 +88,7 @@ export function HabitManager({ data, samples, insights, selected, today, entries
           const action = habit.archivedAt ? "restore" : habit.pausedAt ? "resume" : "pause";
           const unit = habit.measure === "duration" ? m.minutes : habit.unit;
           const amount = habit.measure === "check" ? m.times(Number(habit.target)) : Number(habit.target).toLocaleString(locale === "vi" ? "vi-VN" : "en-US");
-          const goal = [habit.direction === "limit" ? "≤" : "≥", amount, unit].filter(Boolean).join(" ") + "/" + m[habit.period];
+          const goal = isYesNoHabit(habit) ? habitForm.yesNo : [habit.direction === "limit" ? "≤" : "≥", amount, unit].filter(Boolean).join(" ") + "/" + m[habit.period];
           const category = data.categories.find(item => item.id === habit.categoryId);
           const update = (op: Parameters<typeof changeHabit>[1]) => {
             if (op === "delete" && !window.confirm(habit.name + "\n" + m.removeHabit)) return;

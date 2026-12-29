@@ -528,6 +528,7 @@ export const en = {
     invalid: "Enter a positive amount with up to three decimal places.", options: "Hold for options",
   },
   habitForm: {
+    yesNo: "Yes/No",
     locked: "This habit has entries. Create a new habit to change its measure or unit.",
     create: "New habit", edit: "Edit habit", name: "Habit name", group: "Group",
     direction: "Goal type", measure: "Measure", check: "Count", quantity: "Quantity", duration: "Duration",

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, LoaderCircle, Minus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { HabitTimer } from "./habit-timer";
 import { saveHabitEntry } from "@/app/habits/actions";
+import { isYesNoHabit } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
 import type { getHabitEntries } from "@/lib/habit-entries";
 import { formatShortTaskDate, formatTime } from "@/lib/i18n/format";
@@ -38,7 +39,7 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
   const quick = !review && check && !entries.length;
   const total = entries.reduce((sum, entry) => sum + Math.round(Number(entry.amount) * 1000), 0) / 1000;
   const skipped = entries.length > 0 && total === 0;
-  const single = check && habit.period === "day" && habit.direction === "build" && Number(habit.target) === 1;
+  const single = isYesNoHabit(habit);
   const unit = habit.measure === "duration" ? labels.minutes : habit.unit;
   const day = formatShortTaskDate(date, today, locale);
   const number = (n: number) => n.toLocaleString(locale, { useGrouping: false });

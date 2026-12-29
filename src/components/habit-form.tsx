@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition, type FormEvent } fro
 import { useRouter } from "next/navigation";
 import { saveHabit } from "@/app/habits/actions";
 import type { ColorKey } from "@/lib/category-colors";
+import { isYesNoHabit } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
 import { useMessages } from "@/lib/i18n/provider";
 import { localDate } from "@/lib/tasks";
@@ -23,7 +24,9 @@ export function HabitForm({ habit, data, close }: { habit?: Data["habits"][numbe
   const [icon, setIcon] = useState(habit?.icon ?? "circle-check");
   const [color, setColor] = useState<ColorKey>(habit?.color ?? "violet");
   const [direction, setDirection] = useState(habit?.direction ?? "build");
-  const [measure, setMeasure] = useState<string>(habit?.measure ?? "check");
+  const [choice, setMeasure] = useState<string>(!habit || isYesNoHabit(habit) ? "yesNo" : habit.measure);
+  const measure = choice === "yesNo" && direction === "limit" ? "check" : choice;
+  const yesNo = measure === "yesNo";
   const [frequency, setFrequency] = useState<string>(habit?.frequency ?? "daily");
   const [days, setDays] = useState(habit?.days ?? []);
   const [error, setError] = useState("");
@@ -34,6 +37,7 @@ export function HabitForm({ habit, data, close }: { habit?: Data["habits"][numbe
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
+    element.querySelector("h2")?.focus();
     return () => element.close();
   }, []);
 
@@ -42,6 +46,11 @@ export function HabitForm({ habit, data, close }: { habit?: Data["habits"][numbe
     if (pending || dialog.current?.querySelector("dialog[open]")) return;
     if (pickDays && !days.length) return setError(t.chooseDays);
     const form = new FormData(event.currentTarget);
+    if (yesNo) {
+      form.set("measure", "check");
+      form.set("period", "day");
+      form.set("target", "1");
+    }
     setError("");
     submit(async () => {
       try {
@@ -66,7 +75,7 @@ export function HabitForm({ habit, data, close }: { habit?: Data["habits"][numbe
       if (!pending) close();
     }} className="m-auto max-h-[92dvh] w-[min(calc(100vw-1.5rem),28rem)] overflow-hidden rounded-2xl border border-line bg-bg text-ink backdrop:bg-black/50">
       <form onSubmit={save} className="flex max-h-[90dvh] flex-col">
-        <h2 id={title} className="border-b border-line px-4 py-3 text-lg font-semibold">{habit ? t.edit : t.create}</h2>
+        <h2 id={title} tabIndex={-1} className="outline-none! border-b border-line px-4 py-3 text-lg font-semibold">{habit ? t.edit : t.create}</h2>
         <div className="min-h-0 overflow-y-auto overscroll-contain">
         <fieldset disabled={pending} className="grid min-w-0 grid-cols-2 gap-3 p-4 text-sm font-medium text-muted [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-1 [&_select]:truncate">
           {habit && <input type="hidden" name="id" value={habit.id} />}
@@ -83,25 +92,26 @@ export function HabitForm({ habit, data, close }: { habit?: Data["habits"][numbe
                 className="min-h-11 cursor-pointer rounded-lg aria-pressed:bg-cat-violet-soft aria-pressed:text-cat-violet">{m.habits[key]}</button>
             ))}
           </div>
-          <label>{t.measure}
+          <label className={yesNo ? "col-span-2" : ""}>{t.measure}
             <select className="field" name="measure" value={measure} onChange={event => setMeasure(event.target.value)}>
+              {direction === "build" && <option value="yesNo">{t.yesNo}</option>}
               {(["check", "quantity", "duration"] as const).map(key => <option key={key} value={key}>{t[key]}</option>)}
             </select>
           </label>
-          <label>{t.period}
+          {!yesNo && <label>{t.period}
             <select className="field" name="period" defaultValue={habit?.period ?? "day"}>
               {(["day", "week", "month"] as const).map(key => <option key={key} value={key}>{t[key]}</option>)}
             </select>
-          </label>
-          <label className={measure === "check" ? "col-span-2" : ""}>{direction === "limit" ? t.maximum : t.minimum}{suffix}
+          </label>}
+          {!yesNo && <label className={measure === "check" ? "col-span-2" : ""}>{direction === "limit" ? t.maximum : t.minimum}{suffix}
             <input className="field" name="target" type="number" inputMode={measure === "check" ? "numeric" : "decimal"} required
               min={direction === "limit" ? 0 : measure === "check" ? 1 : 0.001} max="99999999999.999" step={measure === "check" ? 1 : 0.001}
               defaultValue={habit ? Number(habit.target) : 1} />
-          </label>
+          </label>}
           {measure === "quantity" && <label>{t.unit}
             <input className="field" name="unit" required maxLength={24} defaultValue={habit?.unit ?? ""} />
           </label>}
-          {measure !== "check" ? <label className={measure === "quantity" ? "col-span-2" : ""}>{t.step}{suffix}
+          {!yesNo && measure !== "check" ? <label className={measure === "quantity" ? "col-span-2" : ""}>{t.step}{suffix}
             <input className="field" name="step" type="number" inputMode="decimal" min="0.001" max="99999999999.999" step="0.001" required defaultValue={Number(habit?.step ?? 1)} />
           </label> : <input type="hidden" name="step" value="1" />}
           <label className="col-span-2">{t.frequency}

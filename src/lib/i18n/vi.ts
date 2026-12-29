@@ -530,6 +530,7 @@ export const vi: Messages = {
     invalid: "Nhập số dương với tối đa 3 chữ số thập phân.", options: "Nhấn giữ để xem tùy chọn",
   },
   habitForm: {
+    yesNo: "Có/Không",
     locked: "Đã có dữ liệu. Hãy tạo thói quen mới nếu muốn đổi cách đo hoặc đơn vị.",
     create: "Thói quen mới", edit: "Sửa thói quen", name: "Tên thói quen", group: "Nhóm",
     direction: "Loại mục tiêu", measure: "Cách đo", check: "Số lần", quantity: "Số lượng", duration: "Thời lượng",
