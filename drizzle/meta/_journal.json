@@ -162,6 +162,13 @@
       "when": 1798534474551,
       "tag": "0022_task_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798541920552,
+      "tag": "0023_orbit_notes",
+      "breakpoints": true
     }
   ]
 }

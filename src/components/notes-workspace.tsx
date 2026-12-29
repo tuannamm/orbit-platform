@@ -1,0 +1,210 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, Files, Folder, Folders, Plus, Trash2 } from "lucide-react";
+import { useLocale, useMessages } from "@/lib/i18n/provider";
+import type { Note, NotesChange, NotesData, NotesFilter, NotesResult } from "@/lib/notes-types";
+import { EmptyState } from "./empty-state";
+import { NotesOrganizer, folderTree } from "./notes-organizer";
+import { OrbitBrand } from "./orbit-brand";
+
+function matches(note: Note, filter: NotesFilter) {
+  switch (filter.kind) {
+    case "all": return true;
+    case "inbox": return !note.folderId;
+    case "folder": return note.folderId === filter.id;
+    case "tag": return note.tagIds.includes(filter.id);
+  }
+}
+
+export function NotesWorkspace({ initial, changeAction }: {
+  initial: NotesData;
+  changeAction: (change: NotesChange) => Promise<NotesResult>;
+}) {
+  const { notes: m, launcher } = useMessages();
+  const locale = useLocale();
+  const [data, setData] = useState(initial);
+  const [filter, setFilter] = useState<NotesFilter>({ kind: "all" });
+  const [mobile, setMobile] = useState<"list" | "organize" | "edit">("list");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Note | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const title = useRef<HTMLInputElement>(null);
+  const folders = folderTree(data.folders);
+  const tags = new Map(data.tags.map(t => [t.id, t.name]));
+  const heading = filter.kind === "folder" ? folders.find(f => f.id === filter.id)?.path :
+    filter.kind === "tag" ? "#" + tags.get(filter.id) : m[filter.kind];
+  const notes = data.notes.filter(note => matches(note, filter));
+  const current = selected === null ? notes[0] : notes.find(note => note.id === selected);
+  const original = current ?? {
+    id: "", revision: 0, title: "", body: "", updatedAt: "",
+    folderId: filter.kind === "folder" ? filter.id : null,
+    tagIds: filter.kind === "tag" ? [filter.id] : [],
+  };
+  const note = draft ?? original;
+  const dirty = !!draft;
+  const canSave = dirty && !pending && !!(note.title.trim() || note.body.trim());
+
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) { event.preventDefault(); }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  function canLeave() {
+    return !pending && (!dirty || window.confirm(m.discard));
+  }
+
+  function select(id: string | null, next: NotesFilter = filter) {
+    if (!canLeave()) return;
+    setDraft(null);
+    setError("");
+    setSaved(false);
+    setFilter(next);
+    setSelected(id);
+    setMobile(id === null ? "list" : "edit");
+    if (id === "") requestAnimationFrame(() => title.current?.focus());
+  }
+
+  async function change(input: NotesChange): Promise<NotesResult> {
+    setPending(true);
+    try {
+      const result = await changeAction(input);
+      if ("data" in result) {
+        setData(result.data);
+        if ((input.kind === "deleteFolder" && filter.kind === "folder" && input.id === filter.id) ||
+            (input.kind === "deleteTag" && filter.kind === "tag" && input.id === filter.id)) {
+          setFilter({ kind: "all" });
+          setSelected(null);
+        }
+      }
+      return result;
+    } catch {
+      return { error: "failed" };
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function submit(remove = false) {
+    if (pending || (remove ? !window.confirm(m.confirmDelete) : !canSave)) return;
+    const { id, revision, title, body, folderId, tagIds } = note;
+    const result = await change(remove ? { kind: "deleteNote", id, revision } :
+      { kind: "note", id: id || undefined, revision, title, body, folderId, tagIds });
+    if ("error" in result) return setError(m.errors[result.error]);
+    const updated = result.data.notes.find(n => n.id === result.id);
+    if (updated && !matches(updated, filter)) setFilter({ kind: "all" });
+    setDraft(null);
+    setError("");
+    setSaved(!remove);
+    setSelected(updated?.id ?? null);
+    setMobile("list");
+  }
+
+  function edit(patch: Partial<Note>) {
+    const next = { ...note, ...patch };
+    const same = next.title === original.title && next.body === original.body && next.folderId === original.folderId &&
+      next.tagIds.length === original.tagIds.length && next.tagIds.every(id => original.tagIds.includes(id));
+    setDraft(same ? null : next);
+    setError("");
+    setSaved(false);
+  }
+
+  const date = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
+    day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh",
+  });
+
+  return <div className="flex h-dvh flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <header className="flex min-h-16 items-center justify-between border-b border-line">
+      <h1><OrbitBrand app="Notes" label={launcher.apps} onNavigate={event => {
+        if (!canLeave()) event.preventDefault();
+      }} /></h1>
+      <button type="button" disabled={pending} aria-label={m.newNote} onClick={() => select("")}
+        className={`button button-primary z-10 max-lg:fixed max-lg:right-5 max-lg:bottom-[calc(5rem+env(safe-area-inset-bottom))] max-lg:size-11 max-lg:rounded-full max-lg:p-0 max-lg:opacity-65 max-lg:shadow-md hover:opacity-100 focus:opacity-100 active:opacity-100 ${mobile !== "list" ? "max-lg:hidden" : ""}`}>
+        <Plus size={20} /><span className="hidden lg:inline">{m.newNote}</span>
+      </button>
+    </header>
+
+    <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-3 py-3 lg:grid-cols-[14rem_minmax(16rem,1fr)_minmax(0,1.9fr)]">
+      <aside className={`min-w-0 overflow-y-auto p-3 ${mobile !== "organize" ? "max-lg:hidden" : ""}`}>
+        <NotesOrganizer data={data} filter={filter} pending={pending || dirty}
+          onChange={change} onFilter={next => select(null, next)} />
+      </aside>
+
+      <section aria-label={heading} className={`min-w-0 overflow-y-auto max-lg:pb-20 lg:border-x lg:border-line lg:px-3 ${mobile !== "list" ? "max-lg:hidden" : ""}`}>
+        <div className="sticky top-0 flex min-h-11 items-center justify-between gap-2 bg-bg">
+          <h2 className="truncate font-semibold" title={heading}>{heading}</h2>
+          <span className="text-sm text-muted tabular-nums">{notes.length}</span>
+        </div>
+        {!notes.length ? <EmptyState label={m.empty} /> :
+        <ul key={heading} className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
+          {notes.map(row => <li key={row.id}>
+            <button type="button" disabled={pending} aria-current={row.id === note.id || undefined}
+              onClick={() => select(row.id)}
+              className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 lg:my-1 lg:rounded-xl lg:aria-current:bg-cat-orange-soft">
+              <span className="block truncate font-semibold">{row.title || m.untitled}</span>
+              {row.body && <span className="line-clamp-2 text-sm wrap-anywhere text-muted">{row.body.slice(0, 240)}</span>}
+              <span className="flex items-center gap-2 pt-1 text-xs text-muted">
+                <time dateTime={row.updatedAt} className="shrink-0">{date.format(new Date(row.updatedAt))}</time>
+                {row.folderId && <span className="flex min-w-0 items-center gap-1">
+                  <Folder size={13} className="shrink-0" /><span className="truncate">{folders.find(f => f.id === row.folderId)?.name}</span>
+                </span>}
+                {!!row.tagIds.length && <span className="truncate text-accent">{row.tagIds.map(id => "#" + tags.get(id)).join(" ")}</span>}
+              </span>
+            </button>
+          </li>)}
+        </ul>}
+      </section>
+
+      <form className={`flex min-w-0 flex-col overflow-y-auto rounded-xl border border-line bg-surface px-3 sm:px-5 ${mobile !== "edit" ? "max-lg:hidden" : ""}`}
+        onSubmit={event => { event.preventDefault(); void submit(); }}
+        onKeyDown={event => {
+          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+            event.preventDefault();
+            void submit();
+          }
+        }}>
+        <div className="sticky top-0 flex items-center gap-2 border-b border-line bg-surface py-2">
+          <button type="button" aria-label={m.back} disabled={pending} className="row-toggle -ml-2 lg:hidden" onClick={() => select(null)}><ChevronLeft size={20} /></button>
+          {dirty && <button type="button" disabled={pending} className="button max-lg:hidden" onClick={() => select(current?.id ?? null)}>{m.cancel}</button>}
+          {note.id && <button type="button" aria-label={m.remove} disabled={pending} onClick={() => submit(true)} className="row-toggle hover:text-danger"><Trash2 size={18}/></button>}
+          <span role="status" className="ml-auto text-xs text-muted">{saved && m.saved}</span>
+          <button className="button button-primary" disabled={!canSave}>{m.save}</button>
+        </div>
+        {error && <p role="alert" className="pt-3 text-sm text-danger">{error}</p>}
+        <input ref={title} data-item-title aria-label={m.title} placeholder={m.title} value={note.title} maxLength={200} disabled={pending}
+          className="my-3 min-h-11 w-full rounded-md text-xl font-semibold tracking-tight placeholder:text-muted focus-visible:outline-offset-0 sm:text-2xl"
+          onChange={event => edit({ title: event.target.value })} />
+        {!!folders.length && <select aria-label={m.folder} className="field mb-2" disabled={pending}
+          value={note.folderId ?? ""} onChange={event => edit({ folderId: event.target.value || null })}>
+          <option value="">{m.inbox}</option>
+          {folders.map(f => <option key={f.id} value={f.id}>{f.path}</option>)}
+        </select>}
+        {!!data.tags.length && <div role="group" aria-label={m.tags} className="flex shrink-0 gap-1 overflow-x-auto py-1">
+          {data.tags.map(tag => {
+            const active = note.tagIds.includes(tag.id);
+            return <button key={tag.id} type="button" disabled={pending || (!active && note.tagIds.length >= 100)} aria-pressed={active}
+              className="min-h-10 shrink-0 cursor-pointer rounded-lg px-2 text-sm text-muted outline-offset-[-2px] hover:bg-surface-2 aria-pressed:bg-cat-orange-soft aria-pressed:text-accent"
+              onClick={() => edit({ tagIds: active ? note.tagIds.filter(id => id !== tag.id) : [...note.tagIds, tag.id] })}>
+              #{tag.name}
+            </button>;
+          })}
+        </div>}
+        <textarea key={note.id} aria-label={m.body} placeholder={m.body} disabled={pending} maxLength={100000}
+          data-item-title className="my-2 min-h-48 w-full flex-1 resize-none rounded-md py-1 text-base leading-7 placeholder:text-muted focus-visible:outline-offset-0"
+          value={note.body} onChange={event => edit({ body: event.target.value })} />
+      </form>
+    </div>
+
+    {mobile !== "edit" && <nav aria-label="Orbit Notes" className="grid grid-cols-2 border-t border-line lg:hidden">
+      {(["list", "organize"] as const).map(view => <button key={view} type="button" disabled={pending} aria-pressed={mobile === view}
+        className="flex min-h-14 items-center justify-center gap-2 text-sm text-muted aria-pressed:font-semibold aria-pressed:text-accent"
+        onClick={() => setMobile(view)}>
+        {view === "list" ? <><Files size={18} />{m.notes}</> : <><Folders size={18} />{m.organize}</>}
+      </button>)}
+    </nav>}
+  </div>;
+}

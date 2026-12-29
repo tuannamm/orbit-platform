@@ -63,7 +63,7 @@ export default async function OrbitHome({ searchParams }: PageProps<"/">) {
           { name: "Plan", href: "/plan", color: "bg-[#96efdc] text-[#103b35]", path: "M7 5h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4Zm1-2v4m8-4v4M8 14l3 3 5-6" },
           { name: "Habits", href: "/habits", color: "bg-[#d6bcff] text-[#3c235f]", path: "M21 12a9 9 0 1 1-9-9m4 1 2 2 4-4M8 12l3 3 5-5" },
           { name: "Journal", href: "/journal", color: "bg-[#b7d7ff] text-[#163c67]", path: "M5 18V5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1 0-4h12M9 3v14m3-9h4" },
-          { name: "Notes", color: "bg-[var(--cat-blue-soft)] text-[var(--cat-blue)]", path: "M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 18v-6h6M8 8h8M8 12h4" },
+          { name: "Notes", href: "/notes", color: "bg-[#ffcf99] text-[#603410]", path: "M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 18v-6h6M8 8h8M8 12h4" },
           { name: "Money", color: "bg-[var(--cat-orange-soft)] text-[var(--cat-orange)]", path: "M20 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15v12H5a2 2 0 0 1-2-2V6m17 6h-5v4h5" },
         ].map(app => {
           const icon = <>

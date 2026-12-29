@@ -429,3 +429,54 @@ export const taskMoves = pgTable("task_moves", {
   primaryKey({ columns: [t.taskId, t.fromDate, t.toDate] }),
   index("task_moves_to_idx").on(t.toDate),
 ]);
+
+export const noteFolders = pgTable("note_folders", {
+  userId: userId(),
+  id: uuid("id").defaultRandom().notNull(),
+  parentId: uuid("parent_id"),
+  name: text("name").notNull(),
+}, t => [
+  primaryKey({ columns: [t.userId, t.id] }),
+  foreignKey({ columns: [t.userId, t.parentId], foreignColumns: [t.userId, t.id] }),
+  uniqueIndex("note_folders_name_idx").on(t.userId, sql`coalesce("parent_id"::text, '')`, sql`lower("name")`),
+  check("note_folder_name", sql`char_length(btrim("name")) between 1 and 60`),
+  check("note_folder_parent", sql`"parent_id" <> "id"`),
+]);
+
+export const noteTags = pgTable("note_tags", {
+  userId: userId(),
+  id: uuid("id").defaultRandom().notNull(),
+  name: text("name").notNull(),
+}, t => [
+  primaryKey({ columns: [t.userId, t.id] }),
+  uniqueIndex("note_tags_name_idx").on(t.userId, sql`lower("name")`),
+  check("note_tag_name", sql`char_length(btrim("name")) between 1 and 60`),
+]);
+
+export const notes = pgTable("notes", {
+  userId: userId(),
+  id: uuid("id").defaultRandom().notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  folderId: uuid("folder_id"),
+  revision: integer("revision").notNull().default(1),
+  createdAt,
+  updatedAt,
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+}, t => [
+  primaryKey({ columns: [t.userId, t.id] }),
+  foreignKey({ columns: [t.userId, t.folderId], foreignColumns: [noteFolders.userId, noteFolders.id] }),
+  index("notes_active_idx").on(t.userId, t.updatedAt).where(sql`"deleted_at" is null`),
+  check("note_content", sql`char_length("title") <= 200 and char_length("body") <= 100000 and ("title" <> '' or "body" <> '')`),
+]);
+
+export const noteTagLinks = pgTable("note_tag_links", {
+  userId: userId(),
+  noteId: uuid("note_id").notNull(),
+  tagId: uuid("tag_id").notNull(),
+}, t => [
+  primaryKey({ columns: [t.userId, t.noteId, t.tagId] }),
+  foreignKey({ columns: [t.userId, t.noteId], foreignColumns: [notes.userId, notes.id] }).onDelete("cascade"),
+  foreignKey({ columns: [t.userId, t.tagId], foreignColumns: [noteTags.userId, noteTags.id] }).onDelete("cascade"),
+  index("note_tag_links_tag_idx").on(t.userId, t.tagId),
+]);
