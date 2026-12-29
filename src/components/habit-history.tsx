@@ -3,20 +3,24 @@
 import { useRef, useState, useTransition } from "react";
 import { ChevronLeft, ChevronRight, History, X } from "lucide-react";
 import { habitMonth } from "@/app/habits/actions";
+import type { getHabitEntries } from "@/lib/habit-entries";
+import type { getHabitReviews } from "@/lib/habit-review";
+import { historyRows } from "@/lib/habit-review-state";
 import type { getHabits } from "@/lib/habits";
 import { formatDayMonth, formatMonthLabel, formatTime } from "@/lib/i18n/format";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { shiftMonthKey } from "@/lib/ui-dates";
 import { EmptyState } from "./empty-state";
 
-export function HabitHistory({ habit, selected, today, entries }: {
+export function HabitHistory({ habit, selected, today, entries, reviews }: {
+  reviews: Awaited<ReturnType<typeof getHabitReviews>>;
   habit: Awaited<ReturnType<typeof getHabits>>["habits"][number];
-  selected: string; today: string; entries: Awaited<ReturnType<typeof habitMonth>>;
+  selected: string; today: string; entries: Awaited<ReturnType<typeof getHabitEntries>>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const m = useMessages();
   const locale = useLocale();
-  const [page, setPage] = useState<{ month: string; rows: typeof entries } | null>(null);
+  const [page, setPage] = useState<{ month: string; rows: Awaited<ReturnType<typeof habitMonth>> } | null>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState(false);
   const month = page?.month ?? selected.slice(0, 7);
@@ -36,7 +40,7 @@ export function HabitHistory({ habit, selected, today, entries }: {
   return <>
     <button type="button" className="row-toggle shrink-0 text-muted" aria-label={title} onClick={() => {
       const month = selected.slice(0, 7);
-      setPage({ month, rows: entries.filter(e => e.date.startsWith(month)) });
+      setPage({ month, rows: historyRows(entries, reviews, habit.id).filter(e => e.date.startsWith(month)) });
       setError(false);
       dialog.current?.showModal();
       dialog.current?.scrollTo(0, 0);
@@ -61,7 +65,7 @@ export function HabitHistory({ habit, selected, today, entries }: {
           return <li key={entry.id} className="py-3">
             <div className="flex justify-between gap-2 tabular-nums">
               <span className="text-muted">{formatDayMonth(entry.date, locale)} · {formatTime(entry.recordedAt, locale)}</span>
-              <strong className="text-right font-medium wrap-anywhere">{!n ? m.habitEntry.skipped : habit.measure === "check" ? m.habitManager.times(n) : n.toLocaleString(locale) + " " + unit}</strong>
+              <strong className="text-right font-medium wrap-anywhere">{entry.amount === null ? m.habitReview.confirmed : !n ? m.habitEntry.skipped : habit.measure === "check" ? m.habitManager.times(n) : n.toLocaleString(locale) + " " + unit}</strong>
             </div>
             {entry.note && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{entry.note}</p>}
           </li>;

@@ -1,6 +1,7 @@
 import { and, between, eq } from "drizzle-orm";
 import { db, type Tx } from "../db/index.ts";
 import { habitEntries as entries, habits } from "../db/schema.ts";
+import { getHabitReview } from "./habit-review.ts";
 import { isHabitDue } from "./habit-schedule.ts";
 import { timeToMinutes, vietnamInstant } from "./schedule.ts";
 import { localDate, localTimeMinutes, parseNotes, parseRequiredTime, parseFormData, parseRequiredDate, parseTaskId, ValidationError } from "./tasks.ts";
@@ -18,7 +19,7 @@ function invalid(): never {
   throw new ValidationError("formInvalid");
 }
 
-export async function writeHabitEntry(tx: Tx, userId: string, form: FormData): Promise<"missing" | void> {
+export async function writeHabitEntry(tx: Tx, userId: string, form: FormData): Promise<"missing" | "locked" | void> {
   const habitId = parseTaskId(parseFormData(form).get("habitId"));
   const date = parseRequiredDate(form.get("date"));
   const action = form.get("action");
@@ -26,6 +27,8 @@ export async function writeHabitEntry(tx: Tx, userId: string, form: FormData): P
   const [habit] = await tx.select().from(habits).where(and(eq(habits.id, habitId), eq(habits.userId, userId)));
   if (!habit) return "missing";
   if (habit.archivedAt || habit.pausedAt || !isHabitDue(habit, date)) invalid();
+
+  if (await getHabitReview(userId, date, tx)) return "locked";
 
   const day = and(eq(entries.habitId, habitId), eq(entries.date, date));
   if (action === "delete") {

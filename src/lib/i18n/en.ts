@@ -348,6 +348,14 @@ export const en = {
     signIn: "Sign in",
   },
   habits: { tracker: "Tracker", title: "Habits", insights: "Insights", empty: "No habits yet", noStats: "No insights yet", build: "Build", limit: "Limit" },
+  habitReview: {
+    reopenHint: "Reopening keeps notes and zeros as drafts. Review again before changing dates or leaving to save them.",
+    confirmed: "Confirmed 0",
+    close: "Review day", closed: "Reviewed", reopen: "Reopen", zero: "Confirm 0", missing: "Not logged",
+    met: "Met", missed: "Not met", within: "Within limit", exceeded: "Over limit", note: "End-of-day note",
+    changed: "Data has changed. Reload the page.", empty: "No habits scheduled for this day.",
+    locked: "This day is closed. Select the date and tap Reviewed to reopen it.",
+  },
   habitEntry: {
     future: "Log time cannot be in the future.",
     note: "Note", time: "Log time", manual: "Manual", stopwatch: "Stopwatch", countdown: "Countdown",

@@ -1,3 +1,5 @@
+import { HabitReview } from "@/components/habit-review";
+import { getHabitReviews } from "@/lib/habit-review";
 import { HabitManager } from "@/components/habit-manager";
 import { HabitTracker } from "@/components/habit-tracker";
 import { getHabitEntries } from "@/lib/habit-entries";
@@ -20,8 +22,8 @@ export default async function HabitsPage({ searchParams }: PageProps<"/habits">)
   const date = resolveActiveDate((await searchParams).date, today);
   const selected = date >= "1001-01-01" && date < "9999-01-01" ? date : today;
   const { from, to } = trackerRange(selected);
-  const [data, entries, m] = await Promise.all([
-    getHabits(user.id), getHabitEntries(user.id, from, to), getMessages(),
+  const [data, entries, reviews, m] = await Promise.all([
+    getHabits(user.id), getHabitEntries(user.id, from, to), getHabitReviews(user.id, from, to), getMessages(),
   ]);
   const active = data.habits.filter(habit => !habit.archivedAt && !habit.pausedAt);
   const labels = m.habits;
@@ -30,13 +32,15 @@ export default async function HabitsPage({ searchParams }: PageProps<"/habits">)
     <div className="min-h-dvh [--accent:var(--cat-violet)]">
       <AppRefresh serverToday={today} />
       <header className="border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
-        <h1 className="mx-auto flex min-h-14 max-w-xl items-center px-4">
-          <OrbitBrand app="Habits" label={m.launcher.apps} />
-        </h1>
+        <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between px-4">
+          <h1><OrbitBrand app="Habits" label={m.launcher.apps} /></h1>
+          <HabitReview key={selected} data={data} entries={entries} selected={selected} today={today}
+            review={reviews.find(r => r.date === selected) ?? null} />
+        </div>
       </header>
       <main className="mx-auto max-w-xl space-y-5 px-4 pt-4 pb-8">
         <PageTabs label="Orbit Habits" tabs={[
-          { id: "today", label: labels.tracker, content: <HabitTracker data={data} today={today} selected={selected} entries={entries} /> },
+          { id: "today", label: labels.tracker, content: <HabitTracker reviews={reviews} data={data} today={today} selected={selected} entries={entries} /> },
           { id: "habits", label: labels.title, content: <HabitManager data={data} /> },
           { id: "insights", label: labels.insights, content: active.length ? (
             <dl className="grid grid-cols-2 gap-3">

@@ -350,6 +350,14 @@ export const vi: Messages = {
     signIn: "Đăng nhập",
   },
   habits: { tracker: "Theo dõi", title: "Thói quen", insights: "Thống kê", empty: "Chưa có thói quen", noStats: "Chưa có dữ liệu thống kê", build: "Xây dựng", limit: "Hạn chế" },
+  habitReview: {
+    reopenHint: "Khi mở lại, ghi chú và các số 0 chỉ được giữ tạm. Chốt lại trước khi đổi ngày hoặc rời trang để lưu.",
+    confirmed: "Đã xác nhận 0",
+    close: "Chốt ngày", closed: "Đã chốt", reopen: "Mở lại", zero: "Xác nhận 0", missing: "Chưa ghi nhận",
+    met: "Đã đạt", missed: "Chưa đạt", within: "Trong giới hạn", exceeded: "Vượt giới hạn", note: "Ghi chú cuối ngày",
+    changed: "Dữ liệu đã thay đổi. Hãy tải lại trang.", empty: "Không có thói quen trong ngày này.",
+    locked: "Ngày đã chốt. Chọn ngày này rồi nhấn Đã chốt để mở lại.",
+  },
   habitEntry: {
     future: "Giờ ghi nhận không được ở tương lai.",
     note: "Ghi chú", time: "Giờ ghi nhận", manual: "Nhập tay", stopwatch: "Bấm giờ", countdown: "Đếm ngược",

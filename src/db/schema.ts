@@ -381,3 +381,12 @@ export const habitGoalHistory = pgTable("habit_goal_history", {
   ...habitGoal(),
   replacedAt: timestamp("replaced_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [index("habit_goal_replaced_idx").on(t.habitId, t.replacedAt)]);
+
+export const habitReviews = pgTable("habit_reviews", {
+  userId: userId(),
+  date: date("date").notNull(),
+  habitIds: uuid("habit_ids").array().notNull(),
+  zeroIds: uuid("zero_ids").array().notNull(),
+  note: text("note").notNull(),
+  closedAt: timestamp("closed_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.userId, t.date] })]);

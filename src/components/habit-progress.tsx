@@ -4,7 +4,8 @@ import { habitTotal, isHabitDue } from "@/lib/habit-schedule";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { formatDayMonth } from "@/lib/ui-dates";
 
-export function HabitProgress({ habit, date, entries }: {
+export function HabitProgress({ habit, date, entries, confirmedZero }: {
+  confirmedZero?: boolean;
   habit: Awaited<ReturnType<typeof getHabits>>["habits"][number];
   date: string;
   entries: Awaited<ReturnType<typeof getHabitEntries>>;
@@ -19,7 +20,7 @@ export function HabitProgress({ habit, date, entries }: {
   const unit = measure === "duration" ? m.minutes : habit.unit;
   const goal = measure === "check" ? m.times(target) : [target.toLocaleString(locale), unit].join(" ");
   const skipped = period === "day" && entries.some(e => e.date === date && Number(e.amount) === 0);
-  const blank = skipped || (limit && !total) || (period === "day" && !isHabitDue(habit, date));
+  const blank = skipped || (limit && !total && !confirmedZero) || (period === "day" && !isHabitDue(habit, date));
   const value = blank ? "–" : total.toLocaleString(locale);
   const caption = period === "day" ? formatDayMonth(date, locale) : m[period];
   return <>

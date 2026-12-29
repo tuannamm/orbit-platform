@@ -3,6 +3,7 @@ import { accountWrite, db, type Tx } from "../db/index.ts";
 import { habitEntries, habitGoalHistory, habitGroups, habits } from "../db/schema.ts";
 import { checkCategory, getCategories } from "./categories.ts";
 import { COLOR_KEYS } from "./category-colors.ts";
+import { writeHabitReview } from "./habit-review.ts";
 import { writeHabitEntry } from "./habit-entries.ts";
 import { formatLogError, parseCategoryId, parseDate, parseFormData, parseNotes, parseTaskId, ValidationError } from "./tasks.ts";
 
@@ -129,7 +130,7 @@ async function reorder(tx: Tx, table: typeof habits | typeof habitGroups, userId
 }
 
 export function createHabitActions(deps: { getUser: () => Promise<{ id: string } | null | undefined>; revalidate: () => void }) {
-  async function change(write: (tx: Tx, userId: string) => Promise<"missing" | "duplicate" | "locked" | void>): Promise<Result> {
+  async function change(write: (tx: Tx, userId: string) => Promise<"missing" | "duplicate" | "locked" | "stale" | void>): Promise<Result> {
     try {
       const user = await deps.getUser();
       if (!user) return { ok: false, error: "missing" };
@@ -145,6 +146,9 @@ export function createHabitActions(deps: { getUser: () => Promise<{ id: string }
   }
 
   return {
+    saveHabitReview(form: FormData) {
+      return change((tx, userId) => writeHabitReview(tx, userId, form));
+    },
     saveHabitEntry(form: FormData) {
       return change((tx, userId) => writeHabitEntry(tx, userId, form));
     },

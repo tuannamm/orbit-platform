@@ -10,14 +10,15 @@ import { formatShortTaskDate, formatTime } from "@/lib/i18n/format";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 
 type Props = {
+  review?: { zeroIds: string[] };
   habit: Awaited<ReturnType<typeof getHabits>>["habits"][number];
   entries: Awaited<ReturnType<typeof getHabitEntries>>;
   date: string;
   today: string;
 };
 
-export function HabitCell({ habit, entries, date, today }: Props) {
-  const { habitEntry: m, habitManager: labels, habitForm } = useMessages();
+export function HabitCell({ habit, entries, date, today, review }: Props) {
+  const { habitReview, habitEntry: m, habitManager: labels, habitForm } = useMessages();
   const locale = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const pressed = useRef(0);
@@ -33,7 +34,8 @@ export function HabitCell({ habit, entries, date, today }: Props) {
   const value = draft ?? String(step);
   const amount = Number(value.replace(",", "."));
   const check = habit.measure === "check";
-  const quick = check && !entries.length;
+  const zero = review?.zeroIds.includes(habit.id);
+  const quick = !review && check && !entries.length;
   const total = entries.reduce((sum, entry) => sum + Math.round(Number(entry.amount) * 1000), 0) / 1000;
   const skipped = entries.length > 0 && total === 0;
   const single = check && habit.period === "day" && habit.direction === "build" && Number(habit.target) === 1;
@@ -41,7 +43,7 @@ export function HabitCell({ habit, entries, date, today }: Props) {
   const day = formatShortTaskDate(date, today, locale);
   const number = (n: number) => n.toLocaleString(locale, { useGrouping: false });
   const description = (n: number) => check ? labels.times(n) : number(n) + " " + unit;
-  const title = [habit.name, day, skipped ? m.skipped : total ? description(total) : date <= today ? m.add : ""].filter(Boolean).join(" · ");
+  const title = [habit.name, day, skipped ? m.skipped : total || zero ? description(total) : review ? habitReview.closed : date <= today ? m.add : ""].filter(Boolean).join(" · ");
 
   useEffect(() => {
     if (open) dialog.current?.showModal();
@@ -52,7 +54,7 @@ export function HabitCell({ habit, entries, date, today }: Props) {
   }
 
   function save(action: "add" | "edit" | "delete" | "skip", id = "", measured?: number) {
-    if (pending || date > today) return;
+    if (review || pending || date > today) return;
     if (action !== "delete" && date === today && time > formatTime(new Date(), locale)) {
       setError(m.future);
       return;
@@ -82,7 +84,7 @@ export function HabitCell({ habit, entries, date, today }: Props) {
           dialog.current?.close();
           return;
         }
-        setError(result.error === "missing" ? labels.missing : labels.failed);
+        setError(result.error === "locked" ? habitReview.locked : result.error === "missing" ? labels.missing : labels.failed);
       } catch {
         setError(labels.failed);
       }
@@ -123,7 +125,7 @@ export function HabitCell({ habit, entries, date, today }: Props) {
         else setOpen(true);
       }}>
       {pending ? <LoaderCircle size={16} className="animate-spin" /> : skipped ? <Minus size={16} />
-        : !total ? date <= today && <Plus size={14} /> : single ? <Check size={18} />
+        : zero ? "0" : !total ? review ? "–" : date <= today && <Plus size={14} /> : single ? <Check size={18} />
         : <span className="max-w-full truncate">{number(total).length > 5 ? total.toLocaleString(locale, { notation: "compact", maximumSignificantDigits: 2 }) : number(total)}</span>}
     </button>
     {open && <dialog ref={dialog} aria-label={title}
@@ -138,7 +140,8 @@ export function HabitCell({ habit, entries, date, today }: Props) {
         <button type="button" className="row-toggle shrink-0" disabled={pending} aria-label={labels.close}
           onClick={() => dialog.current?.close()}><X size={18} /></button>
       </div>
-      {!skipped && (editing || !(single && total)) && <form onSubmit={event => {
+      {review && <p className="text-sm text-muted">{habitReview.locked}</p>}
+      {!review && !skipped && (editing || !(single && total)) && <form onSubmit={event => {
         event.preventDefault();
         if (!(event.nativeEvent as SubmitEvent).submitter) return;
         save(editing ? "edit" : "add", editing);
@@ -166,13 +169,13 @@ export function HabitCell({ habit, entries, date, today }: Props) {
             return <li key={entry.id} className="flex flex-wrap items-center gap-2 text-sm">
               <time className="text-muted tabular-nums">{time}</time>
               <span className="flex-1 wrap-anywhere">{skipped ? m.skipped : description(Number(entry.amount))}</span>
-              {!skipped && <button type="button" className="row-toggle" aria-label={m.edit + " " + time}
+              {!review && !skipped && <button type="button" className="row-toggle" aria-label={m.edit + " " + time}
                 disabled={pending} onClick={() => {
                   setNote(entry.note ?? ""); setTime(time); setEditing(entry.id); setValue(String(Number(entry.amount))); setError("");
                   requestAnimationFrame(() => dialog.current?.querySelector("input")?.focus());
                 }}><Pencil size={16} /></button>}
-              <button type="button" className="row-toggle text-danger" aria-label={labels.remove + " " + time}
-                disabled={pending} onClick={() => save("delete", entry.id)}><Trash2 size={16} /></button>
+              {!review && <button type="button" className="row-toggle text-danger" aria-label={labels.remove + " " + time}
+                disabled={pending} onClick={() => save("delete", entry.id)}><Trash2 size={16} /></button>}
               {entry.note && <p className="w-full pb-2 whitespace-pre-wrap wrap-anywhere">{entry.note}</p>}
             </li>;
           })}

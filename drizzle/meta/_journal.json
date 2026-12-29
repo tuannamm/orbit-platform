@@ -113,6 +113,13 @@
       "when": 1798512464055,
       "tag": "0015_habit_management",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798518336895,
+      "tag": "0016_habit_reviews",
+      "breakpoints": true
     }
   ]
 }

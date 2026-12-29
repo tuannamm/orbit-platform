@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { getHabitEntries } from "@/lib/habit-entries";
+import type { getHabitReviews } from "@/lib/habit-review";
 import type { getHabits } from "@/lib/habits";
 import { isHabitDue } from "@/lib/habit-schedule";
 import { calendarHeading, formatCalendarDayHeading, formatFullDateAria } from "@/lib/i18n/format";
@@ -18,7 +19,8 @@ import { HabitProgress } from "./habit-progress";
 
 const viewKey = "orbit:habits:view";
 
-export function HabitTracker({ data, today, selected, entries }: {
+export function HabitTracker({ data, today, selected, entries, reviews }: {
+  reviews: Awaited<ReturnType<typeof getHabitReviews>>;
   data: Awaited<ReturnType<typeof getHabits>>;
   today: string;
   selected: string;
@@ -46,6 +48,7 @@ export function HabitTracker({ data, today, selected, entries }: {
   const monday = nextMondayIso(selected);
   const week = m.dates.pickerWeekdays.map((_, i) => addDaysIso(monday, i - 7));
   const dates = weekly ? week : [selected];
+  const closed = new Map(reviews.map(r => [r.date, r]));
   const active = data.habits.filter(h => !h.pausedAt && !h.archivedAt && dates.some(date => isHabitDue(h, date)));
   const groups = [...data.groups, { id: null, name: m.habitManager.ungrouped }];
   const byHabit = new Map<string, typeof entries>();
@@ -86,12 +89,12 @@ export function HabitTracker({ data, today, selected, entries }: {
       <button type="button" aria-label={m.calendarView.nextRange} className="grid size-11 cursor-pointer place-items-center" onClick={() => shift(1)}><ChevronRight size={20} /></button>
     </div>
     <div className="sticky top-0 z-10 grid grid-cols-7 border-b border-line bg-bg py-2">
-      {week.map((date, i) => <button type="button" key={date} aria-label={formatFullDateAria(date, today, undefined, false, locale)}
+      {week.map((date, i) => <button type="button" key={date} aria-label={formatFullDateAria(date, today, undefined, false, locale) + (closed.has(date) ? " · " + m.habitReview.closed : "")}
         aria-current={date === today ? "date" : undefined} aria-pressed={selected === date} onClick={() => go(date)}
         className="mx-auto w-full max-w-11 cursor-pointer rounded-xl py-1 text-muted aria-[current=date]:text-accent aria-pressed:bg-[var(--cat-violet-soft)] aria-pressed:text-accent">
         <span className="block text-xs">{m.dates.pickerWeekdays[i]}</span>
         <time dateTime={date} className="block font-semibold tabular-nums">{Number(date.slice(-2))}</time>
-        <span className={`mx-auto block size-1 rounded-full ${date === today ? "bg-accent" : ""}`} />
+        <span className={`mx-auto block size-1 rounded-full ${closed.has(date) ? "bg-accent w-3" : date === today ? "bg-accent" : ""}`} />
       </button>)}
     </div>
     {!active.length && <EmptyState label={m.habits.empty} />}
@@ -110,15 +113,15 @@ export function HabitTracker({ data, today, selected, entries }: {
               <HabitIcon icon={habit.icon} color={habit.color} />
               <div className="min-w-0 flex-1 space-y-1">
                 <h3 className="font-medium wrap-anywhere">{habit.name}</h3>
-                <HabitProgress habit={habit} date={selected} entries={byHabit.get(habit.id) ?? []} />
+                <HabitProgress confirmedZero={closed.get(selected)?.zeroIds.includes(habit.id)} habit={habit} date={selected} entries={byHabit.get(habit.id) ?? []} />
               </div>
-              <HabitHistory habit={habit} today={today} selected={selected} entries={byHabit.get(habit.id) ?? []} />
-              {!weekly && <HabitCell key={selected} habit={habit} date={selected} today={today}
+              <HabitHistory reviews={reviews} habit={habit} today={today} selected={selected} entries={byHabit.get(habit.id) ?? []} />
+              {!weekly && <HabitCell review={closed.get(selected)} key={selected} habit={habit} date={selected} today={today}
                 entries={byHabit.get(habit.id)?.filter(e => e.date === selected) ?? []} />}
             </div>
             {weekly && <div className="mt-3 grid grid-cols-7 place-items-center">
               {week.map(date => isHabitDue(habit, date)
-                ? <HabitCell key={date} habit={habit} date={date} today={today}
+                ? <HabitCell review={closed.get(date)} key={date} habit={habit} date={date} today={today}
                   entries={byHabit.get(habit.id)?.filter(e => e.date === date) ?? []} />
                 : <span key={date} aria-hidden className="h-px w-2 bg-line" />)}
             </div>}
