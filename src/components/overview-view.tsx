@@ -8,32 +8,25 @@ import { ProjectLabel } from "./project-label";
 import { ChecklistMark } from "./checklist";
 import { TaskFilesMark } from "./task-files";
 import Link from "next/link";
-import type { Category } from "@/lib/categories";
-import { topCategories, type Overview } from "@/lib/overview";
-import { formatCompactDate, formatDuration, formatHours, formatScheduledDuration, formatDateCompact, formatTime } from "@/lib/i18n/format";
+import type { Overview } from "@/lib/overview";
+import { formatCompactDate, formatDuration, formatHours, formatDateCompact, formatTime } from "@/lib/i18n/format";
 import { OverviewAddEvent } from "./overview-add-event";
 
 const dayHref = (date: string) => `/plan?date=${date}`;
 const linkClass = "inline-flex min-h-11 items-center rounded text-sm font-medium text-accent hover:underline";
 const surface = "rounded-xl border border-line bg-surface";
 
-export async function OverviewView({ data, categories }: { data: Overview; categories: Category[] }) {
+export async function OverviewView({ data }: { data: Overview }) {
   const m = await getMessages();
   const locale = await getLocale();
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   const dayLabel = (date: string) => formatCompactDate(date, locale, data.today);
   const { attention, week } = data;
-  const categoryRows = topCategories(week.minutesByCategory).map((row) => {
-    const category = categories.find((category) => category.id === row.categoryId);
-    const name = row.categoryId === "other" ? m.overviewView.other : category?.name ?? m.overviewView.uncategorized;
-    return { ...row, name, color: category?.color ?? "slate" };
-  });
-  const categoryMax = Math.max(1, ...categoryRows.map((row) => row.totalMinutes));
   const loadMax = Math.max(4, ...data.load.map(day => Math.ceil(day.minutes / 120))) * 120;
   const hasLoad = data.load.some(day => day.taskCount > 0 || day.minutes > 0);
   const attentionCount = attention.overdueCount + attention.oldInboxCount + attention.quietProjects.length;
   const hasAttention = attentionCount > 0;
-  const isEmpty = !data.projects.length && !data.courses.length && !data.next && !data.openToday && !data.doneToday && !data.overlapsToday && !data.upcoming.length && !hasLoad && !week.totalTasks && !categoryRows.length && !hasAttention;
+  const isEmpty = !data.projects.length && !data.courses.length && !data.next && !data.openToday && !data.doneToday && !data.overlapsToday && !data.upcoming.length && !hasLoad && !week.totalTasks && !hasAttention;
   const calendarHref = `/calendar?view=week&date=${data.today}`;
   const current = week.from <= data.today && week.to >= data.today;
   const weekRatio = week.totalTasks ? week.doneTasks / week.totalTasks : 0;
@@ -86,18 +79,6 @@ export async function OverviewView({ data, categories }: { data: Overview; categ
         {week.from <= moveTrackingStart && <p className="mt-1 text-xs text-muted">
           {m.overviewView.moveTracking(formatDateCompact(moveTrackingStart, data.today, locale))}
         </p>}
-        {categoryRows.length > 0 && <details className="mt-3 border-t border-line">
-          <summary className="cursor-pointer pt-3 text-sm font-semibold">{m.overviewView.timeByCategory}</summary>
-          <p className="mt-1 text-xs leading-relaxed text-muted">{m.overviewView.estimatedTimeHint}</p>
-          <ul className="mt-3 space-y-1">
-            {categoryRows.map((row) => <li key={row.categoryId ?? "uncategorized"}>
-              <Link href={weekHref} aria-label={m.overviewView.categoryTime(row.name, formatScheduledDuration(row.doneMinutes, locale, "long"), formatScheduledDuration(row.totalMinutes, locale, "long"))} className="block rounded py-2 hover:bg-surface-2 active:bg-surface-2">
-                <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 line-clamp-2 wrap-anywhere">{row.name}</span><span className="shrink-0 whitespace-nowrap tabular-nums">{formatScheduledDuration(row.doneMinutes, locale)} <span className="text-muted">/ {formatScheduledDuration(row.totalMinutes, locale)}</span></span></span>
-                <span aria-hidden="true" className="mt-2 block h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full overflow-hidden rounded-full" style={{ backgroundColor: `color-mix(in srgb, var(--cat-${row.color}) 40%, transparent)`, width: `${row.totalMinutes / categoryMax * 100}%` }}><span className="block h-full" style={{ backgroundColor: `var(--cat-${row.color})`, width: `${row.doneMinutes / row.totalMinutes * 100}%` }} /></span></span>
-              </Link>
-            </li>)}
-          </ul>
-        </details>}
       </section>
       {isEmpty ? (
         <section className={`${surface} p-4 sm:p-5`} aria-labelledby="overview-welcome">

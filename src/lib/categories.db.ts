@@ -452,3 +452,18 @@ test("delay details group moves by original day and keep moved-out tasks in the 
   assert.deepEqual(week.ranked.map(row => [row.id, row.history.length]), [[one.id, 3], [two.id, 1]]);
   assert.deepEqual(week.overdue.map(row => row.id), [late.id]);
 });
+
+test("returning a task to today cancels the postponement and its weekly history", async t => {
+  const { a } = await setup(t);
+  const now = new Date("2025-01-01T03:00:00Z");
+  const today = "2025-01-01";
+  const [task] = await db.insert(tasks).values({ userId: a, title: "x", plannedDate: today }).returning({ id: tasks.id });
+  const move = (plannedDate: string) => db.update(tasks).set({ plannedDate }).where(eq(tasks.id, task.id));
+  const before = (await getOverview(a, now)).week;
+  for (const date of ["2025-01-02", "2025-01-06"]) {
+    await move(date);
+    assert.equal((await getOverview(a, now)).week.occurrences, 1);
+    await move(today);
+    assert.deepEqual((await getOverview(a, now)).week, before);
+  }
+});
