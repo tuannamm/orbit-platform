@@ -11,6 +11,8 @@ export type NotesFilter = { kind: "all" | "inbox" } | { kind: "folder" | "tag"; 
 export type NotesChange =
   | { kind: "clearSamples"; id?: never }
   | { kind: "note"; id?: string; revision: number; title: string; body: string; document?: JSONContent | null; folderId: string | null; tagIds: string[] }
+  | { kind: "moveNote"; id: string; revision: number; folderId: string | null }
+  | { kind: "moveFolder"; id: string; parentId: string | null }
   | { kind: "deleteNote"; id: string; revision: number }
   | { kind: "folder"; id?: string; name: string; parentId: string | null }
   | { kind: "tag"; id?: string; name: string }

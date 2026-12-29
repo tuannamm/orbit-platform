@@ -10,6 +10,7 @@ import type { Note, NotesData } from "@/lib/notes-types";
 import { DatePickerField } from "./date-picker";
 import { EmptyState } from "./empty-state";
 import { useSwipeLeft } from "./use-swipe-left";
+import type { StartMove } from "./notes-drag";
 import { folderTree } from "./notes-organizer";
 
 function highlight(parts: SearchPart[]) {
@@ -42,8 +43,8 @@ function NoteRow({ children, pending, onRemove, title }: {
   </li>;
 }
 
-export function NotesSearch({ account, data, pending, heading, onMore, onSelect, onRemove, selectedId }: {
-  account: string; data: NotesData; pending: boolean; selectedId?: string;
+export function NotesSearch({ account, data, pending, heading, onMore, onSelect, onRemove, selectedId, startMove }: {
+  startMove: StartMove; account: string; data: NotesData; pending: boolean; selectedId?: string;
   heading?: string; onRemove: (note: Note) => void; onMore: () => void; onSelect: (id: string) => void;
 }) {
   const { notes: m, journal, errors } = useMessages();
@@ -159,6 +160,7 @@ export function NotesSearch({ account, data, pending, heading, onMore, onSelect,
           return <NoteRow key={note.id} pending={pending} onRemove={() => onRemove(note)} title={note.title || m.untitled}>
             <button type="button" disabled={pending} aria-current={selectedId === note.id || undefined}
               className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 [@media(hover:hover)]:pr-12 lg:aria-current:bg-cat-orange-soft"
+              onPointerDown={e => startMove(e, note)} onContextMenu={e => e.preventDefault()}
               onClick={() => onSelect(note.id)}
               onKeyDown={e => {
                 if (e.key === "Delete") { e.preventDefault(); if (!e.repeat) onRemove(note); return; }

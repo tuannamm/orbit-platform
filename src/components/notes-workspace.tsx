@@ -7,7 +7,8 @@ import { Backlinks, NotesGraph } from "./notes-links";
 import { NotesSearch } from "./notes-search";
 import { NotesEditor } from "./notes-editor";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Files, Folders, Plus, Tags, X, Check, LoaderCircle } from "lucide-react";
+import { useNotesDrag } from "./notes-drag";
+import { Folder, ChevronDown, ChevronRight, ChevronLeft, Files, Folders, Plus, Tags, X, Check, LoaderCircle } from "lucide-react";
 import { useMessages } from "@/lib/i18n/provider";
 import type { Note, NotesChange, NotesData, NotesFilter, NotesResult } from "@/lib/notes-types";
 import { NotesOrganizer, folderTree } from "./notes-organizer";
@@ -45,7 +46,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   const [status, setStatus] = useState<"saved" | "saving" | "unsaved" | null>(null);
   const savedNote = useRef<Note | null>(null);
   const tagDialog = useRef<HTMLDialogElement>(null);
-  const [deleteError, setDeleteError] = useState("");
+  const [actionError, setActionError] = useState("");
   const latest = useRef<Note | null>(null);
   const flight = useRef<Promise<boolean> | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -63,6 +64,41 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   };
   const note = draft ?? original;
   const dirty = !!draft;
+  const location = folders.find(f => f.id === note.folderId);
+  const parent = folders.find(f => f.id === location?.parentId);
+  const { start, drag, preview } = useNotesDrag(async (source, destination) => {
+    if (pending || dirty || flight.current) return;
+    const isNote = "revision" in source;
+    if ((isNote ? source.folderId : source.parentId) === destination) return;
+    setActionError("");
+    setPending(true);
+    try {
+      const result = await changeAction(isNote
+        ? { kind: "moveNote", id: source.id, revision: source.revision, folderId: destination }
+        : { kind: "moveFolder", id: source.id, parentId: destination });
+      if ("error" in result) return setActionError(m.errors[result.error]);
+      if (!("data" in result)) return;
+      if (!isNote) {
+        setData(prev => ({ ...prev, folders: result.data.folders }));
+        return;
+      }
+      const moved = { ...source, revision: source.revision + 1, folderId: destination, sample: false };
+      if (savedNote.current?.id === source.id) {
+        savedNote.current = { ...savedNote.current, revision: moved.revision, folderId: destination, sample: false };
+        setCurrent(savedNote.current);
+      }
+      setData(prev => {
+        const rows = prev.notes.map(row => row.id === moved.id ? moved : row).filter(row => matches(row, filter));
+        const added = !matches(source, filter) && matches(moved, filter);
+        return { ...prev, notes: added ? [moved, ...rows] : rows, hasSamples: result.data.hasSamples,
+          total: (prev.total ?? prev.notes.length) + Number(matches(moved, filter)) - Number(matches(source, filter)) };
+      });
+    } catch {
+      setActionError(m.errors.failed);
+    } finally {
+      setPending(false);
+    }
+  });
   // Text-only edits should not rescan all notes for backlinks.
   const outgoingIds = useMemo(() => {
     const ids = new Set<string>();
@@ -184,7 +220,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
 
   async function select(id: string | null, next?: NotesFilter, navigation?: "follow" | "back") {
     if (!await leave()) return;
-    setDeleteError("");
+    setActionError("");
     setError("");
     setStatus(null);
     setLoadError(false);
@@ -241,15 +277,15 @@ export function NotesWorkspace({ initial, changeAction, account }: {
 
   async function remove(target: Note) {
     if (pending || !window.confirm(m.confirmDelete + "\n" + (target.title || m.untitled))) return;
-    setDeleteError("");
+    setActionError("");
     setPending(true);
     try {
       const active = target.id === savedNote.current?.id;
       if (active && !await save()) return;
       const revision = active && savedNote.current ? savedNote.current.revision : target.revision;
       const result = await changeAction({ kind: "deleteNote", id: target.id, revision });
-      if ("error" in result) return setDeleteError(m.errors[result.error]);
-      if (!("data" in result)) return setDeleteError(m.errors.failed);
+      if ("error" in result) return setActionError(m.errors[result.error]);
+      if (!("data" in result)) return setActionError(m.errors.failed);
       setData(prev => ({
         ...prev, hasSamples: result.data.hasSamples,
         notes: prev.notes.filter(row => row.id !== target.id),
@@ -266,7 +302,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
         setMobile("list");
       } else if (savedNote.current) setRetry(n => n + 1);
     } catch {
-      setDeleteError(m.errors.failed);
+      setActionError(m.errors.failed);
     } finally {
       setPending(false);
     }
@@ -305,17 +341,20 @@ export function NotesWorkspace({ initial, changeAction, account }: {
         <Plus size={20} /><span className="hidden lg:inline">{m.newNote}</span>
       </button>
     </header>
-    {deleteError && <p role="alert" className="text-sm text-danger">{deleteError}</p>}
+    {actionError && <p role="alert" className="text-sm text-danger">{actionError}</p>}
     {loadError && <p role="alert" className="text-sm text-danger">{errors.load}</p>}
 
     <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-3 py-3 lg:grid-cols-[14rem_minmax(16rem,1fr)_minmax(0,1.9fr)]">
-      <aside className={`min-w-0 overflow-y-auto p-3 ${mobile !== "organize" ? "max-lg:hidden" : ""}`}>
-        <NotesOrganizer data={data} filter={filter} pending={pending || dirty}
+      {preview}
+      <aside className={`min-w-0 overflow-y-auto p-3 ${mobile === "organize" ? "" : drag
+        ? "max-lg:fixed max-lg:inset-x-2 max-lg:z-40 max-lg:h-[45dvh] max-lg:rounded-2xl max-lg:border max-lg:border-line max-lg:bg-surface max-lg:shadow-xl " + (drag.top ? "top-3" : "bottom-3")
+        : "max-lg:hidden"}`}>
+        <NotesOrganizer moving={drag?.source} startMove={start} data={data} filter={filter} pending={pending || dirty}
           onChange={change} onFilter={next => select(null, next)} />
       </aside>
 
       <div className={mobile === "list" ? "contents" : "hidden lg:contents"}>
-        <NotesSearch key={listKey} account={account} data={data} pending={pending} selectedId={note.id}
+        <NotesSearch startMove={dirty ? () => {} : start} key={listKey} account={account} data={data} pending={pending} selectedId={note.id}
           heading={heading} onSelect={select} onRemove={remove} onMore={more} />
       </div>
 
@@ -345,12 +384,22 @@ export function NotesWorkspace({ initial, changeAction, account }: {
           {dirty && <button className="button button-primary" disabled={pending || status === "saving"}>{m.retry}</button>}
         </p>}
         {(!!folders.length || !!data.tags.length) && <div className="flex shrink-0 items-center gap-2 pt-2">
-          {!!folders.length && <select aria-label={m.folder} className="field min-w-0 flex-1" disabled={pending}
-            value={note.folderId ?? ""} onChange={event => edit({ folderId: event.target.value || null })}>
-            <option value="">{m.inbox}</option>
-            {folders.map(f => <option key={f.id} value={f.id}>{f.path}</option>)}
-          </select>}
-          {!!data.tags.length && <button type="button" className="button shrink-0 gap-1.5 text-sm" title={m.tags}
+          {!!folders.length && <label title={location?.path ?? m.inbox}
+            className="relative flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg px-1.5 text-sm hover:bg-surface-2 focus-within:ring-2 focus-within:ring-accent">
+            <Folder size={16} className="shrink-0 text-accent" />
+            {parent && <>
+              <span className="max-w-[40%] truncate text-muted">{parent.parentId ? "… " : ""}{parent.name}</span>
+              <ChevronRight size={13} className="shrink-0 text-muted" />
+            </>}
+            <span className="truncate font-medium">{location?.name ?? m.inbox}</span>
+            <ChevronDown size={14} className="shrink-0 text-muted" />
+            <select aria-label={m.folder} className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0" disabled={pending}
+              value={note.folderId ?? ""} onChange={event => edit({ folderId: event.target.value || null })}>
+              <option value="">{m.inbox}</option>
+              {folders.map(f => <option key={f.id} value={f.id}>{f.path}</option>)}
+            </select>
+          </label>}
+          {!!data.tags.length && <button type="button" className="row-toggle ml-auto shrink-0 gap-1.5 text-sm text-muted" title={m.tags}
             aria-label={m.tags} aria-haspopup="dialog" disabled={pending} onClick={() => tagDialog.current?.showModal()}>
             <Tags size={17} />{note.tagIds.length || null}
           </button>}

@@ -63,10 +63,14 @@ export function parseNotesChange(input: unknown): NotesChange | null {
     case "deleteFolder":
     case "deleteTag":
       return id ? { kind, id } : null;
+    case "moveFolder":
+      return id && (parentId === null || uuid(parentId)) ? { kind, id, parentId } : null;
+    case "moveNote":
     case "note":
     case "deleteNote":
       if (typeof revision !== "number" || !Number.isSafeInteger(revision) || (id ? revision < 1 : revision !== 0)) return null;
       if (kind === "deleteNote") return id ? { kind, id, revision } : null;
+      if (kind === "moveNote") return id && (folderId === null || uuid(folderId)) ? { kind, id, revision, folderId } : null;
       if (!text(title, 200) || !text(body, 100000) || (!title.trim() && !body.trim())) return null;
       if (folderId !== null && !uuid(folderId)) return null;
       if (!Array.isArray(tagIds) || tagIds.length > 100 || !tagIds.every(uuid) || new Set(tagIds).size !== tagIds.length) return null;

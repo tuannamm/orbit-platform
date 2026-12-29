@@ -145,18 +145,24 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
     }
     return { id: "" };
   }
-  if (change.kind === "note" || change.kind === "deleteNote") {
+  if (change.kind === "moveNote" || change.kind === "note" || change.kind === "deleteNote") {
     const current = and(ownNote, eq(notes.revision, change.revision), isNull(notes.deletedAt));
     if (change.kind === "deleteNote") {
       const [removed] = await tx.update(notes).set({ deletedAt: new Date() })
         .where(and(current, eq(notes.id, change.id))).returning({ id: notes.id });
       return removed ?? conflict;
     }
-    const { title, body, folderId, tagIds } = change;
+    const { folderId } = change;
     if (folderId) {
       const [folder] = await tx.select({ id: folders.id }).from(folders).where(and(ownFolder, eq(folders.id, folderId)));
       if (!folder) return { error: "invalid" };
     }
+    if (change.kind === "moveNote") {
+      const [moved] = await tx.update(notes).set({ folderId, revision: change.revision + 1, sample: false })
+        .where(and(current, eq(notes.id, change.id))).returning({ id: notes.id });
+      return moved ?? conflict;
+    }
+    const { title, body, tagIds } = change;
     if (tagIds.length) {
       const valid = await tx.select({ id: tags.id }).from(tags).where(and(ownTag, inArray(tags.id, tagIds)));
       if (valid.length !== tagIds.length) return { error: "invalid" };
@@ -173,8 +179,8 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
     if (tagIds.length) await tx.insert(links).values(tagIds.map(tagId => ({ userId, noteId: saved.id, tagId })));
     return { id: saved.id, saved: { ...saved, createdAt: saved.createdAt.toISOString(), updatedAt: saved.updatedAt.toISOString() } };
   }
-  if (change.kind === "folder") {
-    const { name, parentId } = change;
+  if (change.kind === "folder" || change.kind === "moveFolder") {
+    const { parentId } = change;
     if (parentId) {
       const tree = await tx.select({ id: folders.id, parent: folders.parentId }).from(folders).where(ownFolder);
       const parents = new Map(tree.map(row => [row.id, row.parent]));
@@ -183,6 +189,12 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
         if (parent === id?.toLowerCase()) return { error: "cycle" };
       }
     }
+    if (change.kind === "moveFolder") {
+      const [moved] = await tx.update(folders).set({ parentId, sample: false })
+        .where(and(ownFolder, eq(folders.id, change.id))).returning({ id: folders.id });
+      return moved ?? conflict;
+    }
+    const { name } = change;
     const [folder] = id
       ? await tx.update(folders).set({ name, parentId, sample: false }).where(and(ownFolder, eq(folders.id, id))).returning({ id: folders.id })
       : await tx.insert(folders).values({ userId, name, parentId }).returning({ id: folders.id });

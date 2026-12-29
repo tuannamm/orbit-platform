@@ -176,3 +176,18 @@ test("WikiLinks resolve active notes by account and ID, once per direction", asy
   assert.deepEqual(await readNoteLinks("a", source.id), { incoming: [], outgoing: [] });
   assert.deepEqual(await noteSuggestions("a", "duong", source.id), []);
 });
+
+test("moving notes preserves full content and rejects stale, foreign and cyclic moves", async () => {
+  const parent = await save({ kind: "folder", name: "Destination", parentId: null });
+  const child = await save({ kind: "folder", name: "Source", parentId: null });
+  const body = "long text ".repeat(100);
+  const item = await save({ ...note, body });
+  const move = { kind: "moveNote", id: item.id, revision: 1, folderId: child.id } as const;
+  await save(move);
+  assert.equal((await readNote("a", item.id))?.body, body);
+  assert.equal((await readNote("a", item.id))?.folderId, child.id);
+  assert.deepEqual(await editNotes("a", { ...move, folderId: null }), { error: "conflict" });
+  assert.deepEqual(await editNotes("b", { ...move, revision: 2, folderId: null }), { error: "conflict" });
+  await save({ kind: "moveFolder", id: child.id, parentId: parent.id });
+  assert.deepEqual(await editNotes("a", { kind: "moveFolder", id: parent.id, parentId: child.id }), { error: "cycle" });
+});

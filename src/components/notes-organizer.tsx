@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Ellipsis, Files, Folder, Hash, Inbox, Plus, Trash2 } from "lucide-react";
+import type { Source, StartMove } from "./notes-drag";
 import { useMessages } from "@/lib/i18n/provider";
 import type { NoteFolder, NotesChange, NotesData, NotesFilter, NotesResult } from "@/lib/notes-types";
 
@@ -27,8 +28,8 @@ export function folderTree(folders: NoteFolder[], exclude?: string) {
 
 type Editor = { kind: "folder" | "tag"; id?: string; name: string; parentId?: string | null };
 
-export function NotesOrganizer({ data, filter, onFilter, onChange, pending }: {
-  data: NotesData; filter: NotesFilter; onFilter: (filter: NotesFilter) => void;
+export function NotesOrganizer({ data, filter, onFilter, onChange, pending, moving, startMove }: {
+  moving?: Source; startMove: StartMove; data: NotesData; filter: NotesFilter; onFilter: (filter: NotesFilter) => void;
   onChange: (change: NotesChange) => Promise<NotesResult>; pending: boolean;
 }) {
   const m = useMessages().notes;
@@ -62,7 +63,9 @@ export function NotesOrganizer({ data, filter, onFilter, onChange, pending }: {
     else dialog.current?.close();
   }
 
-  const row = "flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm enabled:hover:bg-surface-2 disabled:cursor-default disabled:opacity-60 aria-pressed:bg-cat-orange-soft aria-pressed:font-medium aria-pressed:text-cat-orange";
+  const movingFolder = moving && "parentId" in moving ? moving : null;
+  const allowed = movingFolder && new Set(folderTree(data.folders, movingFolder.id).map(f => f.id));
+  const row = "select-none [-webkit-touch-callout:none] data-over:ring-2 data-over:ring-cat-orange data-over:bg-cat-orange-soft flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm enabled:hover:bg-surface-2 disabled:cursor-default disabled:opacity-60 aria-pressed:bg-cat-orange-soft aria-pressed:font-medium aria-pressed:text-cat-orange";
   const title = editor?.kind === "folder"
     ? deleting ? m.confirmFolder : editor.id ? m.editFolder : m.newFolder
     : deleting ? m.confirmTag : editor?.id ? m.editTag : m.newTag;
@@ -70,9 +73,9 @@ export function NotesOrganizer({ data, filter, onFilter, onChange, pending }: {
   return <>
     {(["all", "inbox"] as const).map(kind => {
       const Icon = kind === "all" ? Files : Inbox;
-      return <button key={kind} type="button" className={row + " w-full"} aria-pressed={filter.kind === kind}
+      return <button data-drop={kind === (movingFolder ? "all" : "inbox") ? "" : undefined} key={kind} type="button" className={row + " w-full"} aria-pressed={filter.kind === kind}
         disabled={pending} onClick={() => onFilter({ kind })}>
-        <Icon size={17} aria-hidden="true" />{m[kind]}
+        <Icon size={17} aria-hidden="true" />{movingFolder && kind === "all" ? m.root : m[kind]}
       </button>;
     })}
     {(["folder", "tag"] as const).map(kind => {
@@ -80,7 +83,7 @@ export function NotesOrganizer({ data, filter, onFilter, onChange, pending }: {
       const Icon = folder ? Folder : Hash;
       const add = folder ? m.newFolder : m.newTag;
       const edit = folder ? m.editFolder : m.editTag;
-      const items = folder ? folderTree(data.folders) : data.tags.map(tag => ({ ...tag, path: tag.name, depth: 0 }));
+      const items = folder ? folderTree(data.folders) : data.tags.map(tag => ({ ...tag, path: tag.name, depth: 0, parentId: null }));
       return <section key={kind} className="mt-3 border-t border-line pt-1">
         <div className="flex items-center justify-between pl-2">
           <h2 className="text-sm font-semibold text-muted">{folder ? m.folders : m.tags}</h2>
@@ -90,8 +93,10 @@ export function NotesOrganizer({ data, filter, onFilter, onChange, pending }: {
           </button>
         </div>
         {items.map(item => {
-          return <div key={item.id} className="flex items-center">
+          const source = folder ? item : undefined;
+          return <div key={item.id} className="flex items-center rounded-lg data-over:ring-2 data-over:ring-cat-orange data-over:bg-cat-orange-soft" data-drop={folder && (!allowed || allowed.has(item.id)) ? item.id : undefined}>
             <button type="button" className={row} title={item.path} aria-label={item.path} disabled={pending}
+              onPointerDown={e => source && startMove(e, source)} onContextMenu={e => { if (source) e.preventDefault(); }}
               style={{ paddingLeft: 8 + Math.min(item.depth, 5) * 12 }}
               aria-pressed={filter.kind === kind && filter.id === item.id} onClick={() => onFilter({ kind, id: item.id })}>
               <Icon size={16} className="shrink-0 text-muted" aria-hidden="true" />
