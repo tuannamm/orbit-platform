@@ -1,4 +1,20 @@
 export const en = {
+  journal: {
+    prompt: "How was your day?",
+    past: "Write about this day…",
+    saved: "Saved",
+    saving: "Saving…",
+    retry: "Unsaved. Retry",
+    conflict: "This entry changed elsewhere. Copy your edits before reloading.",
+    load: "Could not open that day.",
+    add: "Add photo",
+    photo: "Journal photo",
+    remove: "Remove photo",
+    confirm: "Remove this photo from your journal?",
+    error: "Could not process the photo. Please try again.",
+    limit: "Up to 10 photos per day.",
+    uploading: "Processing photo…",
+  },
   overlapWarning: {
     title: "Overlap",
     travelIncluded: "Travel is included.",

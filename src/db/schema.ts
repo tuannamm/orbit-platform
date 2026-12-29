@@ -407,3 +407,11 @@ export const habitReflections = pgTable("habit_reflections", {
   primaryKey({ columns: [t.userId, t.period, t.start] }),
   check("habit_reflection_period", sql`"period" in ('week', 'month')`),
 ]);
+
+export const journalEntries = pgTable("journal_entries", {
+  userId: userId(),
+  day: date("day").notNull(),
+  body: text("body").notNull().default(""),
+  revision: integer("revision").notNull().default(0),
+  photos: jsonb("photos").$type<string[]>().notNull().default([]),
+}, t => [primaryKey({ columns: [t.userId, t.day] })]);

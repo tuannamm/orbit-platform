@@ -1,6 +1,7 @@
 import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lt, max, ne, or, sql } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
-import { events, taskFiles, tasks, type TaskFile } from "../db/schema.ts";
+import { photoKey } from "./journal.ts";
+import { events, journalEntries, taskFiles, tasks, type TaskFile } from "../db/schema.ts";
 import {
   DOCX_MIME,
   TASK_FILES_LIMIT,
@@ -744,6 +745,9 @@ export async function purgeOrphanObjects(options: {
     .select({ userId: taskFiles.userId, taskId: taskFiles.taskId, id: taskFiles.id })
     .from(taskFiles);
   const known = new Set(dbRows.map((row) => objectKey(row.userId, row.taskId, row.id)));
+
+  const journals = await db.select({ photos: journalEntries.photos }).from(journalEntries);
+  for (const { photos } of journals) for (const id of photos) known.add(photoKey(id));
 
   for (const item of listed) {
     if (known.has(item.key)) continue;

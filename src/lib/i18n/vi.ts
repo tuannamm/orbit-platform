@@ -1,6 +1,22 @@
 import type { Messages } from "./en.ts";
 
 export const vi: Messages = {
+  journal: {
+    prompt: "Hôm nay của bạn thế nào?",
+    past: "Viết nhật ký…",
+    saved: "Đã lưu",
+    saving: "Đang lưu…",
+    retry: "Chưa lưu. Thử lại",
+    conflict: "Bài đã thay đổi ở nơi khác. Hãy sao chép phần vừa viết trước khi tải lại.",
+    load: "Không tải được ngày đã chọn.",
+    add: "Thêm ảnh",
+    photo: "Ảnh nhật ký",
+    remove: "Xóa ảnh",
+    confirm: "Xóa ảnh này khỏi nhật ký?",
+    error: "Không xử lý được ảnh. Hãy thử lại.",
+    limit: "Tối đa 10 ảnh mỗi ngày.",
+    uploading: "Đang xử lý ảnh…",
+  },
   overlapWarning: {
     title: "Trùng giờ",
     travelIncluded: "Đã tính cả di chuyển.",

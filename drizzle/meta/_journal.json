@@ -134,6 +134,13 @@
       "when": 1798524018106,
       "tag": "0018_habit_reflections",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798525210209,
+      "tag": "0019_journal",
+      "breakpoints": true
     }
   ]
 }
