@@ -6,7 +6,9 @@ import { getHabitEntries } from "@/lib/habit-entries";
 import { trackerRange } from "@/lib/habit-schedule";
 import { OrbitBrand } from "@/components/orbit-brand";
 import { AppRefresh } from "@/components/app-refresh";
-import { EmptyState } from "@/components/empty-state";
+import { HabitInsights } from "@/components/habit-insights";
+import { getHabitStats } from "@/lib/habit-stats";
+import { habitInsights } from "@/lib/habit-insights";
 import { PageTabs } from "@/components/page-tabs";
 import { getHabits } from "@/lib/habits";
 import { getMessages } from "@/lib/i18n/server";
@@ -22,10 +24,14 @@ export default async function HabitsPage({ searchParams }: PageProps<"/habits">)
   const date = resolveActiveDate((await searchParams).date, today);
   const selected = date >= "1001-01-01" && date < "9999-01-01" ? date : today;
   const { from, to } = trackerRange(selected);
-  const [data, entries, reviews, m] = await Promise.all([
-    getHabits(user.id), getHabitEntries(user.id, from, to), getHabitReviews(user.id, from, to), getMessages(),
+  const [data, entries, reviews, stats, m] = await Promise.all([
+    getHabits(user.id), getHabitEntries(user.id, from, to), getHabitReviews(user.id, from, to), getHabitStats(user.id, today), getMessages(),
   ]);
   const active = data.habits.filter(habit => !habit.archivedAt && !habit.pausedAt);
+  const insights = active.map(habit => ({
+    habit, ...habitInsights(habit, today, stats.entries.filter(e => e.habitId === habit.id), stats.reviews,
+      stats.history.filter(g => g.habitId === habit.id)),
+  }));
   const labels = m.habits;
 
   return (
@@ -41,17 +47,8 @@ export default async function HabitsPage({ searchParams }: PageProps<"/habits">)
       <main className="mx-auto max-w-xl space-y-5 px-4 pt-4 pb-8">
         <PageTabs label="Orbit Habits" tabs={[
           { id: "today", label: labels.tracker, content: <HabitTracker reviews={reviews} data={data} today={today} selected={selected} entries={entries} /> },
-          { id: "habits", label: labels.title, content: <HabitManager data={data} /> },
-          { id: "insights", label: labels.insights, content: active.length ? (
-            <dl className="grid grid-cols-2 gap-3">
-              {(["build", "limit"] as const).map(direction => (
-                <div key={direction} className="rounded-xl border border-line bg-surface p-4">
-                  <dt className="text-sm text-muted">{labels[direction]}</dt>
-                  <dd className="mt-1 text-2xl font-semibold">{active.filter(h => h.direction === direction).length}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : <EmptyState label={labels.noStats} /> },
+          { id: "habits", label: labels.title, content: <HabitManager data={data} samples={stats.samples} /> },
+          { id: "insights", label: labels.insights, content: <HabitInsights insights={insights} /> },
         ]} />
       </main>
     </div>

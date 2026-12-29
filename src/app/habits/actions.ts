@@ -46,3 +46,7 @@ export async function habitMonth(id: string, month: string) {
   ]);
   return historyRows(entries, reviews, habitId);
 }
+
+export async function clearHabits(mode: "sample" | "all") {
+  return actions.clearHabits(mode);
+}

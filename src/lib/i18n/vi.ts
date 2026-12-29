@@ -350,6 +350,16 @@ export const vi: Messages = {
     signIn: "Đăng nhập",
   },
   habits: { tracker: "Theo dõi", title: "Thói quen", insights: "Thống kê", empty: "Chưa có thói quen", noStats: "Chưa có dữ liệu thống kê", build: "Xây dựng", limit: "Hạn chế" },
+  habitStats: {
+    sample: "Mẫu", clean: "Dọn dữ liệu", removeSample: "Xóa dữ liệu mẫu", removeAll: "Xóa toàn bộ dữ liệu Habits",
+    sampleHint: "Xóa các thói quen mẫu, kể cả những lần bạn ghi thêm vào chúng. Giữ lại thói quen riêng và dữ liệu Orbit Plan.",
+    allHint: "Xóa vĩnh viễn mọi thói quen, nhóm, lịch sử và lần chốt ngày trong Orbit Habits. Giữ lại danh mục và dữ liệu Orbit Plan.",
+    groups: ["Buổi sáng", "Tập trung", "Hạn chế"], names: ["Uống nước", "Chạy bộ", "Thiền", "Đọc sách", "Mạng xã hội", "Cà phê"],
+    current: "Chuỗi hiện tại", best: "Dài nhất", rate: "Tỷ lệ đạt", range: "12 tháng gần nhất",
+    chart: { day: "7 ngày gần nhất", week: "7 tuần gần nhất", month: "7 tháng gần nhất" },
+    activity: "12 tuần gần nhất", low: "Ít", high: "Nhiều", off: "Ngoài lịch",
+    limit: "Chỉ tính đạt khi đã chốt đủ các ngày trong kỳ.", counted: (met: number, count: number, unit: string) => `Đạt ${met}/${count} ${unit} có kết quả`,
+  },
   habitReview: {
     reopenHint: "Khi mở lại, ghi chú và các số 0 chỉ được giữ tạm. Chốt lại trước khi đổi ngày hoặc rời trang để lưu.",
     confirmed: "Đã xác nhận 0",

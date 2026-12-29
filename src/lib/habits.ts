@@ -4,6 +4,7 @@ import { habitEntries, habitGoalHistory, habitGroups, habits } from "../db/schem
 import { checkCategory, getCategories } from "./categories.ts";
 import { COLOR_KEYS } from "./category-colors.ts";
 import { writeHabitReview } from "./habit-review.ts";
+import { clearHabitData } from "./habit-data.ts";
 import { writeHabitEntry } from "./habit-entries.ts";
 import { formatLogError, parseCategoryId, parseDate, parseFormData, parseNotes, parseTaskId, ValidationError } from "./tasks.ts";
 
@@ -146,6 +147,9 @@ export function createHabitActions(deps: { getUser: () => Promise<{ id: string }
   }
 
   return {
+    clearHabits(mode: "sample" | "all") {
+      return change((tx, userId) => clearHabitData(tx, userId, mode));
+    },
     saveHabitReview(form: FormData) {
       return change((tx, userId) => writeHabitReview(tx, userId, form));
     },

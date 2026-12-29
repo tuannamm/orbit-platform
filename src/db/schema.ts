@@ -390,3 +390,9 @@ export const habitReviews = pgTable("habit_reviews", {
   note: text("note").notNull(),
   closedAt: timestamp("closed_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
 }, t => [primaryKey({ columns: [t.userId, t.date] })]);
+
+export const habitSamples = pgTable("habit_samples", {
+  userId: userId().primaryKey(),
+  habitIds: uuid("habit_ids").array().notNull(),
+  groupIds: uuid("group_ids").array().notNull(),
+});

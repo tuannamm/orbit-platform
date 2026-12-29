@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronDown, Ellipsis, Folder, Plus, Trash2, X } from "lucide-react";
-import { changeGroup, changeHabit, saveGroup } from "@/app/habits/actions";
+import { clearHabits, changeGroup, changeHabit, saveGroup } from "@/app/habits/actions";
 import type { getHabits } from "@/lib/habits";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { findScrollContainer, GripIcon, scrollAtEdge } from "./drag-handle";
@@ -15,8 +15,9 @@ type Data = Awaited<ReturnType<typeof getHabits>>;
 type Habit = Data["habits"][number];
 type Group = Data["groups"][number];
 
-export function HabitManager({ data }: { data: Data }) {
+export function HabitManager({ data, samples }: { data: Data; samples: string[] }) {
   const { habits, groups } = data;
+  const t = useMessages().habitStats;
   const locale = useLocale();
   const m = useMessages().habitManager;
   const labels = useMessages().habits;
@@ -89,7 +90,7 @@ export function HabitManager({ data }: { data: Data }) {
               <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-3 text-left hover:bg-surface-2" disabled={pending} onClick={() => setEditing(habit)}>
                 <HabitIcon icon={habit.icon} color={habit.color} />
                 <span className="min-w-0 text-sm font-medium wrap-anywhere">
-                  {habit.name}
+                  {habit.name} {samples.includes(habit.id) && <span className="rounded-md bg-cat-violet-soft px-1.5 py-0.5 text-xs text-accent">{t.sample}</span>}
                   <span className="mt-0.5 block text-xs font-normal text-muted">
                     {[!habit.archivedAt && habit.pausedAt && m.paused, goal, category?.name].filter(Boolean).join(" · ")}
                   </span>
@@ -119,6 +120,32 @@ export function HabitManager({ data }: { data: Data }) {
     {groups.map(g => section(g.id, g.name, active.filter(h => h.groupId === g.id)))}
     {section("ungrouped", m.ungrouped, active.filter(h => !h.groupId))}
     {section("archived", m.archived, archived, true)}
+    <details className="border-t border-line py-3 text-sm">
+      <summary className="cursor-pointer py-2 font-medium text-muted">{t.clean}</summary>
+      {(["sample", "all"] as const).map(mode => {
+        if (mode === "sample" && !samples.length) return null;
+        const sample = mode === "sample";
+        const label = sample ? t.removeSample : t.removeAll;
+        const hint = sample ? t.sampleHint : t.allHint;
+        return <div key={mode} className="my-3 space-y-2">
+          <p className="text-muted">{hint}</p>
+          <button type="button" className="button button-danger w-full" disabled={pending} onClick={() => {
+            if (!window.confirm(label + "?\n" + hint)) return;
+            run(() => clearHabits(mode), () => {
+              setMenu(null);
+              for (const h of habits) {
+                if (sample && !samples.includes(h.id)) continue;
+                try {
+                  for (const key of Object.keys(localStorage)) {
+                    if (key.startsWith("orbit:timer:" + h.id + ":")) localStorage.removeItem(key);
+                  }
+                } catch { /* Storage may be disabled. */ }
+              }
+            });
+          }}>{label}</button>
+        </div>;
+      })}
+    </details>
     {editing && <HabitForm data={data} habit={editing === "new" ? undefined : editing} close={() => setEditing(null)} />}
     {managing && <dialog ref={dialog} aria-label={m.groups} className="m-auto max-h-[85dvh] w-[min(90vw,30rem)] rounded-2xl border border-line bg-bg p-3 text-ink backdrop:bg-black/50"
       onCancel={event => { if (pending) event.preventDefault(); }}
