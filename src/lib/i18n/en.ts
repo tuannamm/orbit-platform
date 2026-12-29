@@ -347,8 +347,13 @@ export const en = {
     signingIn: "Signing in…",
     signIn: "Sign in",
   },
-  habits: { title: "Habits", insights: "Insights", empty: "No habits yet", noStats: "No insights yet", build: "Build", limit: "Limit" },
+  habits: { tracker: "Tracker", title: "Habits", insights: "Insights", empty: "No habits yet", noStats: "No insights yet", build: "Build", limit: "Limit" },
+  habitEntry: {
+    add: "Log", edit: "Edit", skip: "Skip", skipped: "Skipped", history: "Entries",
+    invalid: "Enter a positive amount with up to three decimal places.", options: "Hold for options",
+  },
   habitForm: {
+    locked: "This habit has entries. Create a new habit to change its measure or unit.",
     create: "New habit", edit: "Edit habit", name: "Habit name", group: "Group",
     direction: "Goal type", measure: "Measure", check: "Count", quantity: "Quantity", duration: "Duration",
     minimum: "At least", maximum: "At most", minutes: "min", unit: "Unit", step: "Quick add",

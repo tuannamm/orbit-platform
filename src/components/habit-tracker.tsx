@@ -1,0 +1,129 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import type { getHabitEntries } from "@/lib/habit-entries";
+import type { getHabits } from "@/lib/habits";
+import { isHabitDue } from "@/lib/habit-schedule";
+import { calendarHeading, formatCalendarDayHeading, formatFullDateAria } from "@/lib/i18n/format";
+import { useLocale, useMessages } from "@/lib/i18n/provider";
+import { addDaysIso, nextMondayIso } from "@/lib/ui-dates";
+import { EmptyState } from "./empty-state";
+import { HabitCell } from "./habit-cell";
+import { NewHabit } from "./habit-form";
+import { HabitIcon } from "./habit-icon";
+import { HabitProgress } from "./habit-progress";
+
+const viewKey = "orbit:habits:view";
+
+export function HabitTracker({ data, today, selected, entries }: {
+  data: Awaited<ReturnType<typeof getHabits>>;
+  today: string;
+  selected: string;
+  entries: Awaited<ReturnType<typeof getHabitEntries>>;
+}) {
+  const m = useMessages();
+  const locale = useLocale();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [view, setView] = useState<"week" | "day">("week");
+  const touch = useRef<React.Touch | null>(null);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(viewKey) === "day") queueMicrotask(() => setView("day"));
+    } catch { /* Storage may be unavailable. */ }
+  }, []);
+
+  function go(date: string) {
+    if (pending || date === selected) return;
+    start(() => router.replace(date === today ? "/habits" : `/habits?date=${date}`, { scroll: false }));
+  }
+
+  const weekly = view === "week";
+  const shift = (step: number) => go(addDaysIso(selected, step * (weekly ? 7 : 1)));
+  const monday = nextMondayIso(selected);
+  const week = m.dates.pickerWeekdays.map((_, i) => addDaysIso(monday, i - 7));
+  const dates = weekly ? week : [selected];
+  const active = data.habits.filter(h => !h.pausedAt && !h.archivedAt && dates.some(date => isHabitDue(h, date)));
+  const groups = [...data.groups, { id: null, name: m.habitManager.ungrouped }];
+  const byHabit = new Map<string, typeof entries>();
+  for (const entry of entries) {
+    const list = byHabit.get(entry.habitId);
+    if (list) list.push(entry);
+    else byHabit.set(entry.habitId, [entry]);
+  }
+
+  return <section aria-busy={pending}
+    onTouchStart={e => {
+      touch.current = e.touches.length === 1 && !(e.target as Element).closest("dialog") ? e.touches[0] : null;
+    }}
+    onTouchEnd={e => {
+      if (!touch.current) return;
+      const dx = e.changedTouches[0].clientX - touch.current.clientX;
+      const dy = e.changedTouches[0].clientY - touch.current.clientY;
+      touch.current = null;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) shift(dx < 0 ? 1 : -1);
+    }}>
+    <div className="flex items-center justify-between gap-1">
+      <div className="flex rounded-xl bg-surface p-1">
+        {(["week", "day"] as const).map(mode => <button type="button" key={mode} aria-pressed={mode === view}
+          className="min-h-10 cursor-pointer rounded-lg px-3 text-sm text-muted aria-pressed:bg-surface-2 aria-pressed:font-semibold aria-pressed:text-accent"
+          onClick={() => {
+            setView(mode);
+            try { localStorage.setItem(viewKey, mode); } catch { /* Keep the in-memory selection. */ }
+          }}>{m.habitForm[mode]}</button>)}
+      </div>
+      <button type="button" className="min-h-11 cursor-pointer px-1 text-sm font-medium text-accent" onClick={() => go(today)}>{m.dayTabs.today}</button>
+      <NewHabit data={data} />
+    </div>
+    <div className="flex items-center justify-between">
+      <button type="button" aria-label={m.calendarView.previousRange} className="grid size-11 cursor-pointer place-items-center" onClick={() => shift(-1)}><ChevronLeft size={20} /></button>
+      <h2 aria-live="polite" className="text-center text-sm font-semibold">{weekly
+        ? calendarHeading(week[0], week[6], today, "week", locale, true)
+        : formatCalendarDayHeading(selected, today, locale)}</h2>
+      <button type="button" aria-label={m.calendarView.nextRange} className="grid size-11 cursor-pointer place-items-center" onClick={() => shift(1)}><ChevronRight size={20} /></button>
+    </div>
+    <div className="sticky top-0 z-10 grid grid-cols-7 border-b border-line bg-bg py-2">
+      {week.map((date, i) => <button type="button" key={date} aria-label={formatFullDateAria(date, today, undefined, false, locale)}
+        aria-current={date === today ? "date" : undefined} aria-pressed={selected === date} onClick={() => go(date)}
+        className="mx-auto w-full max-w-11 cursor-pointer rounded-xl py-1 text-muted aria-[current=date]:text-accent aria-pressed:bg-[var(--cat-violet-soft)] aria-pressed:text-accent">
+        <span className="block text-xs">{m.dates.pickerWeekdays[i]}</span>
+        <time dateTime={date} className="block font-semibold tabular-nums">{Number(date.slice(-2))}</time>
+        <span className={`mx-auto block size-1 rounded-full ${date === today ? "bg-accent" : ""}`} />
+      </button>)}
+    </div>
+    {!active.length && <EmptyState label={m.habits.empty} />}
+    {groups.map(group => {
+      const rows = active.filter(h => h.groupId === group.id);
+      if (!rows.length) return null;
+      return <details key={group.id ?? "none"} open className="group mt-2">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-muted [&::-webkit-details-marker]:hidden">
+          <ChevronDown size={16} className="shrink-0 -rotate-90 group-open:rotate-0" />
+          <span className="wrap-anywhere">{group.name}</span>
+          <span className="font-normal">{rows.length}</span>
+        </summary>
+        <ul className="space-y-2">
+          {rows.map(habit => <li key={habit.id} className="rounded-2xl border border-line bg-surface py-3">
+            <div className="flex items-center gap-3 px-3">
+              <HabitIcon icon={habit.icon} color={habit.color} />
+              <div className="min-w-0 flex-1 space-y-1">
+                <h3 className="font-medium wrap-anywhere">{habit.name}</h3>
+                <HabitProgress habit={habit} date={selected} entries={byHabit.get(habit.id) ?? []} />
+              </div>
+              {!weekly && <HabitCell key={selected} habit={habit} date={selected} today={today}
+                entries={byHabit.get(habit.id)?.filter(e => e.date === selected) ?? []} />}
+            </div>
+            {weekly && <div className="mt-3 grid grid-cols-7 place-items-center">
+              {week.map(date => isHabitDue(habit, date)
+                ? <HabitCell key={date} habit={habit} date={date} today={today}
+                  entries={byHabit.get(habit.id)?.filter(e => e.date === date) ?? []} />
+                : <span key={date} aria-hidden className="h-px w-2 bg-line" />)}
+            </div>}
+          </li>)}
+        </ul>
+      </details>;
+    })}
+    {active.some(h => h.measure === "check") && <p className="mt-4 text-center text-xs text-muted">{m.habitEntry.options}</p>}
+  </section>;
+}

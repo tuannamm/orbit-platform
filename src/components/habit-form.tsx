@@ -48,7 +48,7 @@ export function HabitForm({ habit, data, close }: { habit?: Data["habits"][numbe
         const result = await saveHabit(form);
         if (!result.ok) {
           const code = result.error;
-          setError(code === "invalid" || code === "duplicate" || code === "missing" ? t[code] : m.errors.save);
+          setError(code === "invalid" || code === "duplicate" || code === "missing" || code === "locked" ? t[code] : m.errors.save);
           return;
         }
         router.refresh();

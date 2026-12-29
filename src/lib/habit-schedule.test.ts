@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isHabitDue } from "./habit-schedule.ts";
+import { habitTotal, isHabitDue, trackerRange } from "./habit-schedule.ts";
 
 test("habit schedules respect start dates, Sundays and month boundaries", () => {
   const habit = { startDate: "2026-12-27", days: [7, 1], intervalDays: 3 };
@@ -10,4 +10,17 @@ test("habit schedules respect start dates, Sundays and month boundaries", () => 
   assert(isHabitDue({ ...habit, frequency: "monthdays" }, "2027-01-01"));
   assert(isHabitDue({ ...habit, frequency: "interval" }, "2027-01-02"));
   assert(!isHabitDue({ ...habit, frequency: "interval" }, "2027-01-01"));
+});
+
+test("tracker loads both months across New Year and includes leap day", () => {
+  assert.deepEqual(trackerRange("2027-01-03"), { from: "2026-12-01", to: "2027-01-31" });
+  assert.deepEqual(trackerRange("2024-02-18"), { from: "2024-02-01", to: "2024-02-29" });
+});
+
+test("totals respect Monday, month boundaries, skips and decimal steps", () => {
+  const entries = ["2026-12-27", "2026-12-28", "2027-01-01", "2027-01-01", "2027-01-03", "2027-01-04"]
+    .map((date, i) => ({ date, amount: ["20", "1", "0.1", "0.2", "0", "3"][i] }));
+  assert.equal(habitTotal("day", "2027-01-01", entries), 0.3);
+  assert.equal(habitTotal("week", "2027-01-01", entries), 1.3);
+  assert.equal(habitTotal("month", "2027-01-01", entries), 3.3);
 });

@@ -349,8 +349,13 @@ export const vi: Messages = {
     signingIn: "Đang đăng nhập…",
     signIn: "Đăng nhập",
   },
-  habits: { title: "Thói quen", insights: "Thống kê", empty: "Chưa có thói quen", noStats: "Chưa có dữ liệu thống kê", build: "Xây dựng", limit: "Hạn chế" },
+  habits: { tracker: "Theo dõi", title: "Thói quen", insights: "Thống kê", empty: "Chưa có thói quen", noStats: "Chưa có dữ liệu thống kê", build: "Xây dựng", limit: "Hạn chế" },
+  habitEntry: {
+    add: "Ghi nhận", edit: "Sửa", skip: "Bỏ qua", skipped: "Đã bỏ qua", history: "Lịch sử",
+    invalid: "Nhập số dương với tối đa 3 chữ số thập phân.", options: "Nhấn giữ để xem tùy chọn",
+  },
   habitForm: {
+    locked: "Đã có dữ liệu. Hãy tạo thói quen mới nếu muốn đổi cách đo hoặc đơn vị.",
     create: "Thói quen mới", edit: "Sửa thói quen", name: "Tên thói quen", group: "Nhóm",
     direction: "Loại mục tiêu", measure: "Cách đo", check: "Số lần", quantity: "Số lượng", duration: "Thời lượng",
     minimum: "Tối thiểu", maximum: "Tối đa", minutes: "phút", unit: "Đơn vị", step: "Thêm nhanh",

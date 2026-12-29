@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { eq, inArray } from "drizzle-orm";
-import { habitGoalHistory, habitGroups, habits, user } from "../db/schema.ts";
+import { habitEntries, habitGoalHistory, habitGroups, habits, user } from "../db/schema.ts";
 
 const url = new URL(process.env.TEST_DATABASE_URL!);
 if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || url.search || url.hash) throw Error("Local database required");
@@ -175,4 +175,13 @@ test("groups reorder, rename, reject duplicates and detach members without data 
   assert.ok((await x.changeHabit(first.id, "down")).ok);
   assert.ok((await x.changeGroup(am.id, "delete")).ok);
   assert.deepEqual((await getHabits(a)).habits.map(h => [h.name, h.groupId]), [["Walk", null], ["Read", null]]);
+});
+
+test("changing a goal keeps recorded quantities in their original unit", async t => {
+  const { a } = await setup(t);
+  const [row] = await db.insert(habits).values({ ...habit(a), unit: "km" }).returning();
+  await db.insert(habitEntries).values({ habitId: row.id, date: row.startDate, amount: "1" });
+  const save = (unit: string) => actions(a).saveHabit(form({ ...read, id: row.id, measure: "quantity", unit }));
+  assert.equal((await save("m")).error, "locked");
+  assert.ok((await save("km")).ok);
 });

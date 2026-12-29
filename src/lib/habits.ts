@@ -1,8 +1,9 @@
 import { and, eq, isNull, max } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
-import { habitGoalHistory, habitGroups, habits } from "../db/schema.ts";
+import { habitEntries, habitGoalHistory, habitGroups, habits } from "../db/schema.ts";
 import { checkCategory, getCategories } from "./categories.ts";
 import { COLOR_KEYS } from "./category-colors.ts";
+import { writeHabitEntry } from "./habit-entries.ts";
 import { formatLogError, parseCategoryId, parseDate, parseFormData, parseNotes, parseTaskId, ValidationError } from "./tasks.ts";
 
 export async function getHabits(userId: string) {
@@ -128,7 +129,7 @@ async function reorder(tx: Tx, table: typeof habits | typeof habitGroups, userId
 }
 
 export function createHabitActions(deps: { getUser: () => Promise<{ id: string } | null | undefined>; revalidate: () => void }) {
-  async function change(write: (tx: Tx, userId: string) => Promise<"missing" | "duplicate" | void>): Promise<Result> {
+  async function change(write: (tx: Tx, userId: string) => Promise<"missing" | "duplicate" | "locked" | void>): Promise<Result> {
     try {
       const user = await deps.getUser();
       if (!user) return { ok: false, error: "missing" };
@@ -144,6 +145,9 @@ export function createHabitActions(deps: { getUser: () => Promise<{ id: string }
   }
 
   return {
+    saveHabitEntry(form: FormData) {
+      return change((tx, userId) => writeHabitEntry(tx, userId, form));
+    },
     saveHabit(form: FormData) {
       return change(async (tx, userId) => {
         const id = parseCategoryId(parseFormData(form).get("id"));
@@ -161,6 +165,10 @@ export function createHabitActions(deps: { getUser: () => Promise<{ id: string }
         const where = owned(habits, userId, id);
         const [existing] = await tx.select().from(habits).where(where);
         if (!existing) return "missing";
+        if (existing.measure !== fields.measure || existing.unit !== fields.unit) {
+          const [entry] = await tx.select({ id: habitEntries.id }).from(habitEntries).where(eq(habitEntries.habitId, id)).limit(1);
+          if (entry) return "locked";
+        }
         const previous = goalOf(existing);
         if (JSON.stringify(previous) !== JSON.stringify(goalOf(fields))) {
           await tx.insert(habitGoalHistory).values({ habitId: id, ...previous });

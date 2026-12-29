@@ -21,3 +21,7 @@ export async function changeHabit(id: string, action: "pause" | "resume" | "arch
 export async function changeGroup(id: string, action: "delete" | "up" | "down" | "move", targetId?: string) {
   return actions.changeGroup(id, action, targetId);
 }
+
+export async function saveHabitEntry(form: FormData) {
+  return actions.saveHabitEntry(form);
+}
