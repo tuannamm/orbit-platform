@@ -23,22 +23,18 @@ const date = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit", month: "2-digit", timeZone: TIME_ZONE,
 });
 
-function NoteRow({ children, pending, onRemove, title }: {
-  children: React.ReactNode; pending: boolean; onRemove: () => void; title: string;
+function NoteRow({ children, pending, onRemove }: {
+  children: React.ReactNode; pending: boolean; onRemove: () => void;
 }) {
   const { notes: m, swipeRow } = useMessages();
   const { handlers, offset, dragging, threshold } = useSwipeLeft(!pending, onRemove);
-  return <li className="group relative overflow-clip lg:my-1 lg:rounded-xl">
+  return <li className="relative overflow-clip lg:my-1 lg:rounded-xl">
     {offset < 0 && <div aria-hidden className="absolute inset-0 flex items-center justify-end gap-2 bg-danger px-4 text-sm text-surface">
       <Trash2 size={17} />{offset <= -threshold ? swipeRow.releaseToDelete : m.delete}
     </div>}
     <div {...handlers} className="relative touch-pan-y bg-surface transition-transform duration-150 motion-reduce:transition-none select-none [-webkit-touch-callout:none] lg:bg-bg"
       style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined }}>
       {children}
-      <button type="button" disabled={pending} aria-label={m.remove + " · " + title} onClick={onRemove}
-        className="pointer-events-none absolute top-1 right-1 grid size-11 place-items-center rounded-lg bg-surface text-muted opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100">
-        <Trash2 size={17} />
-      </button>
     </div>
   </li>;
 }
@@ -157,9 +153,9 @@ export function NotesSearch({ account, data, pending, heading, onMore, onSelect,
       <ul className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
         {hits.map(({ note, title, snippet }) => {
           const stamp = created && note.createdAt ? note.createdAt : note.updatedAt;
-          return <NoteRow key={note.id} pending={pending} onRemove={() => onRemove(note)} title={note.title || m.untitled}>
-            <button type="button" disabled={pending} aria-current={selectedId === note.id || undefined}
-              className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 [@media(hover:hover)]:pr-12 lg:aria-current:bg-cat-orange-soft"
+          return <NoteRow key={note.id} pending={pending} onRemove={() => onRemove(note)}>
+            <button type="button" disabled={pending} aria-keyshortcuts="Delete" aria-current={selectedId === note.id || undefined}
+              className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 lg:aria-current:bg-cat-orange-soft"
               onPointerDown={e => startMove(e, note)} onContextMenu={e => e.preventDefault()}
               onClick={() => onSelect(note.id)}
               onKeyDown={e => {
