@@ -1,33 +1,97 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
 import { noteFolders as folders, noteTags as tags, noteTagLinks as links, notes } from "../db/schema.ts";
-import type { NotesChange, NotesData, NotesError, NotesResult } from "./notes-types.ts";
+import { parseSearch, type SearchFilters } from "./notes-search.ts";
+import type { Note, NotesFilter, NotesChange, NotesData, NotesError, NotesResult } from "./notes-types.ts";
+
+const fields = {
+  id: notes.id, title: notes.title, folderId: notes.folderId, revision: notes.revision,
+  createdAt: notes.createdAt, updatedAt: notes.updatedAt, sample: notes.sample,
+  tagIds: sql<string[]>`array(select l.tag_id from note_tag_links l where l.user_id = ${notes.userId} and l.note_id = ${notes.id} order by l.tag_id)`,
+};
+
+function serialize(row: Omit<Note, "createdAt" | "updatedAt"> & { createdAt: Date; updatedAt: Date }) {
+  return { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+}
+
+export async function readNote(userId: string, id: string) {
+  const [row] = await db.select({ ...fields, body: notes.body, document: notes.document }).from(notes)
+    .where(and(eq(notes.userId, userId), eq(notes.id, id), isNull(notes.deletedAt)));
+  return row ? serialize(row) : null;
+}
+
+async function organize(client: Pick<Tx, "select">, userId: string) {
+  return {
+    folders: await client.select({ id: folders.id, parentId: folders.parentId, name: folders.name })
+      .from(folders).where(eq(folders.userId, userId)).orderBy(folders.name),
+    tags: await client.select({ id: tags.id, name: tags.name }).from(tags).where(eq(tags.userId, userId)).orderBy(tags.name),
+  };
+}
+
+export type NotePageRequest = { offset: number } & ({ filter: NotesFilter } | { query: string; filters: SearchFilters });
+
+function fold(value: SQL) {
+  return sql`replace(regexp_replace(lower(normalize(${value}, NFD)), ${"[\u0300-\u036f]"}, '', 'g'), ${"\u0111"}, 'd')`;
+}
+
+export async function notePage(userId: string, request: NotePageRequest, client: Pick<Tx, "select"> = db) {
+  const where: SQL[] = [eq(notes.userId, userId), isNull(notes.deletedAt)];
+  let preview = sql<string>`left(${notes.body}, 240)`;
+  const order = [desc(notes.updatedAt), sql`${notes.id}`];
+  let terms: string[] = [];
+  if ("filter" in request) {
+    const filter = request.filter;
+    if (filter.kind === "inbox") where.push(isNull(notes.folderId));
+    if (filter.kind === "folder") where.push(eq(notes.folderId, filter.id));
+    if (filter.kind === "tag") where.push(sql`${filter.id}::uuid = any(${fields.tagIds})`);
+  } else {
+    const { query, filters } = request;
+    const meta = /#|in:/i.test(query) || filters.folderId ? await organize(client, userId) : { tags: [], folders: [] };
+    const parsed = parseSearch({ ...meta, notes: [] }, query, filters);
+    if (!parsed || parsed.favorite) return { notes: [], total: 0, terms };
+    if (filters.folderId === "inbox") where.push(isNull(notes.folderId));
+    else if (parsed.folderIds) where.push(inArray(notes.folderId, parsed.folderIds));
+    for (const id of parsed.tags) where.push(sql`${id}::uuid = any(${fields.tagIds})`);
+    const day = sql`(${filters.dateField === "createdAt" ? notes.createdAt : notes.updatedAt} at time zone 'Asia/Ho_Chi_Minh')::date`;
+    if (filters.from) where.push(sql`${day} >= ${filters.from}::date`);
+    if (filters.to) where.push(sql`${day} <= ${filters.to}::date`);
+    if (parsed.image) where.push(sql`${notes.document} @? '$.**.type ? (@ == "image")'`);
+    if (parsed.code) where.push(sql`case when ${notes.document} is null then ${notes.body} ~* ${"(?n)^[ \\t]*(```|\\w+ *:= *make\\(|(explain +analyze +)?select +.+ +from +\\S)"}
+      else ${notes.document} @? '$.**.type ? (@ == "codeBlock" || @ == "code")' end`);
+    terms = parsed.terms;
+    if (terms.length) {
+      const title = fold(sql`${notes.title}`);
+      const body = sql`regexp_replace(${notes.body}, '[[:space:]]+', ' ', 'g')`;
+      const normalized = fold(body);
+      const matches = terms.map(term => sql`strpos(${title}, ${term}) > 0`);
+      const positions = terms.map(term => sql`strpos(${normalized}, ${term})`);
+      matches.forEach((match, i) => where.push(sql`(${match} or ${positions[i]} > 0)`));
+      order.unshift(desc(sql`case when ${title} = ${parsed.phrase} then 4 when strpos(${title}, ${parsed.phrase}) > 0 then 3
+        when ${and(...matches)} then 2 when ${sql.join(matches, sql.raw(" or "))} then 1 else 0 end`));
+      const first = sql`least(${sql.join(positions.map(pos => sql`nullif(${pos}, 0)`), sql.raw(", "))})`;
+      preview = sql<string>`substring(${body} from greatest(1, ${first} - 60) for 260)`;
+    }
+  }
+  const rows = await client.select({ ...fields, body: preview, total: sql<number>`count(*) over()::int` })
+    .from(notes).where(and(...where)).orderBy(...order).limit(30).offset(request.offset);
+  return { total: rows[0]?.total ?? 0, notes: rows.map(serialize), terms };
+}
 
 export function readNotes(userId: string): Promise<NotesData> {
   return db.transaction(tx => snapshot(tx, userId), { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 async function snapshot(tx: Tx, userId: string): Promise<NotesData> {
-  const { id, title, body, folderId, revision, createdAt, updatedAt } = notes;
-  const rows = await tx.select({
-    id, title, body, folderId, revision, createdAt, updatedAt, document: notes.document, sample: notes.sample,
-    tagIds: sql<string[]>`coalesce(array_agg(${links.tagId} order by ${links.tagId}) filter (where ${links.tagId} is not null), '{}')`,
-  }).from(notes)
-    .leftJoin(links, and(eq(links.userId, notes.userId), eq(links.noteId, id)))
-    .where(and(eq(notes.userId, userId), isNull(notes.deletedAt)))
-    .groupBy(notes.userId, id).orderBy(desc(updatedAt), id);
-  return {
-    hasSamples: rows.some(row => row.sample),
-    notes: rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() })),
-    folders: await tx.select({ id: folders.id, parentId: folders.parentId, name: folders.name })
-      .from(folders).where(eq(folders.userId, userId)).orderBy(folders.name),
-    tags: await tx.select({ id: tags.id, name: tags.name }).from(tags).where(eq(tags.userId, userId)).orderBy(tags.name),
-  };
+  const page = await notePage(userId, { offset: 0, filter: { kind: "all" } }, tx);
+  const [sample] = await tx.select({ id: notes.id }).from(notes)
+    .where(and(eq(notes.userId, userId), isNull(notes.deletedAt), eq(notes.sample, true))).limit(1);
+  return { notes: page.notes, total: page.total, hasSamples: !!sample, ...await organize(tx, userId) };
 }
+
 
 const conflict = { error: "conflict" } as const;
 
-async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise<{ id: string } | { error: NotesError }> {
+async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise<{ id: string } | Extract<NotesResult, { saved: unknown }> | { error: NotesError }> {
   const { id } = change;
   const ownNote = eq(notes.userId, userId);
   const ownFolder = eq(folders.userId, userId);
@@ -62,14 +126,15 @@ async function applyChange(tx: Tx, userId: string, change: NotesChange): Promise
       if (valid.length !== tagIds.length) return { error: "invalid" };
     }
     const fields = { title, body, folderId, document: change.document ?? null, sample: false };
+    const metadata = { id: notes.id, revision: notes.revision, updatedAt: notes.updatedAt, createdAt: notes.createdAt };
     const [saved] = id
       ? await tx.update(notes).set({ ...fields, updatedAt: new Date(), revision: change.revision + 1 })
-          .where(and(current, eq(notes.id, id))).returning({ id: notes.id })
-      : await tx.insert(notes).values({ userId, ...fields }).returning({ id: notes.id });
+          .where(and(current, eq(notes.id, id))).returning(metadata)
+      : await tx.insert(notes).values({ userId, ...fields }).returning(metadata);
     if (!saved) return conflict;
     if (id) await tx.delete(links).where(and(eq(links.userId, userId), eq(links.noteId, id)));
     if (tagIds.length) await tx.insert(links).values(tagIds.map(tagId => ({ userId, noteId: saved.id, tagId })));
-    return saved;
+    return { id: saved.id, saved: { ...saved, createdAt: saved.createdAt.toISOString(), updatedAt: saved.updatedAt.toISOString() } };
   }
   if (change.kind === "folder") {
     const { name, parentId } = change;
@@ -116,7 +181,8 @@ export async function editNotes(userId: string, change: NotesChange): Promise<No
   try {
     return await accountWrite(userId, async tx => {
       const result = await applyChange(tx, userId, change);
-      return "error" in result ? result : { id: result.id, data: await snapshot(tx, userId) };
+      if ("error" in result || "saved" in result) return result;
+      return { id: result.id, data: await snapshot(tx, userId) };
     });
   } catch (error) {
     if (error instanceof Error && (error.cause as { code?: string })?.code === "23505") return { error: "duplicate" };

@@ -2,7 +2,7 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import { allowed, noteExtensions } from "./notes-extensions.ts";
 import type { NotesChange } from "./notes-types.ts";
 
-function uuid(value: unknown): value is string {
+export function uuid(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
 }
 

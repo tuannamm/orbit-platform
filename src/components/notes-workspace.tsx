@@ -1,5 +1,6 @@
 "use client";
 
+import { loadNote, loadPage } from "@/app/notes/actions";
 import { useRouter } from "next/navigation";
 import { drainNote } from "@/lib/notes-autosave";
 import { NotesSearch } from "./notes-search";
@@ -21,17 +22,19 @@ function matches(note: Note, filter: NotesFilter) {
   }
 }
 
-export function NotesWorkspace({ initial, changeAction }: {
+export function NotesWorkspace({ initial, changeAction, account }: {
+  account: string;
   initial: NotesData;
   changeAction: (change: NotesChange) => Promise<NotesResult>;
 }) {
-  const { notes: m, launcher, journal } = useMessages();
+  const { notes: m, launcher, journal, errors } = useMessages();
   const locale = useLocale();
   const [data, setData] = useState(initial);
   const [filter, setFilter] = useState<NotesFilter>({ kind: "all" });
   const [searching, setSearching] = useState(false);
   const [mobile, setMobile] = useState<"list" | "organize" | "edit">("list");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [current, setCurrent] = useState<Note | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [draft, setDraft] = useState<Note | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -48,7 +51,6 @@ export function NotesWorkspace({ initial, changeAction }: {
   const heading = filter.kind === "folder" ? folders.find(f => f.id === filter.id)?.path :
     filter.kind === "tag" ? "#" + tags.get(filter.id) : m[filter.kind];
   const notes = data.notes.filter(note => matches(note, filter));
-  const current = selected === null ? notes[0] : notes.find(note => note.id === selected);
   const original: Note = current ?? {
     id: "", revision: 0, title: "", body: "", updatedAt: "",
     folderId: filter.kind === "folder" ? filter.id : null,
@@ -63,11 +65,18 @@ export function NotesWorkspace({ initial, changeAction }: {
     if (flight.current) return flight.current;
     if (!latest.current) return Promise.resolve(true);
     setStatus("saving");
-    flight.current = drainNote(latest, changeAction, (data, saved) => {
-      setData(data);
+    flight.current = drainNote(latest, changeAction, saved => {
+      setData(prev => {
+        const rows = prev.notes.filter(n => n.id !== saved.id);
+        const added = saved.revision === 1;
+        const movedOut = !matches(saved, filter);
+        const wasListed = rows.length !== prev.notes.length;
+        const preview = { ...saved, document: undefined, body: saved.body.slice(0, 240) };
+        return { ...prev, notes: movedOut ? rows : [preview, ...rows],
+          total: (prev.total ?? prev.notes.length) + Number(added && !movedOut) - Number(wasListed && movedOut) };
+      });
       setDraft(latest.current);
-      setSelected(saved.id);
-      setFilter(prev => matches(saved, prev) ? prev : { kind: "all" });
+      setCurrent(saved);
     }).catch(() => "failed" as const).then(problem => {
       flight.current = null;
       setStatus(problem ? "unsaved" : "saved");
@@ -75,7 +84,7 @@ export function NotesWorkspace({ initial, changeAction }: {
       return !problem;
     });
     return flight.current;
-  }, [changeAction, m]);
+  }, [changeAction, m, filter]);
 
   useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
@@ -133,13 +142,36 @@ export function NotesWorkspace({ initial, changeAction }: {
     return () => document.removeEventListener("keydown", shortcut, true);
   }, []);
 
+  async function more() {
+    setPending(true);
+    setLoadError(false);
+    try {
+      const page = await loadPage(account, { filter, offset: notes.length });
+      if (!page) return setLoadError(true);
+      setData(prev => ({ ...prev, total: page.total, notes: [...prev.notes, ...page.notes.filter(n => !prev.notes.some(old => old.id === n.id))] }));
+    } catch { setLoadError(true); }
+    finally { setPending(false); }
+  }
+
   async function select(id: string | null, next?: NotesFilter, keepSearch = false) {
     if (!await leave()) return;
     setError("");
     setStatus(null);
-    if (next) setFilter(next);
+    setLoadError(false);
+    setPending(true);
+    try {
+      const item = id ? await loadNote(account, id) : null;
+      if (id && !item) return setLoadError(true);
+      if (next) {
+        const page = await loadPage(account, { filter: next, offset: 0 });
+        if (!page) return setLoadError(true);
+        setData(prev => ({ ...prev, notes: page.notes, total: page.total }));
+        setFilter(next);
+      }
+      setCurrent(item);
+    } catch { setLoadError(true); return; }
+    finally { setPending(false); }
     if (!keepSearch) setSearching(false);
-    setSelected(id);
     resetEditor(key => key + 1);
     setMobile(id === null ? "list" : "edit");
     if (id === "") requestAnimationFrame(() => title.current?.focus());
@@ -153,11 +185,9 @@ export function NotesWorkspace({ initial, changeAction }: {
         setData(result.data);
         setStatus(null);
         resetEditor(key => key + 1);
-        if (input.kind === "clearSamples" || (input.kind === "deleteFolder" && filter.kind === "folder" && input.id === filter.id) ||
-            (input.kind === "deleteTag" && filter.kind === "tag" && input.id === filter.id)) {
-          setFilter({ kind: "all" });
-          setSelected(null);
-        }
+        setFilter({ kind: "all" });
+        setCurrent(null);
+        if (input.kind === "clearSamples") setMobile("list");
       }
       return result;
     } catch {
@@ -177,7 +207,6 @@ export function NotesWorkspace({ initial, changeAction }: {
     latest.current = null;
     setDraft(null);
     setError("");
-    setSelected(null);
     setMobile("list");
   }
 
@@ -222,6 +251,7 @@ export function NotesWorkspace({ initial, changeAction }: {
         <Plus size={20} /><span className="hidden lg:inline">{m.newNote}</span>
       </button>
     </header>
+    {loadError && <p role="alert" className="text-sm text-danger">{errors.load}</p>}
 
     <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-3 py-3 lg:grid-cols-[14rem_minmax(16rem,1fr)_minmax(0,1.9fr)]">
       <aside className={`min-w-0 overflow-y-auto p-3 ${mobile !== "organize" ? "max-lg:hidden" : ""}`}>
@@ -231,14 +261,14 @@ export function NotesWorkspace({ initial, changeAction }: {
 
       {searching ? (
         <div className={mobile === "list" ? "contents" : "hidden lg:contents"}>
-          <NotesSearch data={data} pending={pending} selectedId={note.id}
-            onSelect={id => select(id, { kind: "all" }, true)} onClose={() => setSearching(false)} />
+          <NotesSearch account={account} data={data} pending={pending} selectedId={note.id}
+            onSelect={id => select(id, filter.kind === "all" ? undefined : { kind: "all" }, true)} onClose={() => setSearching(false)} />
         </div>
       ) : (
         <section aria-label={heading} className={`min-w-0 overflow-y-auto max-lg:pb-20 lg:border-x lg:border-line lg:px-3 ${mobile !== "list" ? "max-lg:hidden" : ""}`}>
           <div className="sticky top-0 flex min-h-11 items-center justify-between gap-2 bg-bg">
             <h2 className="truncate font-semibold" title={heading}>{heading}</h2>
-            <span className="text-sm text-muted tabular-nums">{notes.length}</span>
+            <span className="text-sm text-muted tabular-nums">{data.total ?? notes.length}</span>
           </div>
           {!notes.length ? <EmptyState label={m.empty} /> :
           <ul key={heading} className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
@@ -259,6 +289,7 @@ export function NotesWorkspace({ initial, changeAction }: {
               </button>
             </li>)}
           </ul>}
+          {notes.length < (data.total ?? 0) && <button type="button" className="button mt-2 w-full" disabled={pending} onClick={more}>{journal.more}</button>}
         </section>
       )}
 

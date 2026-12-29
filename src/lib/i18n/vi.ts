@@ -269,6 +269,7 @@ export const vi: Messages = {
     loading: "Đang tải dự án…",
   },
   AppSettingsPage: {
+    storageHint: "Ước tính cho toàn bộ Orbit trên Neon Free, không gồm ảnh và tệp đính kèm.",
     data: "Dữ liệu",
     title: "Cài đặt",
     yourData: "Dữ liệu của bạn",

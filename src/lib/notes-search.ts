@@ -64,7 +64,7 @@ function highlight(source: string, folded: string, terms: string[], preview = fa
   return parts;
 }
 
-export function searchNotes(data: NotesData, query: string, filters: SearchFilters = {}): SearchHit[] {
+export function parseSearch(data: NotesData, query: string, filters: SearchFilters) {
   const terms: string[] = [];
   const tags = filters.tagId ? [filters.tagId] : [];
   const folders = new Map(data.folders.map(f => [f.id, f]));
@@ -78,30 +78,44 @@ export function searchNotes(data: NotesData, query: string, filters: SearchFilte
     else if (token.startsWith("in:") && value.length > 3) folderPaths.push(value.slice(3).split("/").map(part => part.trim()));
     else if (token.startsWith("#") && value.length > 1) {
       const tag = data.tags.find(t => fold(t.name) === value.slice(1));
-      if (!tag) return [];
+      if (!tag) return null;
       tags.push(tag.id);
     } else if (value) terms.push(value);
   }
 
   const phrase = terms.join(" ");
   terms.sort((a, b) => b.length - a.length);
-  const hits = [];
-  for (const note of data.notes) {
-    if (!tags.every(tag => note.tagIds.includes(tag))) continue;
-    if (filters.folderId || folderPaths.length) {
+  const folderIds = filters.folderId === "inbox" ? [] : filters.folderId || folderPaths.length
+    ? data.folders.filter(item => {
       const path = [];
-      let folder = note.folderId ? folders.get(note.folderId) : undefined;
+      let folder = folders.get(item.id);
       while (folder) {
         path.push(folder);
         folder = folder.parentId ? folders.get(folder.parentId) : undefined;
       }
-      if (filters.folderId === "inbox" && note.folderId) continue;
-      if (filters.folderId && filters.folderId !== "inbox" && !path.some(f => f.id === filters.folderId)) continue;
+      if (filters.folderId && !path.some(f => f.id === filters.folderId)) return false;
       const names = path.reverse().map(f => fold(f.name));
-      if (!folderPaths.every(target =>
+      return folderPaths.every(target =>
         names.some((_, i) => target.every((part, j) => names[i + j] === part))
-      )) continue;
-    }
+      );
+    }).map(item => item.id) : undefined;
+  if (filters.folderId === "inbox" && folderPaths.length) return null;
+  return { phrase, terms, tags, folderIds, code, image, favorite };
+}
+
+export function searchPreview(note: Note, terms: string[]): SearchHit {
+  const body = note.body.replace(/\s+/g, " ");
+  return { note, title: highlight(note.title, fold(note.title), terms), snippet: highlight(body, fold(body), terms, true) };
+}
+
+export function searchNotes(data: NotesData, query: string, filters: SearchFilters = {}): SearchHit[] {
+  const parsed = parseSearch(data, query, filters);
+  if (!parsed) return [];
+  const { phrase, terms, tags, folderIds, code, image, favorite } = parsed;
+  const hits = [];
+  for (const note of data.notes) {
+    if (!tags.every(tag => note.tagIds.includes(tag))) continue;
+    if (filters.folderId === "inbox" ? note.folderId : folderIds && !folderIds.includes(note.folderId ?? "")) continue;
     if (filters.from || filters.to) {
       const timestamp = note[filters.dateField ?? "updatedAt"];
       if (!timestamp) continue;
@@ -118,7 +132,7 @@ export function searchNotes(data: NotesData, query: string, filters: SearchFilte
     if (!terms.every(term => title.includes(term) || folded.includes(term))) continue;
     const rank = !phrase ? 0 : title === phrase ? 4 : title.includes(phrase) ? 3 :
       terms.every(term => title.includes(term)) ? 2 : terms.some(term => title.includes(term)) ? 1 : 0;
-    hits.push({ rank, note, title: highlight(note.title, title, terms), snippet: highlight(body, folded, terms, true) });
+    hits.push({ rank, ...searchPreview(note, terms) });
   }
   return hits.sort((a, b) => b.rank - a.rank);
 }

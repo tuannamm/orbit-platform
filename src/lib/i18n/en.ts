@@ -267,6 +267,7 @@ export const en = {
     loading: "Loading projects…",
   },
   AppSettingsPage: {
+    storageHint: "Estimated for all Orbit apps on Neon Free, excluding images and attachments.",
     data: "Data",
     title: "Settings",
     yourData: "Your data",

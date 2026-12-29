@@ -6,7 +6,7 @@ export type Note = {
   sample?: boolean; id: string; title: string; body: string; document?: JSONContent | null; folderId: string | null; tagIds: string[];
   revision: number; createdAt?: string; updatedAt: string;
 };
-export type NotesData = { hasSamples?: boolean; notes: Note[]; folders: NoteFolder[]; tags: NoteTag[] };
+export type NotesData = { total?: number; hasSamples?: boolean; notes: Note[]; folders: NoteFolder[]; tags: NoteTag[] };
 export type NotesFilter = { kind: "all" | "inbox" } | { kind: "folder" | "tag"; id: string };
 export type NotesChange =
   | { kind: "clearSamples"; id?: never }
@@ -16,4 +16,4 @@ export type NotesChange =
   | { kind: "tag"; id?: string; name: string }
   | { kind: "deleteFolder" | "deleteTag"; id: string };
 export type NotesError = "invalid" | "conflict" | "duplicate" | "notEmpty" | "cycle" | "failed";
-export type NotesResult = { id: string; data: NotesData } | { error: NotesError };
+export type NotesResult = { id: string; saved: Pick<Note, "id" | "revision" | "createdAt" | "updatedAt"> } | { id: string; data: NotesData } | { error: NotesError };

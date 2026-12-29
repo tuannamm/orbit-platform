@@ -1,10 +1,11 @@
 "use client";
 
 import { Code, Folder, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { vietnamDate } from "@/lib/i18n/format";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
-import { searchNotes, type SearchFilters, type SearchPart } from "@/lib/notes-search";
+import { loadPage } from "@/app/notes/actions";
+import { searchPreview, type SearchHit, type SearchFilters, type SearchPart } from "@/lib/notes-search";
 import type { NotesData } from "@/lib/notes-types";
 import { DatePickerField } from "./date-picker";
 import { EmptyState } from "./empty-state";
@@ -16,18 +17,48 @@ function highlight(parts: SearchPart[]) {
     : text);
 }
 
-export function NotesSearch({ data, pending, onClose, onSelect, selectedId }: {
-  data: NotesData; pending: boolean; selectedId?: string;
+export function NotesSearch({ account, data, pending, onClose, onSelect, selectedId }: {
+  account: string; data: NotesData; pending: boolean; selectedId?: string;
   onClose: () => void; onSelect: (id: string) => void;
 }) {
-  const m = useMessages().notes;
+  const { notes: m, journal, errors } = useMessages();
   const locale = useLocale();
   const input = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
-  const [filters, setFilters] = useState<SearchFilters>({});
-  const hits = useMemo(() => searchNotes(data, query, filters), [data, query, filters]);
+  const [filters, updateFilters] = useState<SearchFilters>({});
+  const [cursor, setCursor] = useState({ data, offset: 0 });
+  const offset = cursor.data === data ? cursor.offset : 0;
+  function setOffset(value: number) { setCursor({ data, offset: value }); }
+  const [retry, setRetry] = useState(0);
+  const request = useMemo(() => ({ query, filters, offset }), [query, filters, offset]);
+  const [result, setResult] = useState<{ request: typeof request; hits: SearchHit[]; total: number; failed?: boolean }>();
+  const fresh = result?.request === request;
+  const hits = fresh || offset ? result?.hits ?? [] : [];
+  const enter = useRef(false);
+  const selectFirst = useEffectEvent((id: string) => onSelect(id));
+  useEffect(() => {
+    let stale = false;
+    const timer = window.setTimeout(async () => {
+      const page = await loadPage(account, request).catch(() => null);
+      if (stale) return;
+      if (!page) {
+        setResult({ request, hits: [], total: 0, failed: true });
+      } else {
+        const rows = page.notes.map(note => searchPreview(note, page.terms));
+        setResult(prev => ({ request, total: page.total, hits: request.offset && prev
+          ? [...prev.hits, ...rows.filter(row => !prev.hits.some(h => h.note.id === row.note.id))] : rows }));
+        if (enter.current && rows.length) selectFirst(rows[0].note.id);
+      }
+      enter.current = false;
+    }, request.offset ? 0 : 180);
+    return () => { stale = true; window.clearTimeout(timer); };
+  }, [account, request, retry, data]);
+  function setFilters(next: SearchFilters) {
+    setOffset(0);
+    updateFilters(next);
+  }
   const filtered = !!(filters.folderId || filters.tagId || filters.code || filters.from || filters.to);
   const created = filters.dateField === "createdAt";
 
@@ -46,10 +77,13 @@ export function NotesSearch({ data, pending, onClose, onSelect, selectedId }: {
     <div role="search" className="sticky top-0 z-10 flex items-center gap-1 bg-bg pb-2">
       <input type="search" id="notes-search" ref={input} aria-label={m.searchNotes} placeholder={m.searchNotes}
         className="field min-w-0 flex-1 focus-visible:outline-offset-[-2px]!" value={query} autoComplete="off" autoCapitalize="off" spellCheck={false}
-        onChange={e => setQuery(e.target.value)} onKeyDown={e => {
+        maxLength={512} onChange={e => { enter.current = false; setOffset(0); setQuery(e.target.value); }} onKeyDown={e => {
           if (e.nativeEvent.isComposing || pending) return;
           if (e.key === "Escape") { e.preventDefault(); onClose(); }
-          if (e.key === "Enter" && hits.length) onSelect(hits[0].note.id);
+          if (e.key === "Enter") {
+            if (hits.length) onSelect(hits[0].note.id);
+            else if (!fresh) enter.current = true;
+          }
           if (e.key === "ArrowDown") { e.preventDefault(); panel.current?.querySelector<HTMLButtonElement>("li button")?.focus(); }
         }} />
       <button type="button" aria-label={m.filters} title={m.filters} aria-expanded={expanded}
@@ -86,11 +120,12 @@ export function NotesSearch({ data, pending, onClose, onSelect, selectedId }: {
         onChange={to => setFilters({ ...filters, to: to ?? undefined })} />
     </div>}
     <div className="flex min-h-11 items-center justify-between gap-2 text-xs text-muted">
-      <span role="status">{m.results(hits.length)}</span>
+      <span role="status">{fresh ? m.results(result.total) : journal.loading}</span>
       {filtered ? <button type="button" className="min-h-11 cursor-pointer text-accent" onClick={() => setFilters({})}>{m.clearFilters}</button> :
         !query && <span className="truncate font-mono">#tag · in: · has:code</span>}
     </div>
-    {!hits.length ? <EmptyState label={m.noMatches} /> :
+    {fresh && result.failed ? <button type="button" className="button" onClick={() => { setOffset(0); setRetry(r => r + 1); }}>{errors.load} {m.retry}</button> :
+    !hits.length ? fresh && <EmptyState label={m.noMatches} /> :
       <ul className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
         {hits.map(({ note, title, snippet }) => {
           const stamp = created && note.createdAt ? note.createdAt : note.updatedAt;
@@ -120,5 +155,6 @@ export function NotesSearch({ data, pending, onClose, onSelect, selectedId }: {
           </li>;
         })}
       </ul>}
+    {fresh && hits.length < result.total && <button className="button mt-2 w-full" type="button" onClick={() => setOffset(hits.length)}>{journal.more}</button>}
   </section>;
 }

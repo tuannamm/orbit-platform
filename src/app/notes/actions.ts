@@ -1,7 +1,9 @@
 "use server";
 
-import { editNotes } from "@/lib/notes";
-import { parseNotesChange } from "@/lib/notes-input";
+import { redactFailure } from "@/db";
+import { isValidIsoDate } from "@/lib/ui-dates";
+import { editNotes, notePage, readNote, type NotePageRequest } from "@/lib/notes";
+import { parseNotesChange, uuid } from "@/lib/notes-input";
 import type { NotesChange, NotesResult } from "@/lib/notes-types";
 import { getUser } from "@/lib/session";
 import { formatLogError } from "@/lib/tasks";
@@ -17,4 +19,27 @@ export async function changeNotes(account: string, input: NotesChange): Promise<
     console.error(formatLogError("notes.write", error));
     return { error: "failed" };
   }
+}
+
+export async function loadNote(account: string, id: string) {
+  const user = await getUser();
+  if (!user || user.id !== account || !uuid(id)) return null;
+  return readNote(user.id, id).catch(redactFailure);
+}
+
+export async function loadPage(account: string, request: NotePageRequest) {
+  const user = await getUser();
+  if (!user || user.id !== account || !request || typeof request !== "object" ||
+      !Number.isSafeInteger(request.offset) || request.offset < 0) return null;
+  if ("filter" in request) {
+    const f = request.filter;
+    if (!f || !["all","inbox","folder","tag"].includes(f.kind) ||
+        ((f.kind === "folder" || f.kind === "tag") && !uuid(f.id))) return null;
+  } else {
+    const { query, filters: f } = request;
+    if (typeof query !== "string" || query.length > 512 || query.includes("\0") || query.trim().split(/\s+/).length > 32 ||
+        !f || typeof f !== "object" || (f.from && !isValidIsoDate(f.from)) || (f.to && !isValidIsoDate(f.to)) ||
+        (f.folderId && f.folderId !== "inbox" && !uuid(f.folderId)) || (f.tagId && !uuid(f.tagId))) return null;
+  }
+  return notePage(user.id, request).catch(redactFailure);
 }

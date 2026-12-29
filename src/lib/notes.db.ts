@@ -12,14 +12,14 @@ after(async () => {
   await db.$client.end();
   await isolated.drop();
 });
-const { readNotes, editNotes } = await import("./notes.ts");
+const { readNotes, editNotes, readNote, notePage } = await import("./notes.ts");
 await db.insert(user).values(["a", "b"].map(id => ({ id, name: id, email: id + "@example.test" })));
 
 const note = { kind: "note" as const, revision: 0, title: "Redis", body: "Cache", folderId: null, tagIds: [] };
 async function save(change: NotesChange) {
   const result = await editNotes("a", change);
   assert("id" in result);
-  return result;
+  return { ...result, data: await readNotes("a") };
 }
 
 test("folders enforce unique sibling names, prevent cycles and protect nonempty folders", async () => {
@@ -45,7 +45,7 @@ test("notes and all linked resources are scoped to one account", async () => {
   const { id: folderId } = await save(folder);
   const { id: tagId } = await save({ kind: "tag", name: "private" });
   const { id, data } = await save({ ...note, folderId, tagIds: [tagId] });
-  assert.deepEqual(await readNotes("b"), { folders: [], tags: [], notes: [], hasSamples: false });
+  assert.deepEqual(await readNotes("b"), { folders: [], tags: [], notes: [], hasSamples: false, total: 0 });
   for (const change of [
     { ...note, folderId }, { ...note, tagIds: [tagId] }, { ...folder, parentId: folderId },
     { ...note, id, revision: 1 }, { kind: "deleteNote", id, revision: 1 },
@@ -110,8 +110,42 @@ test("cleanup preserves edited samples, linked folders and tags, and other accou
   await editNotes("b", { kind: "clearSamples" });
   const result = await readNotes("b");
   assert.equal(result.hasSamples, false);
-  assert.deepEqual(result.notes.map(n => n.document), [document]);
+  assert.deepEqual((await readNote("b", item.id))?.document, document);
   assert.deepEqual(result.tags.map(t => t.id), [tag.id]);
   assert.deepEqual(result.folders.map(f => f.id), [kept.id]);
   assert.deepEqual(await readNotes("a"), other);
+});
+
+test("paginated previews never include rich content, SQL finds distant matches and autosave only returns one note", async () => {
+  const body = "x".repeat(10000) + " Đồng bộ dữ liệu";
+  await db.insert(notes).values(Array.from({ length: 35 }, (_, i) => ({ userId: "b", title: "Page " + i, body })));
+  const result = await editNotes("b", { ...note, title: "Đồng bộ", body: "EXPLAIN ANALYZE SELECT * FROM orders" });
+  assert("saved" in result && !("data" in result) && !("body" in result.saved));
+  assert.equal(await readNote("a", result.id), null);
+  const page = await readNotes("b");
+  assert.equal(page.notes.length, 30);
+  assert(page.notes.every(n => !("document" in n) && n.body.length <= 240));
+  const request = { offset: 0, query: "dong bo", filters: {} };
+  const first = await notePage("b", request);
+  assert.equal(first.total, 36);
+  assert.equal(first.notes[0].id, result.id);
+  assert(first.notes[1].body.includes("Đồng bộ"));
+  assert.equal((await readNote("b", first.notes[1].id))?.body, body);
+  const next = await notePage("b", { ...request, offset: 30 });
+  assert.equal(new Set([...first.notes,...next.notes].map(n => n.id)).size, 36);
+  assert.equal((await notePage("b", { ...request, query: "has:code" })).total, 1);
+});
+
+test("SQL filters respect account, folder hierarchy, tags, code marks and deleted notes", async () => {
+  const root = await save({ kind: "folder", name: "Research", parentId: null });
+  const folder = await save({ kind: "folder", name: "SQL", parentId: root.id });
+  const tag = await save({ kind: "tag", name: "indexing" });
+  const document = { type: "doc", content: [{ type: "codeBlock", content: [{ type: "text", text: "Cache" }] }] };
+  const row = await save({ ...note, document, folderId: folder.id, tagIds: [tag.id] });
+  const request = { query: "in:Research #indexing has:code cache", offset: 0, filters: { from: "2000-01-01" } };
+  assert.deepEqual((await notePage("a", request)).notes.map(n => n.id), [row.id]);
+  assert.equal((await notePage("b", request)).total, 0);
+  await save({ kind: "deleteNote", id: row.id, revision: 1 });
+  assert.equal((await notePage("a", request)).total, 0);
+  assert.equal(await readNote("a", row.id), null);
 });

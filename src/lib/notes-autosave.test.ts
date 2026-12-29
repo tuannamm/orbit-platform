@@ -14,7 +14,7 @@ test("autosave merges typing during insert and continues with the returned id an
     assert.equal(change.revision, writes.length);
     writes.push(change.body);
     if (writes.length === 1) draft.current = { ...note, body: "second" };
-    return { id: "saved", data: { notes: [{ ...note, id: "saved", revision: writes.length }], folders: [], tags: [] } };
+    return { id: "saved", saved: { ...note, id: "saved", revision: writes.length } };
   }, () => {});
   assert.equal(error, null);
   assert.deepEqual(writes, ["first", "second"]);
