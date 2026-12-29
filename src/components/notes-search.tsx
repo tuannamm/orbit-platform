@@ -1,6 +1,6 @@
 "use client";
 
-import { Code, Folder, SlidersHorizontal, X } from "lucide-react";
+import { Code, Folder, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { vietnamDate } from "@/lib/i18n/format";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
@@ -17,9 +17,9 @@ function highlight(parts: SearchPart[]) {
     : text);
 }
 
-export function NotesSearch({ account, data, pending, onClose, onSelect, selectedId }: {
+export function NotesSearch({ account, data, pending, heading, onMore, onSelect, selectedId }: {
   account: string; data: NotesData; pending: boolean; selectedId?: string;
-  onClose: () => void; onSelect: (id: string) => void;
+  heading?: string; onMore: () => void; onSelect: (id: string) => void;
 }) {
   const { notes: m, journal, errors } = useMessages();
   const locale = useLocale();
@@ -34,11 +34,17 @@ export function NotesSearch({ account, data, pending, onClose, onSelect, selecte
   const [retry, setRetry] = useState(0);
   const request = useMemo(() => ({ query, filters, offset }), [query, filters, offset]);
   const [result, setResult] = useState<{ request: typeof request; hits: SearchHit[]; total: number; failed?: boolean }>();
+  const filtered = !!(filters.folderId || filters.tagId || filters.code || filters.from || filters.to);
+  const searching = !!query.trim() || filtered;
+  const created = searching && filters.dateField === "createdAt";
   const fresh = result?.request === request;
-  const hits = fresh || offset ? result?.hits ?? [] : [];
+  const hits = useMemo(() => searching
+    ? fresh || offset ? result?.hits ?? [] : []
+    : data.notes.map(note => searchPreview(note, [])), [searching, fresh, offset, result, data.notes]);
   const enter = useRef(false);
   const selectFirst = useEffectEvent((id: string) => onSelect(id));
   useEffect(() => {
+    if (!searching) return;
     let stale = false;
     const timer = window.setTimeout(async () => {
       const page = await loadPage(account, request).catch(() => null);
@@ -54,44 +60,42 @@ export function NotesSearch({ account, data, pending, onClose, onSelect, selecte
       enter.current = false;
     }, request.offset ? 0 : 180);
     return () => { stale = true; window.clearTimeout(timer); };
-  }, [account, request, retry, data]);
+  }, [account, request, retry, data, searching]);
   function setFilters(next: SearchFilters) {
+    enter.current = false;
     setOffset(0);
     updateFilters(next);
   }
-  const filtered = !!(filters.folderId || filters.tagId || filters.code || filters.from || filters.to);
-  const created = filters.dateField === "createdAt";
-
-  useEffect(() => {
-    input.current?.focus({ preventScroll: true });
-  }, []);
   useEffect(() => { panel.current?.scrollTo(0, 0); }, [query, filters]);
 
+  const total = searching ? (fresh ? result.total : 0) : data.total ?? hits.length;
   const folders = new Map(data.folders.map(f => [f.id, f.name]));
   const tags = new Map(data.tags.map(t => [t.id, t.name]));
   const date = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
     day: "numeric", month: "short", timeZone: "Asia/Ho_Chi_Minh",
   });
 
-  return <section ref={panel} aria-label={m.searchNotes} className="min-w-0 overflow-y-auto pb-4 lg:border-x lg:border-line lg:px-3">
+  return <section ref={panel} aria-label={searching ? m.searchNotes : heading} className="min-w-0 overflow-y-auto scroll-pt-14 max-lg:pb-20 lg:border-x lg:border-line lg:px-3">
     <div role="search" className="sticky top-0 z-10 flex items-center gap-1 bg-bg pb-2">
-      <input type="search" id="notes-search" ref={input} aria-label={m.searchNotes} placeholder={m.searchNotes}
-        className="field min-w-0 flex-1 focus-visible:outline-offset-[-2px]!" value={query} autoComplete="off" autoCapitalize="off" spellCheck={false}
-        maxLength={512} onChange={e => { enter.current = false; setOffset(0); setQuery(e.target.value); }} onKeyDown={e => {
-          if (e.nativeEvent.isComposing || pending) return;
-          if (e.key === "Escape") { e.preventDefault(); onClose(); }
-          if (e.key === "Enter") {
-            if (hits.length) onSelect(hits[0].note.id);
-            else if (!fresh) enter.current = true;
-          }
-          if (e.key === "ArrowDown") { e.preventDefault(); panel.current?.querySelector<HTMLButtonElement>("li button")?.focus(); }
-        }} />
+      <div className="relative min-w-0 flex-1">
+        <Search size={17} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+        <input aria-keyshortcuts="Meta+k Control+k" type="search" id="notes-search" ref={input} aria-label={m.searchNotes} placeholder={m.searchNotes}
+          className="field w-full pl-9! focus-visible:outline-offset-[-2px]!" value={query} autoComplete="off" autoCapitalize="off" spellCheck={false}
+          maxLength={512} onChange={e => { enter.current = false; setOffset(0); setQuery(e.target.value); }} onKeyDown={e => {
+            if (e.nativeEvent.isComposing || pending) return;
+            if (e.key === "Escape") { e.preventDefault(); setQuery(""); setFilters({}); setExpanded(false); }
+            if (e.key === "Enter") {
+              if (hits.length) onSelect(hits[0].note.id);
+              else if (searching && !fresh) enter.current = true;
+            }
+            if (e.key === "ArrowDown") { e.preventDefault(); panel.current?.querySelector<HTMLButtonElement>("li button")?.focus(); }
+          }} />
+      </div>
       <button type="button" aria-label={m.filters} title={m.filters} aria-expanded={expanded}
         className="row-toggle relative aria-expanded:bg-cat-orange-soft aria-expanded:text-cat-orange" onClick={() => setExpanded(!expanded)}>
         <SlidersHorizontal size={18} />
         {filtered && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-cat-orange" />}
       </button>
-      <button type="button" aria-label={m.closeSearch} title={m.closeSearch} className="row-toggle" disabled={pending} onClick={onClose}><X size={19} /></button>
     </div>
     {expanded && <div className="grid grid-cols-2 gap-2 [&_.date-field_.field]:px-2 [&_.date-field_.field]:text-sm">
       <select className="field min-w-0" aria-label={m.folder} value={filters.folderId ?? ""}
@@ -119,19 +123,21 @@ export function NotesSearch({ account, data, pending, onClose, onSelect, selecte
       <DatePickerField label={m.to} title={m.to} today={vietnamDate()} value={filters.to ?? null} min={filters.from}
         onChange={to => setFilters({ ...filters, to: to ?? undefined })} />
     </div>}
-    <div className="flex min-h-11 items-center justify-between gap-2 text-xs text-muted">
+    {!searching ? <div className="flex min-h-11 items-center justify-between gap-2">
+      <h2 className="truncate font-semibold" title={heading}>{heading}</h2>
+      <span className="text-sm text-muted tabular-nums">{total}</span>
+    </div> : <div className="flex min-h-11 items-center justify-between gap-2 text-xs text-muted">
       <span role="status">{fresh ? m.results(result.total) : journal.loading}</span>
-      {filtered ? <button type="button" className="min-h-11 cursor-pointer text-accent" onClick={() => setFilters({})}>{m.clearFilters}</button> :
-        !query && <span className="truncate font-mono">#tag · in: · has:code</span>}
-    </div>
-    {fresh && result.failed ? <button type="button" className="button" onClick={() => { setOffset(0); setRetry(r => r + 1); }}>{errors.load} {m.retry}</button> :
-    !hits.length ? fresh && <EmptyState label={m.noMatches} /> :
+      {filtered && <button type="button" className="min-h-11 cursor-pointer text-accent" onClick={() => setFilters({})}>{m.clearFilters}</button>}
+    </div>}
+    {searching && fresh && result.failed ? <button type="button" className="button" onClick={() => { setOffset(0); setRetry(r => r + 1); }}>{errors.load} {m.retry}</button> :
+    !hits.length ? (!searching || fresh) && <EmptyState label={searching ? m.noMatches : m.empty} /> :
       <ul className="divide-y divide-line max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-line max-lg:bg-surface">
         {hits.map(({ note, title, snippet }) => {
           const stamp = created && note.createdAt ? note.createdAt : note.updatedAt;
           return <li key={note.id}>
             <button type="button" disabled={pending} aria-current={selectedId === note.id || undefined}
-              className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 lg:my-1 lg:rounded-xl lg:aria-current:bg-surface-2"
+              className="block w-full cursor-pointer space-y-1 px-3 py-3 text-left outline-offset-[-2px] hover:bg-surface-2 lg:my-1 lg:rounded-xl lg:aria-current:bg-cat-orange-soft"
               onClick={() => onSelect(note.id)}
               onKeyDown={e => {
                 if (e.key === "Escape") return input.current?.focus();
@@ -142,9 +148,10 @@ export function NotesSearch({ account, data, pending, onClose, onSelect, selecte
                 if (next) next.querySelector("button")?.focus();
                 else if (e.key === "ArrowUp") input.current?.focus();
               }}>
-              <span className="line-clamp-2 font-semibold wrap-anywhere">{note.title ? highlight(title) : m.untitled}</span>
-              {!!snippet.length && <span className="line-clamp-3 text-sm wrap-anywhere text-muted">{highlight(snippet)}</span>}
+              <span className={searching ? "line-clamp-2 font-semibold wrap-anywhere" : "block truncate font-semibold"}>{note.title ? highlight(title) : m.untitled}</span>
+              {!!snippet.length && <span className={`text-sm wrap-anywhere text-muted ${searching ? "line-clamp-3" : "line-clamp-2"}`}>{highlight(snippet)}</span>}
               <span className="flex items-center gap-2 pt-1 text-xs text-muted">
+                {note.sample && <span className="shrink-0 rounded bg-surface-2 px-1">{journal.sample}</span>}
                 <time dateTime={stamp} className="shrink-0">{date.format(new Date(stamp))}</time>
                 {note.folderId && <span className="flex min-w-0 items-center gap-1">
                   <Folder size={13} className="shrink-0" /><span className="truncate">{folders.get(note.folderId)}</span>
@@ -155,6 +162,8 @@ export function NotesSearch({ account, data, pending, onClose, onSelect, selecte
           </li>;
         })}
       </ul>}
-    {fresh && hits.length < result.total && <button className="button mt-2 w-full" type="button" onClick={() => setOffset(hits.length)}>{journal.more}</button>}
+    {hits.length < total &&
+      <button className="button mt-2 w-full" type="button" disabled={pending}
+        onClick={searching ? () => setOffset(hits.length) : onMore}>{journal.more}</button>}
   </section>;
 }

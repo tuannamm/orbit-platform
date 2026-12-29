@@ -54,6 +54,10 @@ test("notes and all linked resources are scoped to one account", async () => {
   ] satisfies NotesChange[]) {
     assert("error" in await editNotes("b", change));
   }
+  await db.insert(notes).values({ userId: "b", id, title: "Same sample ID", body: "" });
+  assert.deepEqual((await readNote("b", id))?.tagIds, []);
+  assert.deepEqual((await notePage("b", { query: "sample", filters: {}, offset: 0 })).notes[0].tagIds, []);
+  await db.delete(notes).where(eq(notes.userId, "b"));
   assert.deepEqual(await readNotes("a"), data);
 });
 

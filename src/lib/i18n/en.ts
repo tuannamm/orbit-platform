@@ -1,8 +1,6 @@
 export const en = {
   notes: {
-    search: "Search",
     searchNotes: "Search notes",
-    closeSearch: "Close search",
     filters: "Filters",
     clearFilters: "Clear filters",
     allFolders: "All folders",

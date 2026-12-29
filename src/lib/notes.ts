@@ -7,7 +7,8 @@ import type { Note, NotesFilter, NotesChange, NotesData, NotesError, NotesResult
 const fields = {
   id: notes.id, title: notes.title, folderId: notes.folderId, revision: notes.revision,
   createdAt: notes.createdAt, updatedAt: notes.updatedAt, sample: notes.sample,
-  tagIds: sql<string[]>`array(select l.tag_id from note_tag_links l where l.user_id = ${notes.userId} and l.note_id = ${notes.id} order by l.tag_id)`,
+  // Drizzle drops column qualifiers in single-table selects. Keep the outer account explicit.
+  tagIds: sql<string[]>`array(select l.tag_id from note_tag_links l where l.user_id = ${notes}.user_id and l.note_id = ${notes}.id order by l.tag_id)`,
 };
 
 function serialize(row: Omit<Note, "createdAt" | "updatedAt"> & { createdAt: Date; updatedAt: Date }) {
