@@ -83,7 +83,7 @@ function Toolbar({ editor, m, openMedia }: { editor: Editor; m: Labels; openMedi
     </button>;
   }
   return <div role="group" aria-label={m.format} className="sticky top-[var(--notes-toolbar-top,61px)] z-10 shrink-0 border-b border-line bg-surface">
-    <div className="flex overflow-x-auto py-1">
+    <div className="flex overflow-x-auto overscroll-x-none py-1">
       {tool("undo", Undo2, () => chain().undo().run())}
       {tool("redo", Redo2, () => chain().redo().run())}
       {tool("media", Paperclip, openMedia)}
@@ -105,7 +105,7 @@ function Toolbar({ editor, m, openMedia }: { editor: Editor; m: Labels; openMedi
       {tool("horizontalRule", Minus, () => chain().setHorizontalRule().run())}
       {tool("table", Table2, () => chain().insertTable({ rows: 3, cols: 3 }).run(), editor.isActive("table"))}
     </div>
-    {editor.isActive("table") && <div className="flex gap-1 overflow-x-auto">
+    {editor.isActive("table") && <div className="flex gap-1 overflow-x-auto overscroll-x-none">
       {([["addRow", Rows2, () => chain().addRowAfter().run()], ["addCol", Columns2, () => chain().addColumnAfter().run()],
         ["removeRow", Rows2, () => chain().deleteRow().run()], ["removeCol", Columns2, () => chain().deleteColumn().run()],
         ["removeTable", Trash2, () => chain().deleteTable().run()]] as const).map(([key, Icon, run]) =>
@@ -148,7 +148,7 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
     {editor && media.panel && <MediaDialog editor={editor} media={media} />}
     {photo && <ImageLightbox images={[photo]} index={0} src={image => image.src}
       closeOnBackground onClose={() => setPhoto(null)} />}
-    <EditorContent editor={editor} data-note-id={noteId} className="notes-editor flex min-h-48 flex-1 flex-col"
+    <EditorContent editor={editor} data-note-id={noteId} className="notes-editor flex min-h-48 flex-auto flex-col"
       onPasteCapture={event => {
         const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith("image/"));
         if (!image || !editor?.isEditable || editor.isActive("codeBlock")) return;

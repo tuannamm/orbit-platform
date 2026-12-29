@@ -380,7 +380,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
           heading={heading} onSelect={select} onRemove={remove} onMore={more} />
       </div>
 
-      <form className={`flex [container-type:size] [--notes-toolbar-top:61px] min-w-0 flex-col overflow-y-auto rounded-xl border border-line bg-surface px-3 sm:px-5 ${mobile !== "edit" ? "max-lg:hidden" : ""}`}
+      <form className={`flex [container-type:size] [--notes-toolbar-top:61px] min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-none scroll-pt-28 rounded-xl border border-line bg-surface px-3 sm:px-5 ${mobile !== "edit" ? "max-lg:hidden" : ""}`}
         onSubmit={event => { event.preventDefault(); void save(); }}
         onKeyDown={event => {
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
