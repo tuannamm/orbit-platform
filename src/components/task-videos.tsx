@@ -62,6 +62,7 @@ export function TaskVideos({ task, notes = task.notes, manage = false }: { task:
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const addOnly = manage && !videos.length && !youtubeLink(notes);
   const done = videos.filter(v => v.done).length;
   const remaining = videos.reduce((sum, v) => sum + (v.done ? 0 : v.seconds), 0);
   const url = (id: string) => "https://www.youtube.com/watch?v=" + id;
@@ -85,13 +86,13 @@ export function TaskVideos({ task, notes = task.notes, manage = false }: { task:
   }
 
   return <>
-    <button type="button" aria-label={m.title} title={m.title} aria-haspopup="dialog" data-keep-editors=""
+    <button type="button" aria-label={addOnly ? m.paste : m.title} title={addOnly ? m.paste : m.title} aria-haspopup="dialog" data-keep-editors=""
       className={`${videoLabel} cursor-pointer hover:bg-surface-2`}
       onClick={() => {
         if (!videos.length && !input) setInput(youtubeIds(notes).map(url).join("\n"));
         setOpen(true);
       }}>
-      {icon}{videos.length ? `${done}/${videos.length}` : <Plus size={16} />}
+      {addOnly ? <><Plus size={16} />YouTube</> : <>{icon}{videos.length ? `${done}/${videos.length}` : <Plus size={16} />}</>}
     </button>
     {open && <dialog ref={dialog} onPointerDown={e => e.stopPropagation()} onClose={() => setOpen(false)} aria-label={m.title} onCancel={e => { if (pending) e.preventDefault(); }}
       className="m-auto max-h-[85dvh] w-[min(94vw,32rem)] overflow-y-auto rounded-2xl border border-line bg-bg px-3 pb-3 text-left text-sm font-normal text-ink backdrop:bg-black/50">

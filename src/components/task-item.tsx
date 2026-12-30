@@ -173,6 +173,7 @@ export function TaskEditorForm({
   const [videoLinks, setVideoLinks] = useState<string | null>(null);
   const [timeOpen, setTimeOpen] = useState(false);
   const timeId = useId();
+  const notesId = useId();
   const [error, setError] = useState<(InlineError & { fields: TaskDraftFields }) | null>(null);
   const shownError = error && (error.unauthenticated || error.fields === fields) ? error : null;
   const estimateError = shownError && isEstimateErrorKey(shownError.message) ? m.errors[shownError.message] : null;
@@ -284,10 +285,7 @@ export function TaskEditorForm({
         </LessonFooter>
       </div>}
       <fieldset className="min-w-0 space-y-3 [&_label]:font-medium [&_label]:text-muted">
-        <legend className={videoInHeader ? "sr-only" : "mb-2 flex w-full items-center gap-1 text-sm font-semibold text-ink"}>
-          <span className="mr-auto">{m.editor.time}</span>
-          {!videoInHeader && !creating && <span className="-my-3 -mr-2 inline-flex [&>button]:min-w-0 [&>button]:px-2"><TaskVideos task={task} notes={fields.notes} manage /></span>}
-        </legend>
+        <legend className="sr-only">{m.editor.time}</legend>
         <div className={`grid grid-cols-2 items-start gap-3 ${project?.course && !task.videoSeconds ? "[&>:first-child]:col-span-2" : ""}`}>
             <DatePickerField
               name="plannedDate"
@@ -457,19 +455,21 @@ export function TaskEditorForm({
       </fieldset>
 
       <div className="flex flex-col gap-2 border-t border-line pt-3">
-            <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink">
-              {m.taskItem.notes}
-              <textarea
-                className="field min-h-24 max-h-60 resize-none overflow-y-auto font-normal [field-sizing:content]"
-                name="notes"
-                rows={3}
-                value={fields.notes}
-                onChange={(event) =>
-                  updateTaskDraft(task.id, { notes: event.target.value })
-                }
-                maxLength={NOTES_MAX}
-              />
-            </label>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={notesId} className="text-sm font-semibold text-ink">{m.taskItem.notes}</label>
+          {!videoInHeader && !creating && <div className="-my-2 -mr-1">
+            <TaskVideos task={task} notes={fields.notes} manage />
+          </div>}
+        </div>
+        <textarea
+          id={notesId}
+          className="field min-h-24 max-h-60 resize-none overflow-y-auto font-normal [field-sizing:content]"
+          name="notes"
+          rows={3}
+          value={fields.notes}
+          onChange={event => updateTaskDraft(task.id, { notes: event.target.value })}
+          maxLength={NOTES_MAX}
+        />
           {creating ? <p className="text-sm text-muted">{m.calendarView.afterCreate}</p> : <div className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-2">
             <ChecklistEditor taskId={task.id} initialItems={task.checklist} />
             <TaskFilesEditor taskId={task.id} initialCount={task.fileCount} />
