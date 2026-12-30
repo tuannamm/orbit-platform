@@ -553,7 +553,7 @@ export function TaskItem({ task, courseId, today, listDate = today, actions, bad
   const videoRow = !lesson && !editing && !!(task.videos?.length || youtube);
   const inlineMeta = !videoRow && (!lesson || showProject);
   const metadata = (
-    <span className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums ${inlineMeta ? "mt-0.5" : ""}`}>
+    <span className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums ${inlineMeta ? "mt-1.5" : ""}`}>
       {!lesson && showProject && projectName && <span className="flex w-full"><ProjectLabel projectId={task.projectId} name={projectName} /></span>}
       {doneElsewhere && <span className="font-medium text-accent">{m.taskItem.doneOn(formatShortTaskDate(doneElsewhere, today, locale))}</span>}
       {task.repeatsWeekly && <RepeatMark />}
@@ -595,7 +595,7 @@ export function TaskItem({ task, courseId, today, listDate = today, actions, bad
 
   return (
     <SwipeRow task={task} courseId={courseId} reorder={reorder} editing={editing} id={task.id} title={task.title} kind="task" className={pending ? "opacity-60" : undefined}>
-      <div className={lesson || videoRow ? "grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start px-1 pt-1 pb-1 [&_[data-item-title]]:pt-2.5 [&_[data-item-title]]:pb-0" : "flex items-start gap-2 px-2 py-2"}>
+      <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start gap-x-2 px-2 py-1 [&_[data-item-title]]:py-[11px]">
         <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
@@ -606,30 +606,30 @@ export function TaskItem({ task, courseId, today, listDate = today, actions, bad
             onChange={() => handleRowAction(() => setTaskDone(task.id, !done))}
           />
         </label>
-        <div className={lesson || videoRow ? "contents" : "flex min-w-0 flex-1 items-start gap-2"}>
-          <ItemTitle
-            closeOnTap
-            open={editing}
-            value={draft?.kind === "task" ? draft.fields.title : task.title}
-            savedValue={draft?.kind === "task" ? draft.item.title : task.title}
-            label={m.taskItem.title}
-            buttonRef={openButtonRef}
-            onOpen={() => { setError(null); openTask(task, today); }}
-            onChange={title => updateTaskDraft(task.id, { title })}
-            titleErrorVersion={drafts[key]?.titleErrorVersion}
-            titleClassName={`font-medium ${lesson ? "text-pretty" : ""} ${done ? "text-muted" : "text-ink"} ${done && !lesson ? "line-through" : ""}`}
-            badge={badge}
-            metadata={inlineMeta ? metadata : undefined}
-          />
-          <button type="button" className="row-toggle" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
-        </div>
-        {videoRow && <div className="col-span-2 col-start-2 flex min-w-0 items-center justify-between gap-2 pr-2">
-          {metadata}
-          <TaskVideos task={task} />
+        <ItemTitle
+          closeOnTap
+          open={editing}
+          value={draft?.kind === "task" ? draft.fields.title : task.title}
+          savedValue={draft?.kind === "task" ? draft.item.title : task.title}
+          label={m.taskItem.title}
+          buttonRef={openButtonRef}
+          onOpen={() => { setError(null); openTask(task, today); }}
+          onChange={title => updateTaskDraft(task.id, { title })}
+          titleErrorVersion={drafts[key]?.titleErrorVersion}
+          titleClassName={`font-medium ${lesson ? "text-pretty" : ""} ${done ? "text-muted" : "text-ink"} ${done && !lesson ? "line-through" : ""}`}
+          badge={badge}
+          metadata={inlineMeta ? metadata : undefined}
+        />
+        <button type="button" className="row-toggle relative z-[1]" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+
+        {(videoRow || lesson) && <div className="col-span-2 col-start-2 -mt-[11px] min-w-0 pb-[5px] [&>div>:first-child]:py-1.5 [&>div>:is(a,button)]:-mb-2 [&>div>:is(a,button)]:min-h-10 [&>div>:is(a,button)]:pb-2">
+          {task.videoSeconds ? <LessonFooter seconds={task.videoSeconds} youtube={youtube} categoryId={showProject ? task.categoryId : null}>
+            {showProject ? <ProjectLabel projectId={task.projectId} name={projectName} compact /> : metadata}
+          </LessonFooter> : <div className="flex min-w-0 items-center justify-between gap-2 pr-2">
+            {metadata}
+            <TaskVideos task={task} />
+          </div>}
         </div>}
-        {task.videoSeconds && <LessonFooter seconds={task.videoSeconds} youtube={youtube} categoryId={showProject ? task.categoryId : null}>
-          {showProject ? <ProjectLabel projectId={task.projectId} name={projectName} compact /> : metadata}
-        </LessonFooter>}
       </div>
 
       {error?.source === "row" && <ActionAlert error={error} className="mx-3 mb-3" />}
