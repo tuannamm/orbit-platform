@@ -24,7 +24,8 @@ function matches(note: Note, filter: NotesFilter) {
   }
 }
 
-export function NotesWorkspace({ initial, changeAction, account }: {
+export function NotesWorkspace({ initial, selected, changeAction, account }: {
+  selected: Note | null;
   account: string;
   initial: NotesData;
   changeAction: (change: NotesChange) => Promise<NotesResult>;
@@ -33,8 +34,8 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   const [data, setData] = useState(initial);
   const [filter, setFilter] = useState<NotesFilter>({ kind: "all" });
   const [listKey, resetList] = useState(0);
-  const [mobile, setMobile] = useState<"list" | "organize" | "edit">("list");
-  const [current, setCurrent] = useState<Note | null>(null);
+  const [mobile, setMobile] = useState<"list" | "organize" | "edit">(selected ? "edit" : "list");
+  const [current, setCurrent] = useState<Note | null>(selected);
   const [trail, setTrail] = useState<string[]>([]);
   const [relations, setRelations] = useState<{ id: string; links: Awaited<ReturnType<typeof loadLinks>> }>();
   const [retry, setRetry] = useState(0);
@@ -45,7 +46,7 @@ export function NotesWorkspace({ initial, changeAction, account }: {
   const router = useRouter();
   const [editorKey, resetEditor] = useState(0);
   const [status, setStatus] = useState<"saved" | "saving" | "unsaved" | null>(null);
-  const savedNote = useRef<Note | null>(null);
+  const savedNote = useRef<Note | null>(selected);
   const tagDialog = useRef<HTMLDialogElement>(null);
   const [actionError, setActionError] = useState("");
   const latest = useRef<Note | null>(null);

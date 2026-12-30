@@ -1,3 +1,9 @@
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { habits, journalEntries, notes } from "@/db/schema";
+import { getHabitEntries } from "@/lib/habit-entries";
+import { getHabitReviews } from "@/lib/habit-review";
+import { habitDays } from "@/lib/habit-period";
 import Launcher from "./launcher";
 import { redirect } from "next/navigation";
 import { getDay } from "@/lib/day";
@@ -20,7 +26,22 @@ export default async function OrbitHome({ searchParams }: PageProps<"/">) {
   const now = new Date();
   const today = localDate(now);
   const user = await requireUser();
-  const data = await getDay(user.id, today, now);
+  const [data, goals, entries, reviews, [journal], [note]] = await Promise.all([
+    getDay(user.id, today, now),
+    db.select().from(habits).where(and(eq(habits.userId, user.id), isNull(habits.archivedAt), isNull(habits.pausedAt))),
+    getHabitEntries(user.id, today, today),
+    getHabitReviews(user.id, today, today),
+    db.select({ written: sql<boolean>`btrim(${journalEntries.body}, E' \n\r\t') <> '' or jsonb_array_length(${journalEntries.photos}) > 0` })
+      .from(journalEntries).where(and(eq(journalEntries.userId, user.id), eq(journalEntries.day, today))),
+    db.select({ id: notes.id, title: notes.title }).from(notes)
+      .where(and(eq(notes.userId, user.id), isNull(notes.deletedAt))).orderBy(desc(notes.updatedAt), notes.id).limit(1),
+  ]);
+  const days = goals.flatMap(goal => habitDays(goal, entries.filter(e => e.habitId === goal.id), reviews, [], today, today, today));
   const { doneOfDay, all } = dayTabContents(data);
-  return <Launcher stats={{ today, doneOfDay, all, minutes: data.totals.durationMinutes + data.totals.travelMinutes }} />;
+  return <Launcher stats={{
+    today, doneOfDay, all, minutes: data.totals.durationMinutes + data.totals.travelMinutes,
+    met: days.filter(d => d.status === "met").length,
+    missing: days.filter(d => d.status === "missing").length,
+    written: journal?.written ?? false, note: note ?? null,
+  }} />;
 }

@@ -1,14 +1,24 @@
 "use client";
 
+import { useRef, useState } from "react";
+import { BookOpen, ListChecks, NotebookPen } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { formatCompactDate, formatScheduledDuration } from "@/lib/i18n/format";
 
-type Stats = { today: string; doneOfDay: number; all: number; minutes: number };
+type Stats = { today: string; doneOfDay: number; all: number; minutes: number;
+  met: number; missing: number; written: boolean; note: { id: string; title: string } | null;
+};
+
+const apps = ["Plan", "Habits", "Journal", "Notes"];
+const card = "flex w-full shrink-0 snap-start items-center justify-between gap-2 rounded-3xl p-4 min-[375px]:p-5 text-white transition-colors sm:p-7 focus-visible:outline-offset-[-4px]";
 
 export default function Launcher({ stats }: { stats?: Stats }) {
   const locale = useLocale();
   const m = useMessages();
+  const track = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const date = <time dateTime={stats?.today} className="text-sm text-white/80">{stats ? formatCompactDate(stats.today, locale, stats.today) : "—"}</time>;
   const progress = stats?.all ? stats.doneOfDay / stats.all : 0;
 
   return (
@@ -21,28 +31,64 @@ export default function Launcher({ stats }: { stats?: Stats }) {
         </svg>
         Orbit
       </h1>
-      <Link href="/plan" className="flex items-center justify-between gap-2 rounded-3xl bg-[#10594f] p-4 min-[375px]:p-5 text-white transition-colors hover:bg-[#106458] sm:p-7">
-        <div aria-busy={!stats}>
-          <h2 className="text-lg font-semibold">{m.dayTabs.today}</h2>
-          <time dateTime={stats?.today} className="text-sm text-[#b7e6dd]">{stats ? formatCompactDate(stats.today, locale, stats.today) : "—"}</time>
-          <dl className="mt-5 flex flex-wrap gap-x-3 min-[375px]:gap-x-5 gap-y-2 sm:gap-x-9">
-            {[[m.dayTabs.completed, stats ? `${stats.doneOfDay}/${stats.all}` : "—"], [m.dayTabs.scheduled, stats ? formatScheduledDuration(stats.minutes, locale) : "—"]].map(([label, value]) => (
-              <div key={label} className="flex flex-col-reverse gap-1">
-                <dt className="text-xs text-[#c2eee5]">{label}</dt>
-                <dd className="text-lg font-semibold tabular-nums sm:text-xl">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        <div aria-hidden="true" className="relative grid size-16 min-[350px]:size-20 shrink-0 place-items-center min-[375px]:size-24 sm:size-28">
-          <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" fill="none" strokeWidth="8">
-            <circle cx="50" cy="50" r="44" stroke="#ffffff24"/>
-            {progress > 0 && <circle cx="50" cy="50" r="44" pathLength="1" stroke="#96efdc" strokeLinecap="round" strokeDasharray={`${progress} 1`} />}
-          </svg>
-          <span className="text-lg font-semibold">{stats?.all ? Math.round(progress * 100) + "%" : "—"}</span>
-        </div>
-      </Link>
-      <ul aria-label={m.launcher.apps} className="mt-8 grid grid-cols-3 gap-2">
+      <div ref={track} className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain motion-safe:scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onScroll={({ currentTarget: el }) => setActive(Math.round(el.scrollLeft * (apps.length - 1) / (el.scrollWidth - el.clientWidth)))}>
+        <Link href="/plan" className={`${card} bg-[#10594f] hover:bg-[#106458]`}>
+          <div aria-busy={!stats}>
+            <h2 className="text-lg font-semibold">Plan · {m.dayTabs.today}</h2>
+            {date}
+            <dl className="mt-5 flex flex-wrap gap-x-3 min-[375px]:gap-x-5 gap-y-2 sm:gap-x-9">
+              {[[m.dayTabs.completed, stats ? `${stats.doneOfDay}/${stats.all}` : "—"], [m.dayTabs.scheduled, stats ? formatScheduledDuration(stats.minutes, locale) : "—"]].map(([label, value]) => (
+                <div key={label} className="flex flex-col-reverse gap-1">
+                  <dt className="text-xs text-[#c2eee5]">{label}</dt>
+                  <dd className="text-lg font-semibold tabular-nums sm:text-xl">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div aria-hidden="true" className="relative grid size-16 min-[350px]:size-20 shrink-0 place-items-center min-[375px]:size-24 sm:size-28">
+            <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" fill="none" strokeWidth="8">
+              <circle cx="50" cy="50" r="44" stroke="#ffffff24"/>
+              {progress > 0 && <circle cx="50" cy="50" r="44" pathLength="1" stroke="#96efdc" strokeLinecap="round" strokeDasharray={`${progress} 1`} />}
+            </svg>
+            <span className="text-lg font-semibold">{stats?.all ? Math.round(progress * 100) + "%" : "—"}</span>
+          </div>
+        </Link>
+        {[
+          { name: "Habits", href: "/habits", color: "bg-[#503779] hover:bg-[#5d418a]", Icon: ListChecks,
+            content: <dl className="mt-5 flex gap-4 sm:gap-9">
+              {[[m.habitResult.met, stats?.met], [m.habitResult.missing, stats?.missing]].map(([label, count]) => (
+                <div key={label} className="flex flex-col-reverse gap-1">
+                  <dt className="text-xs text-white/80">{label}</dt>
+                  <dd className="text-lg font-semibold tabular-nums sm:text-xl">{count ?? "—"}</dd>
+                </div>
+              ))}
+            </dl> },
+          { name: "Journal", href: "/journal", color: "bg-[#234974] hover:bg-[#2b5687]", Icon: NotebookPen,
+            content: <p className="mt-5 text-lg font-semibold">{!stats ? "—" : stats.written ? m.launcher.written : m.launcher.blank}</p> },
+          { name: "Notes", href: stats?.note ? `/notes?note=${stats.note.id}` : "/notes", color: "bg-[#794221] hover:bg-[#894d29]", Icon: BookOpen,
+            content: <p className="mt-5 line-clamp-2 text-lg font-semibold wrap-anywhere">{!stats ? "—" : stats.note ? stats.note.title || m.notes.untitled : m.launcher.noNotes}</p> },
+        ].map(({ name, href, color, Icon, content }) => (
+          <Link key={name} href={href} className={`${card} ${color}`}>
+            <div className="min-w-0" aria-busy={!stats}>
+              <h2 className="text-lg font-semibold">{name}{name !== "Notes" && ` · ${m.dayTabs.today}`}</h2>
+              {name === "Notes" ? <span className="text-sm text-white/80">{m.launcher.recent}</span> : date}
+              {content}
+            </div>
+            <Icon aria-hidden="true" strokeWidth={1.4} className="mx-2 size-12 shrink-0 text-white/75 sm:mx-5 sm:size-16" />
+          </Link>
+        ))}
+      </div>
+      <div className="flex justify-center">
+        {apps.map((name, index) => (
+          <button key={name} type="button" aria-label={name} aria-pressed={active === index}
+            className="group grid h-10 w-8 cursor-pointer place-items-center rounded-lg"
+            onClick={() => track.current?.children[index].scrollIntoView({ block: "nearest", inline: "start" })}>
+            <span className="h-1.5 w-1.5 rounded-full bg-muted/50 motion-safe:transition-all group-hover:bg-muted group-aria-pressed:w-5 group-aria-pressed:bg-accent" />
+          </button>
+        ))}
+      </div>
+      <ul aria-label={m.launcher.apps} className="grid grid-cols-3 gap-2">
         {[
           { name: "Plan", href: "/plan", color: "bg-[#96efdc] text-[#103b35]", path: "M7 5h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4Zm1-2v4m8-4v4M8 14l3 3 5-6" },
           { name: "Habits", href: "/habits", color: "bg-[#d6bcff] text-[#3c235f]", path: "M21 12a9 9 0 1 1-9-9m4 1 2 2 4-4M8 12l3 3 5-5" },
