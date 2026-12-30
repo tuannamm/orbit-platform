@@ -285,6 +285,9 @@ input[type="checkbox"]:not([role="switch"]):checked::after {
   .day-workspace > .day-column { height: 100%; position: static; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); scroll-padding-block: 64px calc(24px + var(--toast-space, 0px)); padding-bottom: max(24px, var(--toast-space, 0px)); }
   .day-workspace > .day-agenda { overflow: hidden; scrollbar-gutter: auto; padding-bottom: 0; }
   .day-workspace .day-agenda-body { overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); scroll-padding-block: 48px calc(24px + var(--toast-space, 0px)); padding-bottom: max(24px, var(--toast-space, 0px)); }
+  /* Scroll container padding would lift sticky actions above the bottom edge. */
+  .day-workspace .day-agenda-body:has(.form-actions) { padding-bottom: 0; }
+  .day-workspace .day-agenda-body .form-actions { padding-bottom: calc(0.75rem + var(--toast-space, 0px)); }
   .day-workspace > .day-column::-webkit-scrollbar, .day-workspace .day-agenda-body::-webkit-scrollbar { width: 7px; }
   .day-workspace > .day-column::-webkit-scrollbar-track, .day-workspace .day-agenda-body::-webkit-scrollbar-track { background: var(--surface); }
   .day-workspace > .day-column::-webkit-scrollbar-thumb, .day-workspace .day-agenda-body::-webkit-scrollbar-thumb { background: var(--muted); border: 2px solid var(--surface); border-radius: 8px; }
