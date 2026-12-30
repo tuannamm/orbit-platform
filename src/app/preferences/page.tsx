@@ -1,0 +1,110 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { ArrowLeft, Database, HardDrive } from "lucide-react";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { LanguageSwitch } from "@/components/language-switch";
+import { db } from "@/db";
+import { journalEntries, noteFiles, taskFiles } from "@/db/schema";
+import { getLocale, getMessages } from "@/lib/i18n/server";
+import { photoKey } from "@/lib/journal";
+import { noteFileKey } from "@/lib/note-files";
+import { requireUser } from "@/lib/session";
+import { defaultStorage, objectKey } from "@/lib/storage";
+import { storageUsage, storageWarning, type OwnedFile } from "@/lib/storage-usage";
+
+async function readFiles(userId: string, photo: string) {
+  const [objects, plan, notes, journal] = await Promise.all([
+    defaultStorage.listAllKeys(),
+    db.select({ task: taskFiles.taskId, id: taskFiles.id, name: taskFiles.name }).from(taskFiles)
+      .where(and(eq(taskFiles.userId, userId), eq(taskFiles.status, "ready"), isNull(taskFiles.deletedAt))),
+    db.select({ id: noteFiles.id, name: noteFiles.name }).from(noteFiles).where(eq(noteFiles.userId, userId)),
+    db.select({ day: journalEntries.day, photos: journalEntries.photos }).from(journalEntries)
+      .where(and(eq(journalEntries.userId, userId), sql`jsonb_array_length(${journalEntries.photos}) > 0`)),
+  ]);
+  const owned = new Map<string, OwnedFile>();
+  for (const f of plan) owned.set(objectKey(userId, f.task, f.id), { app: "Plan", name: f.name });
+  for (const f of notes) owned.set(noteFileKey(f.id), { app: "Notes", name: f.name });
+  for (const row of journal) row.photos.forEach((id, i) =>
+    owned.set(photoKey(id), { app: "Journal", name: `${photo} ${i + 1} · ${row.day}` }));
+  return storageUsage(objects, owned);
+}
+
+async function Storage({ userId }: { userId: string }) {
+  const locale = await getLocale();
+  const { preferences: m, AppSettingsPage } = await getMessages();
+  const [files, usage] = await Promise.all([
+    readFiles(userId, m.photo).catch(() => null),
+    db.execute<{ bytes: string }>(sql`select sum(pg_database_size(datname)) as bytes from pg_database
+      where has_database_privilege(datname, 'CONNECT')`).catch(() => null),
+  ]);
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  function size(bytes: number, base = 1000) {
+    const units = base === 1000 ? ["B", "KB", "MB", "GB"] : ["B", "KiB", "MiB", "GiB"];
+    let unit = 0;
+    while (bytes >= base && unit < 3) { bytes /= base; unit++; }
+    return number.format(bytes) + " " + units[unit];
+  }
+  function meter(label: string, used: number, capacity: number, base: number) {
+    const warning = storageWarning(used, capacity);
+    const percent = 100 * used / capacity;
+    return <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+      <h3 className="flex items-center gap-2 font-semibold">
+        {base === 1000 ? <HardDrive size={18} /> : <Database size={18} />}{label}
+        {Number.isFinite(used) && <span className="ml-auto text-sm">{number.format(percent)}%</span>}
+      </h3>
+      {Number.isFinite(used) ? <>
+        <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={capacity} aria-valuenow={Math.min(used, capacity)}
+          className="h-2 overflow-hidden rounded-full bg-line">
+          <div className={`h-full rounded-full ${warning === "critical" ? "bg-danger" : warning ? "bg-warn-ink" : "bg-accent"}`}
+            style={{ width: Math.min(percent, 100) + "%", minWidth: used ? 2 : 0 }} />
+        </div>
+        <div className="flex flex-wrap justify-between gap-1 text-xs text-muted">
+          <span>{m.used} {size(used, base)} / {size(capacity, base)}</span>
+          <span>{m.free} {size(Math.max(0, capacity - used), base)}</span>
+        </div>
+        {warning && <p role="alert" className={warning === "critical" ? "text-sm text-danger" : "text-sm text-warn-ink"}>{m[warning]}</p>}
+      </> : <p className="text-sm text-muted">{m.unavailable}</p>}
+    </section>;
+  }
+
+  return <div className="space-y-3 tabular-nums">
+    {meter(m.files, files?.total ?? NaN, 5_000_000_000, 1000)}
+    {meter("PostgreSQL", Number(usage?.rows[0]?.bytes), 1024 ** 3, 1024)}
+    <p className="text-xs text-muted">PostgreSQL · {AppSettingsPage.storageHint}</p>
+    {files && <>
+      <h3 className="pt-3 font-semibold">{m.breakdown}</h3>
+      <dl className="divide-y divide-line rounded-2xl border border-line bg-surface px-4 text-sm">
+        {Object.entries(files.apps).map(([app, bytes]) => <div key={app} className="flex justify-between py-3">
+          <dt className="flex items-center gap-2"><span className={`size-2 rounded-full ${app === "Plan" ? "bg-accent" : app === "Notes" ? "bg-cat-orange" : "bg-cat-blue"}`} />{app}</dt>
+          <dd>{size(bytes)}</dd>
+        </div>)}
+        {files.other > 0 && <div className="flex justify-between py-3 text-muted"><dt>{m.other}</dt><dd>{size(files.other)}</dd></div>}
+      </dl>
+      {files.largest.length > 0 && <details>
+        <summary className="cursor-pointer py-3 font-semibold">{m.largest}</summary>
+        <ol className="divide-y divide-line text-sm">
+          {files.largest.map(({ app, name, size: bytes }, i) => <li key={i} className="flex items-center justify-between gap-3 py-3">
+            <div className="min-w-0 wrap-anywhere">{name}<div className="text-xs text-muted">{app}</div></div>
+            <span className="shrink-0">{size(bytes)}</span>
+          </li>)}
+        </ol>
+      </details>}
+    </>}
+  </div>;
+}
+
+export default async function Preferences() {
+  const user = await requireUser();
+  const m = await getMessages();
+  return <main className="mx-auto max-w-xl px-4 pt-[env(safe-area-inset-top)] pb-12">
+    <header className="mb-5 flex min-h-16 items-center gap-2 border-b border-line">
+      <Link href="/" aria-label={m.launcher.apps} className="-ml-3 grid size-11 place-items-center rounded-full hover:bg-surface"><ArrowLeft size={20} /></Link>
+      <h1 className="text-xl font-semibold">{m.preferences.title}</h1>
+    </header>
+    <LanguageSwitch />
+    <h2 className="mb-3 border-t border-line pt-5 text-lg font-semibold">{m.preferences.storage}</h2>
+    <Suspense fallback={<p role="status" className="text-muted">{m.launcher.loading}</p>}>
+      <Storage userId={user.id} />
+    </Suspense>
+  </main>;
+}

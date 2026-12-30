@@ -1,9 +1,7 @@
-import { sql } from "drizzle-orm";
-import { db } from "@/db";
+import Link from "next/link";
 import { PageTabs } from "@/components/page-tabs";
 import { formatTimestamp } from "@/lib/i18n/format";
 import { getLocale } from "@/lib/i18n/server";
-import { LanguageSwitch } from "@/components/language-switch";
 import { getMessages } from "@/lib/i18n/server";
 import { CategoryManager } from "@/components/category-manager";
 import { getCategories } from "@/lib/categories";
@@ -22,22 +20,16 @@ export default async function Page() {
   const m = await getMessages();
   const locale = await getLocale();
   const user = await requireUser();
-  const [rows, usage] = await Promise.all([
-    latest(user.id),
-    db.execute<{ bytes: string }>(sql`select sum(pg_database_size(datname)) as bytes from pg_database
-      where has_database_privilege(datname, 'CONNECT')`).catch(() => null),
-  ]);
-  const used = Number(usage?.rows[0]?.bytes) / 1024 ** 2;
-  const capacity = 1024; // Neon Free branch limit in MiB.
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const rows = await latest(user.id);
   const count = rows.filter((r) => r.displayedAt).length;
   const result = verdict(rows, locale);
   const retry = retryStatus(rows);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <header className="border-b border-line pb-3">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
         <h1 className="text-2xl font-bold tracking-tight">{m.AppSettingsPage.title}</h1>
+        <Link href="/preferences" className="text-sm font-medium text-accent">{m.preferences.title} ↗</Link>
       </header>
 
       <PageTabs label={m.AppSettingsPage.title} tabs={[
@@ -109,17 +101,6 @@ export default async function Page() {
               <div className="bloc-heading-row">
                 <h2 className="bloc-heading">{m.AppSettingsPage.yourData}</h2>
               </div>
-              {Number.isFinite(used) && <div className="space-y-2 py-2">
-                <div className="flex flex-wrap justify-between gap-1 text-sm">
-                  <span>PostgreSQL</span>
-                  <span className="tabular-nums">{number.format(used)} / {number.format(capacity)} MiB · {number.format(100 * used / capacity)}%</span>
-                </div>
-                <div role="meter" aria-label="PostgreSQL" aria-valuemin={0} aria-valuemax={capacity} aria-valuenow={Math.min(used, capacity)}
-                  className="h-2 overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full rounded-full bg-accent" style={{ width: Math.min(100, 100 * used / capacity) + "%" }} />
-                </div>
-                <p className="text-xs text-muted">{m.AppSettingsPage.storageHint}</p>
-              </div>}
               <ExportButton />
               <ClearDataButton userId={user.id} />
             </section>
@@ -129,7 +110,6 @@ export default async function Page() {
           id: "account",
           label: m.settings.account,
           content: <>
-            <LanguageSwitch />
             <AccountSection email={user.email} />
           </>,
         },

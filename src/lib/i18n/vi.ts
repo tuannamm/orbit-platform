@@ -652,6 +652,11 @@ export const vi: Messages = {
     "search": "Tìm biểu tượng",
     "apply": "Xong"
   },
+  preferences: {
+    title: "Cài đặt chung", storage: "Dung lượng", files: "Ảnh và tệp", free: "Còn lại", used: "Đã dùng",
+    breakdown: "Tệp của bạn", largest: "10 tệp lớn nhất", other: "Dung lượng khác", photo: "Ảnh",
+    unavailable: "Chưa đọc được dung lượng.", warning: "Đã dùng ít nhất 80% dung lượng.", critical: "Đã dùng ít nhất 95% dung lượng.",
+  },
   launcher: { written: "Đã viết", blank: "Chưa viết", recent: "Chỉnh sửa gần nhất", noNotes: "Chưa có ghi chú", loading: "Đang tải…", apps: "Ứng dụng Orbit", soon: "Sắp ra mắt" },
   nav: {
     overview: "Tổng quan",

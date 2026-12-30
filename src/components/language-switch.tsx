@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { setLocale } from "@/app/(app)/settings/actions";
+import { setLocale } from "@/app/preferences/actions";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { errorMessage } from "@/lib/i18n/errors";
 

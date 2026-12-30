@@ -650,6 +650,11 @@ export const en = {
     "search": "Search icons",
     "apply": "Done"
   },
+  preferences: {
+    title: "Orbit settings", storage: "Storage", files: "Images and files", free: "Available", used: "Used",
+    breakdown: "Your files", largest: "10 largest files", other: "Other storage", photo: "Photo",
+    unavailable: "Storage usage unavailable.", warning: "At least 80% of storage used.", critical: "At least 95% of storage used.",
+  },
   launcher: { written: "Entry added", blank: "No entry yet", recent: "Last edited", noNotes: "No notes yet", loading: "Loading…", apps: "Orbit apps", soon: "Coming soon" },
   nav: {
     overview: "Overview",

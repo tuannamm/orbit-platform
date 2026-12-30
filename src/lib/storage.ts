@@ -63,6 +63,7 @@ export type StoredObjectInfo = {
 export type ListedObject = {
   key: string;
   lastModified?: Date;
+  size?: number;
 };
 
 export interface StorageClient {
@@ -110,6 +111,7 @@ function parseListObjectsXml(xml: string): {
     const parsedDate = modMatch ? new Date(unescapeXml(modMatch[1].trim())) : undefined;
     items.push({
       key: unescapeXml(keyMatch[1]),
+      size: Number(/<Size>(\d+)<\/Size>/.exec(block)?.[1]),
       lastModified: parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : undefined,
     });
   }

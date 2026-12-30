@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { BookOpen, ListChecks, NotebookPen } from "lucide-react";
+import { BookOpen, ListChecks, NotebookPen, Settings } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { formatCompactDate, formatScheduledDuration } from "@/lib/i18n/format";
@@ -23,7 +23,11 @@ export default function Launcher({ stats }: { stats?: Stats }) {
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-5 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(4rem+env(safe-area-inset-bottom))]">
-      <h1 className="mb-8 flex items-center justify-center gap-2.5 text-3xl font-semibold tracking-tight">
+      <div className="relative mb-8">
+        <Link href="/preferences" aria-label={m.preferences.title} className="absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-surface hover:text-ink">
+          <Settings size={21} />
+        </Link>
+      <h1 className="flex items-center justify-center gap-2.5 text-3xl font-semibold tracking-tight">
         <svg aria-hidden="true" viewBox="0 0 40 40" className="size-10 text-accent" fill="currentColor">
           <circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" strokeWidth="3"/>
           <circle cx="20" cy="20" r="5"/>
@@ -31,6 +35,7 @@ export default function Launcher({ stats }: { stats?: Stats }) {
         </svg>
         Orbit
       </h1>
+      </div>
       <div ref={track} className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain motion-safe:scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onScroll={({ currentTarget: el }) => setActive(Math.round(el.scrollLeft * (apps.length - 1) / (el.scrollWidth - el.clientWidth)))}>
         <Link href="/plan" className={`${card} bg-[#10594f] hover:bg-[#106458]`}>
