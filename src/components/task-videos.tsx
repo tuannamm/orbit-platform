@@ -39,13 +39,13 @@ export function VideoLinksField({ value, onChange, disabled, children }: {
   </div>;
 }
 
-const videoLabel = "inline-flex min-h-11 min-w-24 shrink-0 items-center gap-1 rounded-lg px-1 text-xs font-medium text-muted tabular-nums sm:text-sm [&_svg:first-child]:w-5";
+const videoLabel = "inline-flex min-h-11 min-w-24 shrink-0 items-center gap-1 rounded-lg px-1 text-xs font-medium text-muted tabular-nums transition-colors hover:text-accent sm:text-sm [&_svg:first-child]:w-5";
 
 export function YoutubeButton({ href, seconds }: { href: string; seconds?: number }) {
   const label = useMessages().projects.watchYoutube;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" aria-label={seconds ? `${label} · ${clock(seconds)}` : label} title={label}
-      className={`${videoLabel} hover:bg-line`}>
+      className={videoLabel}>
       {icon}
       {seconds && clock(seconds)}
     </a>
@@ -87,7 +87,7 @@ export function TaskVideos({ task, notes = task.notes, manage = false }: { task:
 
   return <>
     <button type="button" aria-label={addOnly ? m.paste : m.title} title={addOnly ? m.paste : m.title} aria-haspopup="dialog" data-keep-editors=""
-      className={`${videoLabel} cursor-pointer hover:bg-surface-2 ${addOnly ? "min-w-11! [&>svg:last-child]:w-5" : ""}`}
+      className={`${videoLabel} cursor-pointer ${addOnly ? "min-w-11! [&>svg:last-child]:w-5" : ""}`}
       onClick={() => {
         if (!videos.length && !input) setInput(youtubeIds(notes).map(url).join("\n"));
         setOpen(true);
