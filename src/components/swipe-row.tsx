@@ -139,7 +139,7 @@ export function SwipeRow({ task, courseId, reorder, children, id, title, kind, e
       <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={icon}/></svg>
       {unschedule ? m.swipeRow.unschedule : offset <= -threshold ? m.swipeRow.releaseToDelete : m.swipeRow.delete}
     </div>
-    <div className={`relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${editing || reorder ? "" : "[@media(hover:hover)]:pr-12"}`} style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined, backgroundColor: overlap ? "var(--warn-bg)" : undefined }}
+    <div className={`relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${reorder ? "" : "[@media(hover:hover)]:pr-12 [@media(hover:hover)]:[&>.row-editor]:-mr-12"}`} style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined, backgroundColor: overlap ? "var(--warn-bg)" : undefined }}
       {...handlers}>
       {children}
       <RowEditor open={hint && editing} reveal={false}><p className="px-3 pb-3 text-sm text-muted">{m.swipeRow.swipeHint}</p></RowEditor>
