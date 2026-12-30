@@ -1,3 +1,4 @@
+import { getEventDates } from "./event-dates.ts";
 import { initialVideos } from "./task-videos.ts";
 import { assignment, courseForTask, taskColumns } from "./projects.ts";
 import { changedTemplateFields, enableSeries, stopSeries, type SeriesApply, type SeriesStopUndo } from "./series.ts";
@@ -6,9 +7,9 @@ import { checkCategory } from "./categories.ts";
 import { runReminderAction } from "./reminders.ts";
 import { PURGING_TASK_SENTINEL, purgeExpiredFilesAndTasks } from "./files.ts";
 import type { StorageClient } from "./storage.ts";
-import { and, asc, between, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, between, eq, gt, gte, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
-import { type EventRow, type Task, eventCancellations, events, taskSeries, tasks } from "../db/schema.ts";
+import { type EventRow, type Task, eventCancellations, eventCompletions, events, taskSeries, tasks } from "../db/schema.ts";
 import {
   type DayData,
   type TimedEntry,
@@ -86,34 +87,6 @@ export function eventOverlapsRange(userId: string, rangeStart: string, rangeEnd:
   );
 }
 
-export async function cancellationsByEvent(
-  eventRows: EventRow[],
-  rangeStart: string,
-  rangeEnd: string,
-): Promise<Map<string, Set<string>>> {
-  const repeatingIds = eventRows.filter((row) => row.repeatsWeekly).map((row) => row.id);
-  const map = new Map<string, Set<string>>();
-  if (repeatingIds.length === 0) return map;
-  const rows = await db
-    .select()
-    .from(eventCancellations)
-    .where(
-      and(
-        inArray(eventCancellations.eventId, repeatingIds),
-        between(eventCancellations.date, rangeStart, rangeEnd),
-      ),
-    );
-  for (const row of rows) {
-    let set = map.get(row.eventId);
-    if (!set) {
-      set = new Set<string>();
-      map.set(row.eventId, set);
-    }
-    set.add(row.date);
-  }
-  return map;
-}
-
 export async function getDay(userId: string, date: string, now = new Date()): Promise<DayData> {
   const targetDate = parseRequiredDate(date);
   const today = localDate(now);
@@ -150,7 +123,7 @@ export async function getDay(userId: string, date: string, now = new Date()): Pr
     db.select().from(events).where(eventOverlapsRange(userId, windowStart, windowEnd)),
   ]);
 
-  const cancellations = await cancellationsByEvent(eventRows, windowStart, windowEnd);
+  const [cancellations, completedEvents] = await getEventDates(eventRows, windowStart, windowEnd);
   const entries: TimedEntry[] = [];
   const untimed: Task[] = [];
   const overdue: Task[] = [];
@@ -185,7 +158,7 @@ export async function getDay(userId: string, date: string, now = new Date()): Pr
     const event = normalizeEvent(raw);
     const cancelledDates = cancellations.get(event.id);
     for (const occurrenceDate of expandEventOccurrences(event, windowStart, windowEnd, cancelledDates)) {
-      entries.push({ kind: "event", event, date: occurrenceDate, done: false });
+      entries.push({ kind: "event", event, date: occurrenceDate, done: completedEvents.get(event.id)?.has(occurrenceDate) ?? false });
     }
   }
 
@@ -235,11 +208,11 @@ export async function getMonthCounts(userId: string, month: string): Promise<Rec
     }
   }
 
-  const cancellations = await cancellationsByEvent(eventRows, gridStart, gridEnd);
+  const [cancellations, completedEvents] = await getEventDates(eventRows, gridStart, gridEnd);
   for (const event of eventRows) {
     const cancelledDates = cancellations.get(event.id);
     for (const occurrenceDate of expandEventOccurrences(event, gridStart, gridEnd, cancelledDates)) {
-      counts[occurrenceDate] += 1;
+      if (!completedEvents.get(event.id)?.has(occurrenceDate)) counts[occurrenceDate] += 1;
     }
   }
 
@@ -569,6 +542,11 @@ export function createActions(deps: {
               .where(ownEvent(input.id, user.id))
               .returning({ id: events.id });
             if (!updated.length) return false;
+            if (!existing.repeatsWeekly && !next.repeatsWeekly && existing.date !== next.date) {
+              const moved = await tx.delete(eventCompletions)
+                .where(and(eq(eventCompletions.eventId, input.id), eq(eventCompletions.date, existing.date))).returning();
+              if (moved.length) await tx.insert(eventCompletions).values({ eventId: input.id, date: next.date }).onConflictDoNothing();
+            }
             const changed = existing.date !== next.date || existing.repeatsWeekly !== next.repeatsWeekly || existing.repeatUntil !== next.repeatUntil ||
               existing.startTime?.slice(0, 5) !== next.startTime?.slice(0, 5) ||
               existing.travelMinutes !== next.travelMinutes || existing.remindMinutes !== next.remindMinutes;
@@ -630,6 +608,33 @@ export function createActions(deps: {
         }),
         onSuccess: deps.revalidate,
         onError: logError("restoreEvent"),
+        fallbackError: ACTION_ERROR.update,
+        sessionError: ACTION_ERROR.sessionExpired,
+        notFoundError: ACTION_ERROR.eventNotFound,
+      });
+    },
+
+    setEventDone(id: string, date: string, done: boolean): Promise<ActionResult> {
+      return runReminderAction({
+        now,
+        parse: () => ({ id: parseEventId(id), date: parseRequiredDate(date), done: parseDone(done) }),
+        getUser: deps.getUser,
+        mutate: async (user, input) => accountWrite(user.id, async tx => {
+          const [event] = await tx.select().from(events).where(ownEvent(input.id, user.id)).for("update");
+          if (!event) return false;
+          const [cancelled] = await tx.select().from(eventCancellations)
+            .where(and(eq(eventCancellations.eventId, event.id), eq(eventCancellations.date, input.date)));
+          if (cancelled || !occursOnDate(event, input.date)) throw new ValidationError("occurrenceInvalid");
+          if (input.done) {
+            await tx.insert(eventCompletions).values({ eventId: event.id, date: input.date }).onConflictDoNothing();
+            return true;
+          }
+          const restored = await tx.delete(eventCompletions)
+            .where(and(eq(eventCompletions.eventId, event.id), eq(eventCompletions.date, input.date))).returning();
+          return restored.length ? { kind: "event" as const, id: event.id, date: input.date } : true;
+        }),
+        onSuccess: deps.revalidate,
+        onError: logError("setEventDone"),
         fallbackError: ACTION_ERROR.update,
         sessionError: ACTION_ERROR.sessionExpired,
         notFoundError: ACTION_ERROR.eventNotFound,

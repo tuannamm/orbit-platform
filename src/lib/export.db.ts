@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { eq, sql } from "drizzle-orm";
-import { eventCancellations, events, tasks, user } from "../db/schema.ts";
+import { eventCancellations, eventCompletions, events, tasks, user } from "../db/schema.ts";
 import { exportData, exportResponse } from "./export.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -19,6 +19,7 @@ test("exports only selected active data for the account", async (t) => {
   await db.insert(tasks).values([{ userId: a, title: "Việc tiếng Việt", notes: "Một\nHai", completedAt: new Date("2026-12-24T18:00:00Z") }, { userId: a, title: "deleted", deletedAt: new Date() }, { userId: b, title: "other user" }]);
   const [event] = await db.insert(events).values({ userId: a, title: "Họp", location: "Nhà\nTầng 2", date: "2026-12-25", startTime: "09:00", repeatsWeekly: true }).returning();
   const [deleted] = await db.insert(events).values({ userId: a, title: "deleted event", date: "2026-12-25", startTime: "09:00", deletedAt: new Date() }).returning();
+  await db.insert(eventCompletions).values({ eventId: event.id, date: "2026-12-25" });
   await db.insert(eventCancellations).values([{ eventId: event.id, date: "2027-01-01" }, { eventId: deleted.id, date: "2026-12-25" }]);
   await db.execute(sql`insert into tasks (user_id, title) select ${a}, 'bulk' from generate_series(1, 5000)`);
   const data = await exportData(a, new Date("2026-12-24T18:00:00Z"));
@@ -28,6 +29,7 @@ test("exports only selected active data for the account", async (t) => {
   assert.equal(data.tasks.find(x => x.title === "Việc tiếng Việt")?.notes, "Một\nHai");
   assert.equal(data.tasks.find(x => x.title === "Việc tiếng Việt")?.completedAt, "2026-12-25T01:00:00.000+07:00");
   assert.equal(data.events.length, 1);
+  assert.deepEqual(data.events[0].completedDates, ["2026-12-25"]);
   assert.deepEqual(data.events[0].cancelledDates, ["2027-01-01"]);
   assert.equal(data.events[0].location, "Nhà\nTầng 2");
   assert.equal(data.events[0].startTime, "09:00:00");

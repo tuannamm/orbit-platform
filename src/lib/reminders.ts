@@ -1,8 +1,8 @@
+import { getEventDates } from "./event-dates.ts";
 import { resolveLocale } from "./i18n/locale.ts";
 import { and, between, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import {
-  eventCancellations,
   events,
   pushSubscriptions,
   sentReminders,
@@ -68,22 +68,11 @@ async function entriesFor(
         ),
       );
     if (!rows.length) return entries;
-    const cancelled = await db
-      .select()
-      .from(eventCancellations)
-      .where(
-        and(
-          inArray(
-            eventCancellations.eventId,
-            rows.map((e) => e.id),
-          ),
-          between(eventCancellations.date, first, last),
-        ),
-      );
+    const [cancelled, completed] = await getEventDates(rows, first, last);
     for (const event of rows) {
-      const skip = new Set(cancelled.filter((c) => c.eventId === event.id).map((c) => c.date));
-      for (const date of expandEventOccurrences(event, first, last, skip))
-        entries.push({ kind: "event", event, date, done: false });
+      for (const date of expandEventOccurrences(event, first, last, cancelled.get(event.id))) {
+        if (!completed.get(event.id)?.has(date)) entries.push({ kind: "event", event, date, done: false });
+      }
     }
   }
   return entries;

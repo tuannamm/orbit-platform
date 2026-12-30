@@ -7,7 +7,7 @@ import { useLocale, useMessages } from "@/lib/i18n/provider";
 import Link from "next/link";
 import { useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
+import { cancelOccurrence, restoreOccurrence, setEventDone, setTaskDone } from "@/app/actions";
 import { CalendarDialog, type Editor } from "./calendar-add";
 import { SwipeRow } from "@/components/swipe-row";
 import { LessonFooter } from "./task-item";
@@ -48,7 +48,7 @@ function AgendaCheckbox({ item }: { item: Item }) {
   function toggle() {
     startTransition(async () => {
       setChecked(!item.done);
-      const result = await callTaskAction(() => setTaskDone(item.id, !item.done), ACTION_ERROR.update);
+      const result = await callTaskAction(() => item.kind === "event" ? setEventDone(item.id, item.date, !item.done) : setTaskDone(item.id, !item.done), ACTION_ERROR.update);
       if (!result.ok) notify(result.error, undefined, { unauthenticated: result.code === "unauthenticated" });
       else if (result.reminderWarning) notify(m.actionAlert.reminderWarning);
     });
@@ -286,7 +286,6 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
         <ul className="calendar-agenda-list">
           {entries.map((item) => {
             const meta = itemMeta(item);
-            const checkable = item.kind === "task";
             return (
               <SwipeRow
                 task={item.kind === "task" ? item.task : undefined}
@@ -298,7 +297,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                 onCancelOccurrence={() => void handleCancelOccurrence(item)}
                 className="calendar-agenda-item"
               >
-                {checkable && item.task.videoSeconds ? (
+                {item.kind === "task" && item.task.videoSeconds ? (
                   <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start p-1">
                     <AgendaCheckbox item={item} />
                     <button type="button" aria-label={itemLabel(item)} onClick={() => setEditor({ item })}
@@ -320,7 +319,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                     </LessonFooter>
                   </div>
                 ) : <>
-                {checkable && <AgendaCheckbox item={item} />}
+                <AgendaCheckbox item={item} />
                 <div className="flex items-center">
                 <button
                   type="button"
@@ -329,7 +328,7 @@ export function CalendarView({ items, categories, date, today, view, nowMinutes 
                   aria-label={itemLabel(item)}
                   onClick={() => setEditor({ item })}
                 >
-                  <time className={`calendar-agenda-time ${checkable && item.startTime ? "mt-8" : ""}`}>{item.startTime || (checkable ? "" : "—")}</time>
+                  <time className={`calendar-agenda-time ${item.startTime ? "mt-8" : ""}`}>{item.startTime}</time>
                   <span className={`calendar-agenda-bar ${item.done ? "is-done" : ""}`} aria-hidden="true" />
                   <span className="calendar-agenda-body">
                     <span className={`calendar-agenda-item-title ${item.done ? "is-done" : ""}`}>{item.title}</span>

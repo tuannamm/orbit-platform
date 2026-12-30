@@ -2,7 +2,8 @@ import { and, between, eq, isNull, sql } from "drizzle-orm";
 import { taskColumns } from "./projects.ts";
 import { db } from "../db/index.ts";
 import { events, tasks, type Task, type EventRow } from "../db/schema.ts";
-import { cancellationsByEvent, eventOverlapsRange, normalizeEvent, normalizeTask } from "./day.ts";
+import { getEventDates } from "./event-dates.ts";
+import { eventOverlapsRange, normalizeEvent, normalizeTask } from "./day.ts";
 import { diffDays, expandEventOccurrences, formatMinutesOfDay, timeToMinutes } from "./schedule.ts";
 import { parseRequiredDate, TIME_ZONE, ValidationError } from "./tasks.ts";
 
@@ -14,7 +15,7 @@ export type CalendarItem = {
   repeatsWeekly: boolean; location: string;
 } & ({ kind: "task"; task: Task } | { kind: "event"; event: EventRow });
 
-function item(date: string, row: Task | EventRow): CalendarItem {
+function item(date: string, row: Task | EventRow, done = false): CalendarItem {
   const { id, title, durationMinutes, categoryId, travelMinutes } = row;
   const startTime = "plannedDate" in row && row.plannedDate !== date ? null : row.startTime;
   const start = startTime ? timeToMinutes(startTime) : null;
@@ -26,7 +27,7 @@ function item(date: string, row: Task | EventRow): CalendarItem {
     leaveTime: leave?.time ?? null, leavesPreviousDay: leave?.dayOffset === -1,
     ...("completedAt" in row
       ? { kind: "task" as const, task: row, done: !!row.completedAt, location: "", repeatsWeekly: false }
-      : { kind: "event" as const, event: row, done: false, location: row.location, repeatsWeekly: row.repeatsWeekly }),
+      : { kind: "event" as const, event: row, done, location: row.location, repeatsWeekly: row.repeatsWeekly }),
   };
 }
 
@@ -39,12 +40,12 @@ export async function getRange(userId: string, from: string, to: string): Promis
       .where(and(eq(tasks.userId, userId), isNull(tasks.deletedAt), between(displayDate, from, to))),
     db.select().from(events).where(eventOverlapsRange(userId, from, to)),
   ]);
-  const cancelled = await cancellationsByEvent(eventRows, from, to);
+  const [cancelled, completed] = await getEventDates(eventRows, from, to);
   const items = taskRows.map(({ date, task }) => item(date, normalizeTask(task)));
   for (const raw of eventRows) {
     const event = normalizeEvent(raw);
     for (const date of expandEventOccurrences(event, from, to, cancelled.get(event.id))) {
-      items.push(item(date, event));
+      items.push(item(date, event, completed.get(event.id)?.has(date)));
     }
   }
   return items.sort((a, b) => a.date.localeCompare(b.date) ||

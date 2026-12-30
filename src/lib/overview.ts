@@ -87,7 +87,7 @@ export async function getOverview(userId: string, now = new Date(), weekDate?: s
       if (item.done) doneTasks++;
       if (item.task.durationMinutes) credit(item.categoryId, item.task.durationMinutes, item.done);
     } else if (item.startTime && item.durationMinutes) {
-      credit(item.categoryId, item.durationMinutes, vietnamInstant(item.date, timeToMinutes(item.startTime) + item.durationMinutes) <= now);
+      credit(item.categoryId, item.durationMinutes, item.done || vietnamInstant(item.date, timeToMinutes(item.startTime) + item.durationMinutes) <= now);
     }
   }
   const load = Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, i), minutes: 0, taskCount: 0, videoSeconds: 0 }));
@@ -105,13 +105,13 @@ export async function getOverview(userId: string, now = new Date(), weekDate?: s
     } else if (item.startTime && item.durationMinutes) {
       if (slot) slot.minutes += item.durationMinutes + item.event.travelMinutes;
       const ended = vietnamInstant(item.date, timeToMinutes(item.startTime) + item.durationMinutes) <= now;
-      if (slot && !ended && upcoming.length < 10) upcoming.push(item);
+      if (slot && !item.done && !ended && upcoming.length < 10) upcoming.push(item);
     }
   }
   return {
     today, courses, projects: regular, next: day.next, load, upcoming,
     openToday: day.untimed.length + day.timed.filter(item => item.kind === "task" && !item.done).length,
-    doneToday: day.completed.length + day.timed.filter(item => item.done).length,
+    doneToday: day.completed.length + day.timed.filter(item => item.kind === "task" && item.done).length,
     overlapsToday: day.timed.filter(item => item.overlaps.length).length,
     week: {
       from, to, doneTasks, totalTasks, ...delaySummary(from, to, weekItems, moves),

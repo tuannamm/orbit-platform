@@ -190,6 +190,11 @@ test("delivery rechecks scoped rows, retries only failures and skips accepted de
   );
   assert.equal(published.length, 6);
   const eventMessage = { ...m, kind: "event" as const, id: event.id };
+  assert.ok((await actions.setEventDone(event.id, date, true)).ok);
+  const callsBefore = calls;
+  await deliverReminder(eventMessage, () => now, send);
+  assert.equal(calls, callsBefore);
+  assert.ok((await actions.setEventDone(event.id, date, false)).ok);
   await deliverReminder(
     eventMessage,
     () => now,

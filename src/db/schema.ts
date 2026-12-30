@@ -242,6 +242,11 @@ export const eventCancellations = pgTable("event_cancellations", {
   primaryKey({ columns: [t.eventId, t.date] }),
 ]);
 
+export const eventCompletions = pgTable("event_completions", {
+  eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+}, t => [primaryKey({ columns: [t.eventId, t.date] })]);
+
 export type EventCancellation = typeof eventCancellations.$inferSelect;
 
 export const pushSubscriptions = pgTable("push_subscriptions", {

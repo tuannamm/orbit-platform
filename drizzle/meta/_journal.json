@@ -211,6 +211,13 @@
       "when": 1798558844668,
       "tag": "0029_habit_binary_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798613057823,
+      "tag": "0030_event_completions",
+      "breakpoints": true
     }
   ]
 }

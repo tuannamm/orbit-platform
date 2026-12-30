@@ -8,10 +8,6 @@ import { SwipeRow } from "@/components/swipe-row";
 import Link from "next/link";
 import { ItemTitle } from "./item-title";
 import { RowEditor } from "./row-editor";
-import { ProjectLabel } from "./project-label";
-import { RepeatMark } from "./repeat-mark";
-import { ChecklistMark, flushChecklist } from "./checklist";
-import { TaskFilesMark } from "./task-files";
 import { CategoryLabel } from "@/components/category-label";
 import { useRouter, useSearchParams } from "next/navigation";
 import { OverlapWarning } from "./overlap-warning";
@@ -25,19 +21,17 @@ import { MatrixView } from "./matrix-view";
 import { QUADRANTS } from "@/lib/matrix";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { cancelOccurrence, restoreOccurrence, setTaskDone } from "@/app/actions";
+import { cancelOccurrence, restoreOccurrence, setEventDone } from "@/app/actions";
 import {
   ActionAlert,
   type InlineError,
   withReminderWarning,
 } from "@/components/action-alert";
 import { DatePickerDialog } from "@/components/date-picker";
-import { eventDraftKey, taskDraftKey, useDraftStore } from "@/components/draft-store";
+import { eventDraftKey, useDraftStore } from "@/components/draft-store";
 import { decidedStorageKey, readDecidedIds } from "@/components/review-storage";
 import { EventForm } from "@/components/event-form";
-import { TaskVideos } from "./task-videos";
-import { youtubeLink } from "@/lib/course";
-import { LessonFooter, TaskEditorForm } from "@/components/task-item";
+import { ItemRow, TaskItem } from "@/components/task-item";
 import { TaskList } from "@/components/task-list";
 import { useUndo } from "@/components/undo-toast";
 import { loadMonthCountsClient } from "@/lib/load-month-client";
@@ -49,177 +43,67 @@ import {
   parseIsoDate,
 } from "@/lib/ui-dates";
 
-import { formatCountdown, formatDateCompact, formatFullDateAria, formatDuration, formatHours, formatTime } from "@/lib/i18n/format";
+import { formatCountdown, formatDateCompact, formatFullDateAria, formatDuration, formatTime } from "@/lib/i18n/format";
 
 function hasTypedQuickAddText(): boolean {
   const el = document.querySelector<HTMLInputElement>('form input[name="title"]');
   return Boolean(el && el.value.trim().length > 0);
 }
 
-function TimedItemRow({
-  item,
-  date,
-  today,
-  pending,
-  onToggleTaskDone,
-  onCancelOccurrence,
-}: {
-  item: TimedItem;
-  date: string;
-  today: string;
-  pending: boolean;
-  onToggleTaskDone: (id: string, done: boolean) => void;
+function ScheduleTime({ item }: { item: TimedItem }) {
+  const m = useMessages();
+  const locale = useLocale();
+  return <>
+    <span className="whitespace-nowrap tabular-nums">
+      {formatTime(item.startTime, locale)}–{formatTime(item.endTime, locale)}{item.endsNextDay ? " (+1)" : ""}
+    </span>
+    {item.leaveTime && <span className="hidden text-xs min-[960px]:inline">
+      {m.dayView.leaveWord} <span className={item.overlaps.length ? "text-warn-ink" : "text-accent"}>{formatTime(item.leaveTime, locale)}</span>
+      {" · "}{item.leavesPreviousDay ? m.dayView.previousDayLabel : formatDuration(item.travelMinutes, locale)}
+    </span>}
+  </>;
+}
+
+function EventRow({ item, today, pending, onDone, onCancelOccurrence }: {
+  item: Extract<TimedItem, { kind: "event" }>; today: string; pending: boolean;
+  onDone: (id: string, done: boolean) => void;
   onCancelOccurrence: (id: string, title: string) => void;
 }) {
   const m = useMessages();
   const locale = useLocale();
-  const { drafts, openTask, openEvent, closeDraft, registerMounted, updateTaskDraft, updateEventDraft } = useDraftStore();
+  const { drafts, openEvent, closeDraft, registerMounted, updateEventDraft } = useDraftStore();
   const openButtonRef = useRef<HTMLButtonElement>(null);
-  const key = item.kind === "task" ? taskDraftKey(item.id) : eventDraftKey(item.id);
-  const isEditing = Boolean(drafts[key]);
-  const hasOverlap = item.overlaps.length > 0;
-  const categoryId = item.kind === "task" ? item.task.categoryId : item.event.categoryId;
-  const repeats = item.kind === "event" && item.event.repeatsWeekly;
-  const metadata = (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
-              {item.kind === "task" && !item.task.videoSeconds && item.task.projectName && <span className="flex w-full"><ProjectLabel projectId={item.task.projectId} name={item.task.projectName} /></span>}
-              {item.kind === "task" && item.task.repeatsWeekly && <RepeatMark />}
-              {item.kind === "task" && <ChecklistMark items={item.task.checklist} />}
-              {item.kind === "task" && <TaskFilesMark count={item.task.fileCount} />}
-              {(item.kind !== "task" || !item.task.videoSeconds) && <CategoryLabel categoryId={categoryId} />}
-              {repeats && <span>{m.dayView.repeatsWeekly}</span>}
-              {item.durationMinutes ? (
-                <span>
-                  {item.kind === "event" ? formatDuration(item.durationMinutes, locale) : locale === "en" ? (
-                    <>
-                      <span className="sr-only">{formatHours(item.durationMinutes, locale, "long")}</span>
-                      <span aria-hidden="true">{formatHours(item.durationMinutes, locale)}</span>
-                    </>
-                  ) : (
-                    formatHours(item.durationMinutes, locale)
-                  )}
-                </span>
-              ) : item.kind === "task" ? (
-                <span className="text-quiet">
-                  {m.estimate.missing}
-                </span>
-              ) : null}
-              {item.kind === "event" && item.event.location && <span className="wrap-anywhere">{item.event.location}</span>}
-              {item.leaveTime && (
-                <span className="hidden w-full text-xs text-muted tabular-nums min-[960px]:block">
-                  {m.dayView.leaveWord}{" "}
-                  <span className={`font-semibold ${hasOverlap ? "text-warn-ink" : "text-accent"}`}>
-                    {formatTime(item.leaveTime, locale)}
-                  </span>
-                  {" · "}
-                  {item.leavesPreviousDay ? m.dayView.previousDayLabel : formatDuration(item.travelMinutes, locale)}
-                </span>
-              )}
-            </div>
-  );
-
+  const { event, id, title, date, done } = item;
+  const key = eventDraftKey(id);
+  const draft = drafts[key];
   useEffect(() => registerMounted(key), [registerMounted, key]);
 
-  async function toggleEdit() {
-    if (isEditing) {
-      if (item.kind === "task" && !await flushChecklist(item.id)) return;
-      closeDraft(key);
-      requestAnimationFrame(() => openButtonRef.current?.focus({ preventScroll: true }));
-    } else if (item.kind === "task") {
-      openTask(item.task, today);
-    } else {
-      openEvent(item.event, date, today);
-    }
+  function toggleEdit() {
+    if (!draft) return openEvent(event, date, today);
+    closeDraft(key);
+    requestAnimationFrame(() => openButtonRef.current?.focus({ preventScroll: true }));
   }
 
   return (
-    <SwipeRow task={item.kind === "task" ? item.task : undefined} overlap={hasOverlap} editing={isEditing} id={item.id} title={item.title} kind={item.kind} weekly={item.kind === "event" && Boolean(item.event.repeatsWeekly)} onCancelOccurrence={() => onCancelOccurrence(item.id, item.title)} className="border-b border-line last:border-b-0">
-      <div
-        data-timed-item={`${item.kind}:${item.id}`}
-        className={`grid grid-cols-[56px_minmax(0,1fr)] items-start pl-3 pr-1 py-1.5 min-[960px]:py-0.5 ${
-          hasOverlap ? "bg-warn-bg" : ""
-        }`}
-      >
-        <div
-          className={`pt-1.5 text-sm font-semibold leading-snug tabular-nums ${
-            hasOverlap ? "text-warn-ink" : "text-ink"
-          }`}
-        >
-          {formatTime(item.startTime, locale)}
-          <span className="block text-xs font-normal text-muted">
-            <span className="sr-only">{m.dayView.until} </span>{formatTime(item.endTime, locale)}
-            {item.endsNextDay ? " (+1)" : ""}
-          </span>
-        </div>
-
-        <div className="flex min-w-0 items-start">
-          {item.kind === "task" ? (
-            <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
-              <input
-                type="checkbox"
-                className="size-[20px] accent-accent"
-                aria-label={m.dayView.doneLabel(item.title)}
-                checked={item.done}
-                disabled={pending}
-                onChange={() => onToggleTaskDone(item.id, !item.done)}
-              />
-            </label>
-          ) : (
-            <span className="flex size-[44px] shrink-0 items-center justify-center text-muted" aria-hidden="true">
-              <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start">
-              <ItemTitle
-                closeOnTap
-                open={isEditing}
-                value={drafts[key]?.fields.title ?? item.title}
-                savedValue={drafts[key]?.item.title ?? item.title}
-                label={item.kind === "task" ? m.dayView.taskTitle : m.dayView.appointmentTitle}
-                buttonRef={openButtonRef}
-                onOpen={toggleEdit}
-                onChange={title => item.kind === "task" ? updateTaskDraft(item.id, { title }) : updateEventDraft(item.id, { title })}
-                titleErrorVersion={drafts[key]?.titleErrorVersion}
-                titleClassName={`font-semibold ${item.done ? "text-muted line-through" : "text-ink"}`}
-                metadata={metadata}
-              />
-              {item.kind === "task" && !item.task.videoSeconds && !isEditing && <TaskVideos task={item.task} />}
-              <button type="button" className="row-toggle" aria-label={isEditing ? m.dayView.close : item.title} aria-expanded={isEditing} onClick={() => void toggleEdit()}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
-            </div>
-          </div>
-        </div>
-        {item.kind === "task" && item.task.videoSeconds && (
-          <div className="col-span-2 sm:pl-[100px]">
-            <LessonFooter categoryId={categoryId} seconds={item.task.videoSeconds} youtube={youtubeLink(drafts[key]?.kind === "task" ? drafts[key].fields.notes : item.task.notes)}>
-              <ProjectLabel projectId={item.task.projectId} name={item.task.projectName} compact />
-            </LessonFooter>
-          </div>
-        )}
-      </div>
-
-      <RowEditor open={isEditing}>
-      {item.kind === "task" && (
-        <TaskEditorForm
-          task={item.task}
-          inlineTitle
-          today={today}
-          onSaved={() => closeDraft(key)}
-          onDeleted={() => closeDraft(key)}
-          onCancel={toggleEdit}
-        />
-      )}
-      {item.kind === "event" && item.event.repeatsWeekly && <div className="px-3 py-2"><button type="button" className="button button-quiet" disabled={pending} onClick={() => onCancelOccurrence(item.id, item.title)}>{m.dayView.cancelOccurrence}</button></div>}
-      {item.kind === "event" && (
-        <EventForm
-          event={item.event}
-          inlineTitle
-          initialDate={date}
-          today={today}
-          onDone={() => closeDraft(key)}
-          onCancel={toggleEdit}
-        />
-      )}
+    <SwipeRow overlap={item.overlaps.length > 0} editing={!!draft} id={id} title={title} kind="event"
+      weekly={event.repeatsWeekly} onCancelOccurrence={() => onCancelOccurrence(id, title)} className="border-b border-line last:border-b-0">
+      <ItemRow title={title} done={done} editing={!!draft} pending={pending} timedId={`event:${id}`}
+        onDone={() => onDone(id, !done)} onToggle={toggleEdit}>
+        <ItemTitle closeOnTap open={!!draft} value={draft?.fields.title ?? title} savedValue={draft?.item.title ?? title}
+          label={m.dayView.appointmentTitle} buttonRef={openButtonRef} onOpen={toggleEdit}
+          onChange={title => updateEventDraft(id, { title })} titleErrorVersion={draft?.titleErrorVersion}
+          titleClassName={`font-medium ${done ? "text-muted line-through" : "text-ink"}`}
+          metadata={<span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums">
+            <CategoryLabel categoryId={event.categoryId} />
+            <ScheduleTime item={item} />
+            <span>{formatDuration(item.durationMinutes, locale)}</span>
+            {event.repeatsWeekly && <span>{m.dayView.repeatsWeekly}</span>}
+            {event.location && <span className="wrap-anywhere">{event.location}</span>}
+          </span>} />
+      </ItemRow>
+      <RowEditor open={!!draft}>
+        {event.repeatsWeekly && <div className="px-3 py-2"><button type="button" className="button button-quiet" disabled={pending} onClick={() => onCancelOccurrence(id, title)}>{m.dayView.cancelOccurrence}</button></div>}
+        <EventForm event={event} inlineTitle initialDate={date} today={today} onDone={() => closeDraft(key)} onCancel={toggleEdit} />
       </RowEditor>
     </SwipeRow>
   );
@@ -395,7 +279,7 @@ export function DayView({
     const locations = new Map<string, DayTab>();
     for (const item of contents.schedule) locations.set(item.id, "schedule");
     for (const task of contents.tasks) locations.set(task.id, "tasks");
-    for (const task of contents.done) locations.set(task.id, "done");
+    for (const task of [...contents.done, ...contents.doneEvents]) locations.set(task.id, "done");
     if (window.matchMedia("(max-width: 959px)").matches && previousLocations.current?.date === data.date) {
       for (const [id, destination] of locations) {
         const before = previousLocations.current.locations.get(id);
@@ -403,7 +287,7 @@ export function DayView({
       }
     }
     previousLocations.current = { date: data.date, locations };
-  }, [data, tab, notify, m, contents.schedule, contents.tasks, contents.done]);
+  }, [data, tab, notify, m, contents.schedule, contents.tasks, contents.done, contents.doneEvents]);
   const tabFlight = useRef(false);
   const panelClass = (name: DayTab) =>
     name === "overview"
@@ -449,11 +333,11 @@ export function DayView({
     </div>
   );
 
-  function handleToggleTaskDone(id: string, nextDone: boolean) {
+  function handleToggleEventDone(id: string, nextDone: boolean) {
     if (pending) return;
     setRowError(null);
     startTransition(async () => {
-      const res = await callTaskAction(() => setTaskDone(id, nextDone), ACTION_ERROR.update);
+      const res = await callTaskAction(() => setEventDone(id, data.date, nextDone), ACTION_ERROR.update);
       if (!res.ok) {
         setRowError({ message: res.error, unauthenticated: res.code === "unauthenticated" });
       } else if (res.reminderWarning) {
@@ -676,7 +560,7 @@ export function DayView({
 
         {/* Timeline — leave rows, start rows, and gaps sorted independently by real moment */}
         <section>
-          {rows.length === 0 ? (
+          {contents.schedule.length === 0 ? (
             <EmptyState label={m.common.emptyTimed(isToday)} />
           ) : (
             <ol className="overflow-clip rounded-xl border border-line bg-surface">
@@ -731,17 +615,11 @@ export function DayView({
                   );
                 }
 
-                return (
-                  <TimedItemRow
-                    key={row.key}
-                    item={item}
-                    date={data.date}
-                    today={data.today}
-                    pending={pending}
-                    onToggleTaskDone={handleToggleTaskDone}
-                    onCancelOccurrence={handleCancelOccurrence}
-                  />
-                );
+                return item.kind === "task"
+                  ? <TaskItem key={row.key} task={item.task} today={data.today} listDate={data.date}
+                      scheduled={{ time: <ScheduleTime item={item} />, overlap: hasOverlap }} />
+                  : <EventRow key={row.key} item={item} today={data.today} pending={pending}
+                      onDone={handleToggleEventDone} onCancelOccurrence={handleCancelOccurrence} />;
               })}
             </ol>
           )}
@@ -770,7 +648,14 @@ export function DayView({
         {isToday && hasOpenReview && <Link href="/review" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">{m.dayView.pendingReview}</Link>}
         </div>
         <div id="day-panel-done" role="tabpanel" aria-labelledby="day-tab-done" tabIndex={0} className={panelClass("done")}>
-          <TaskList title={m.dayTabs.completed} tasks={contents.done} listDate={data.date} today={data.today} empty={m.dayTabs.emptyDone} />
+          {contents.doneEvents.length > 0 && <section className="mb-4">
+            <h2 className="bloc-heading-row"><span className="bloc-heading">{m.calendarView.appointment}</span></h2>
+            <ul className="overflow-clip rounded-xl border border-line bg-surface">
+              {contents.doneEvents.map(item => item.kind === "event" && <EventRow key={item.id} item={item} today={data.today}
+                pending={pending} onDone={handleToggleEventDone} onCancelOccurrence={handleCancelOccurrence} />)}
+            </ul>
+          </section>}
+          {(contents.done.length > 0 || !contents.doneEvents.length) && <TaskList title={m.dayTabs.completed} tasks={contents.done} listDate={data.date} today={data.today} empty={m.dayTabs.emptyDone} />}
         </div>
         </div>
       </div>

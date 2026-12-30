@@ -1,5 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { eventCancellations, events, taskFiles, taskSeries, tasks, projects, projectStages } from "../db/schema.ts";
+import { eventCancellations, eventCompletions, events, taskFiles, taskSeries, tasks, projects, projectStages } from "../db/schema.ts";
 import { formatLogError } from "./tasks.ts";
 
 function vietnamMoment(date: Date) {
@@ -57,15 +57,20 @@ export async function exportData(userId: string, now = new Date()) {
       remindMinutes: events.remindMinutes, repeatsWeekly: events.repeatsWeekly, repeatUntil: events.repeatUntil,
       createdAt: events.createdAt,
     }).from(events).where(and(eq(events.userId, userId), isNull(events.deletedAt)));
-    const cancellations = await tx.select({ eventId: eventCancellations.eventId, date: eventCancellations.date })
-      .from(eventCancellations).innerJoin(events, eq(eventCancellations.eventId, events.id))
-      .where(and(eq(events.userId, userId), isNull(events.deletedAt)));
-    const byEvent = new Map<string, string[]>();
-    for (const row of cancellations) {
-      const dates = byEvent.get(row.eventId) ?? [];
-      dates.push(row.date);
-      byEvent.set(row.eventId, dates);
+    async function eventDates(table: typeof eventCancellations | typeof eventCompletions) {
+      const rows = await tx.select({ eventId: table.eventId, date: table.date })
+        .from(table).innerJoin(events, eq(table.eventId, events.id))
+        .where(and(eq(events.userId, userId), isNull(events.deletedAt)));
+      const byEvent = new Map<string, string[]>();
+      for (const row of rows) {
+        const dates = byEvent.get(row.eventId) ?? [];
+        dates.push(row.date);
+        byEvent.set(row.eventId, dates);
+      }
+      return byEvent;
     }
+    const cancelled = await eventDates(eventCancellations);
+    const completed = await eventDates(eventCompletions);
     const fileRows = await tx.select({
       taskId: taskFiles.taskId, name: taskFiles.name, type: taskFiles.type, size: taskFiles.size,
     }).from(taskFiles)
@@ -88,7 +93,7 @@ export async function exportData(userId: string, now = new Date()) {
       categories: await getCategories(userId, tx), exportedAt: vietnamMoment(now),
       taskSeries: seriesRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), stoppedAt: row.stoppedAt ? vietnamMoment(row.stoppedAt) : null })),
       tasks: taskRows.map(row => ({ ...row, files: filesByTask.get(row.id) ?? [], createdAt: vietnamMoment(row.createdAt), completedAt: row.completedAt ? vietnamMoment(row.completedAt) : null })),
-      events: eventRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), cancelledDates: (byEvent.get(row.id) ?? []).sort() })),
+      events: eventRows.map(row => ({ ...row, createdAt: vietnamMoment(row.createdAt), cancelledDates: (cancelled.get(row.id) ?? []).sort(), completedDates: (completed.get(row.id) ?? []).sort() })),
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

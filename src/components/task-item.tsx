@@ -499,7 +499,31 @@ export function TaskEditorForm({
   );
 }
 
-export function TaskItem({ task, courseId, today, listDate = today, actions, badge, reorder, showProject = true }: { task: Task; courseId?: string; today: string; listDate?: string; actions?: React.ReactNode; badge?: React.ReactNode; reorder?: ProjectReorder; showProject?: boolean }) {
+export function ItemRow({ title, done, editing, pending, timedId, onDone, onToggle, children, footer }: {
+  title: string; done: boolean; editing: boolean; pending: boolean; timedId?: string;
+  onDone: () => void; onToggle: () => void; children: React.ReactNode; footer?: React.ReactNode;
+}) {
+  const m = useMessages();
+  return (
+    <div data-timed-item={timedId} className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start gap-x-2 px-2 py-1 [&_[data-item-title]]:py-[11px]">
+      <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
+        <input
+          type="checkbox"
+          className="size-[20px] accent-accent"
+          aria-label={m.taskItem.doneLabel(title)}
+          checked={done}
+          disabled={pending}
+          onChange={onDone}
+        />
+      </label>
+      {children}
+      <button type="button" className="row-toggle relative z-[1]" aria-label={editing ? m.taskItem.close : title} aria-expanded={editing} disabled={pending} onClick={onToggle}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+      {footer}
+    </div>
+  );
+}
+
+export function TaskItem({ task, scheduled, courseId, today, listDate = today, actions, badge, reorder, showProject = true }: { task: Task; scheduled?: { time: React.ReactNode; overlap: boolean }; courseId?: string; today: string; listDate?: string; actions?: React.ReactNode; badge?: React.ReactNode; reorder?: ProjectReorder; showProject?: boolean }) {
   const m = useMessages();
   const projects = useProjectChoices();
   const projectName = task.projectName === undefined ? projects.find(project => project.id === task.projectId)?.name : task.projectName;
@@ -566,7 +590,7 @@ export function TaskItem({ task, courseId, today, listDate = today, actions, bad
         </span>
       )}
       {(!lesson || !showProject) && <CategoryLabel categoryId={task.categoryId} />}
-      {task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
+      {scheduled ? scheduled.time : task.startTime && <span>{formatTime(task.startTime, locale)}</span>}
       {task.durationMinutes ? (
         <span>
           {locale === "en" ? (
@@ -594,18 +618,18 @@ export function TaskItem({ task, courseId, today, listDate = today, actions, bad
   );
 
   return (
-    <SwipeRow task={task} courseId={courseId} reorder={reorder} editing={editing} id={task.id} title={task.title} kind="task" className={pending ? "opacity-60" : undefined}>
-      <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start gap-x-2 px-2 py-1 [&_[data-item-title]]:py-[11px]">
-        <label className="flex size-[44px] shrink-0 cursor-pointer items-center justify-center">
-          <input
-            type="checkbox"
-            className="size-[20px] accent-accent"
-            aria-label={m.taskItem.doneLabel(task.title)}
-            checked={done}
-            disabled={pending}
-            onChange={() => handleRowAction(() => setTaskDone(task.id, !done))}
-          />
-        </label>
+    <SwipeRow task={task} courseId={courseId} reorder={reorder} editing={editing} id={task.id} title={task.title} kind="task" overlap={scheduled?.overlap} className={`${scheduled ? "border-b border-line last:border-b-0" : ""} ${pending ? "opacity-60" : ""}`}>
+      <ItemRow title={task.title} done={done} editing={editing} pending={pending} timedId={scheduled && `task:${task.id}`}
+        onDone={() => handleRowAction(() => setTaskDone(task.id, !done))}
+        onToggle={() => editing ? closeEditor() : openTask(task, today)}
+        footer={(videoRow || lesson) && <div className="col-span-2 col-start-2 -mt-[11px] min-w-0 pb-[5px] [&>div>:first-child]:py-1.5 [&>div>:is(a,button)]:-mb-2 [&>div>:is(a,button)]:min-h-10 [&>div>:is(a,button)]:pb-2">
+          {task.videoSeconds ? <LessonFooter seconds={task.videoSeconds} youtube={youtube} categoryId={showProject ? task.categoryId : null}>
+            {showProject ? <ProjectLabel projectId={task.projectId} name={projectName} compact /> : metadata}
+          </LessonFooter> : <div className="flex min-w-0 items-center justify-between gap-2 pr-2">
+            {metadata}
+            <TaskVideos task={task} />
+          </div>}
+        </div>}>
         <ItemTitle
           closeOnTap
           open={editing}
@@ -620,17 +644,7 @@ export function TaskItem({ task, courseId, today, listDate = today, actions, bad
           badge={badge}
           metadata={inlineMeta ? metadata : undefined}
         />
-        <button type="button" className="row-toggle relative z-[1]" aria-label={editing ? m.taskItem.close : task.title} aria-expanded={editing} disabled={pending} onClick={() => editing ? closeEditor() : openTask(task, today)}><svg className="row-chevron size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
-
-        {(videoRow || lesson) && <div className="col-span-2 col-start-2 -mt-[11px] min-w-0 pb-[5px] [&>div>:first-child]:py-1.5 [&>div>:is(a,button)]:-mb-2 [&>div>:is(a,button)]:min-h-10 [&>div>:is(a,button)]:pb-2">
-          {task.videoSeconds ? <LessonFooter seconds={task.videoSeconds} youtube={youtube} categoryId={showProject ? task.categoryId : null}>
-            {showProject ? <ProjectLabel projectId={task.projectId} name={projectName} compact /> : metadata}
-          </LessonFooter> : <div className="flex min-w-0 items-center justify-between gap-2 pr-2">
-            {metadata}
-            <TaskVideos task={task} />
-          </div>}
-        </div>}
-      </div>
+      </ItemRow>
 
       {error?.source === "row" && <ActionAlert error={error} className="mx-3 mb-3" />}
       {!editing && actions}

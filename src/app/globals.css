@@ -289,8 +289,6 @@ input[type="checkbox"]:not([role="switch"]):checked::after {
   .day-workspace > .day-column::-webkit-scrollbar-track, .day-workspace .day-agenda-body::-webkit-scrollbar-track { background: var(--surface); }
   .day-workspace > .day-column::-webkit-scrollbar-thumb, .day-workspace .day-agenda-body::-webkit-scrollbar-thumb { background: var(--muted); border: 2px solid var(--surface); border-radius: 8px; }
   .day-workspace .day-schedule-heading, .day-workspace .day-agenda .bloc-heading-row { position: sticky; top: 0; z-index: 10; background: var(--bg); padding-block: 8px; }
-  .day-workspace #day-panel-schedule [data-timed-item] [data-item-title] { padding-block: 4px; }
-  .day-workspace #day-panel-schedule [data-timed-item] > div:first-child { padding-top: 4px; }
   .app-shell:has(.day-workspace) [data-bottom-nav], body:has(.day-workspace) [data-toast-spacer] { display: none; }
   .app-shell:has(.day-workspace) > header nav { display: flex; }
 }

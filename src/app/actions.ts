@@ -69,6 +69,10 @@ export async function restoreEvent(id: string): Promise<ActionResult> {
   return actions.restoreEvent(id);
 }
 
+export async function setEventDone(id: string, date: string, done: boolean): Promise<ActionResult> {
+  return actions.setEventDone(id, date, done);
+}
+
 export async function cancelOccurrence(id: string, date: string): Promise<ActionResult> {
   return actions.cancelOccurrence(id, date);
 }

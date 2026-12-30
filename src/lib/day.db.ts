@@ -776,3 +776,31 @@ test("12-hour travel and 24-hour duration across midnight resolve accurately und
     at: "2026-12-24T17:30:00.000Z",
   });
 });
+
+test("appointment completion is owner-scoped and isolated by occurrence in Day and Calendar", async t => {
+  const { getRange } = await import("./calendar.ts");
+  const { dayTabContents } = await import("./day-tabs.ts");
+  const id = crypto.randomUUID();
+  await db.insert(user).values({ id, name: id, email: id + "@example.test" });
+  t.after(async () => { await db.delete(user).where(eq(user.id, id)); });
+  const date = "2026-12-30";
+  const [event] = await db.insert(events).values({
+    userId: id, title: "Appointment", date, startTime: "14:30", repeatsWeekly: true, remindMinutes: null,
+  }).returning();
+  const actions = createActions({ getUser: async () => ({ id }), revalidate() {} });
+  const other = createActions({ getUser: async () => ({ id: crypto.randomUUID() }), revalidate() {} });
+  assert.equal((await other.setEventDone(event.id, date, true)).ok, false);
+  assert.equal((await actions.setEventDone(event.id, "2026-12-31", true)).ok, false);
+  assert.ok((await actions.setEventDone(event.id, date, true)).ok);
+  assert.ok((await actions.setEventDone(event.id, date, true)).ok);
+  const contents = dayTabContents(await getDay(id, date));
+  assert.equal(contents.schedule.length, 0);
+  assert.equal((await getMonthCounts(id, "2026-12"))[date], 0);
+  assert.equal(contents.doneEvents[0].id, event.id);
+  assert.equal(contents.counts.done, 1);
+  assert.deepEqual((await getRange(id, date, "2027-01-06")).map(i => i.done), [true, false]);
+  assert.ok((await actions.setEventDone(event.id, date, false)).ok);
+  assert.equal(dayTabContents(await getDay(id, date)).schedule.length, 1);
+  await actions.cancelOccurrence(event.id, date);
+  assert.equal((await actions.setEventDone(event.id, date, true)).ok, false);
+});

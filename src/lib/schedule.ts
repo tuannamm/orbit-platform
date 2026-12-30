@@ -201,7 +201,7 @@ function toScheduledRecord(targetDate: string, entry: TimedEntry): ScheduledReco
   const durationMinutes = entry.event.durationMinutes;
   const travelMinutes = entry.event.travelMinutes;
   return {
-    entry: { kind: "event", date: entry.date, done: false, event: { ...entry.event, startTime } },
+    entry: { kind: "event", date: entry.date, done: entry.done, event: { ...entry.event, startTime } },
     kind: "event",
     id: entry.event.id,
     title: entry.event.title,
@@ -209,7 +209,7 @@ function toScheduledRecord(targetDate: string, entry: TimedEntry): ScheduledReco
     startTime,
     durationMinutes,
     travelMinutes,
-    done: false,
+    done: entry.done,
     startMin,
     leaveMin: startMin - travelMinutes,
     endMin: startMin + durationMinutes,
