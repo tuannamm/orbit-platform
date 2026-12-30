@@ -1,6 +1,6 @@
 import type { ListedObject } from "./storage.ts";
 
-export type OwnedFile = { app: "Plan" | "Notes" | "Journal"; id: string; day?: string; name: string };
+export type OwnedFile = { app: "Plan" | "Notes" | "Journal"; id: string; day?: string; preview?: string; name: string };
 
 export function storageUsage(objects: ListedObject[], owned: Map<string, OwnedFile>) {
   const apps = { Plan: 0, Notes: 0, Journal: 0 };

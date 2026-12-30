@@ -7,6 +7,7 @@ import { LanguageSwitch } from "@/components/language-switch";
 import { db } from "@/db";
 import { journalEntries, noteFiles, taskFiles } from "@/db/schema";
 import { getLocale, getMessages } from "@/lib/i18n/server";
+import { isImageMime } from "@/lib/file-validation";
 import { photoKey } from "@/lib/journal";
 import { noteFileKey } from "@/lib/note-files";
 import { requireUser } from "@/lib/session";
@@ -16,17 +17,24 @@ import { storageUsage, storageWarning, type OwnedFile } from "@/lib/storage-usag
 async function readFiles(userId: string, photo: string) {
   const [objects, plan, notes, journal] = await Promise.all([
     defaultStorage.listAllKeys(),
-    db.select({ task: taskFiles.taskId, id: taskFiles.id, name: taskFiles.name }).from(taskFiles)
+    db.select({ task: taskFiles.taskId, id: taskFiles.id, name: taskFiles.name, mime: taskFiles.type }).from(taskFiles)
       .where(and(eq(taskFiles.userId, userId), eq(taskFiles.status, "ready"), isNull(taskFiles.deletedAt))),
-    db.select({ id: noteFiles.id, name: noteFiles.name }).from(noteFiles).where(eq(noteFiles.userId, userId)),
+    db.select({ id: noteFiles.id, name: noteFiles.name, mime: noteFiles.mime }).from(noteFiles).where(eq(noteFiles.userId, userId)),
     db.select({ day: journalEntries.day, photos: journalEntries.photos }).from(journalEntries)
       .where(and(eq(journalEntries.userId, userId), sql`jsonb_array_length(${journalEntries.photos}) > 0`)),
   ]);
   const owned = new Map<string, OwnedFile>();
-  for (const f of plan) owned.set(objectKey(userId, f.task, f.id), { app: "Plan", id: f.id, name: f.name });
-  for (const f of notes) owned.set(noteFileKey(f.id), { app: "Notes", id: f.id, name: f.name });
+  for (const f of plan) owned.set(objectKey(userId, f.task, f.id), {
+    app: "Plan", id: f.id, name: f.name, preview: isImageMime(f.mime) ? `/api/files/${f.id}` : undefined,
+  });
+  for (const f of notes) owned.set(noteFileKey(f.id), {
+    app: "Notes", id: f.id, name: f.name, preview: isImageMime(f.mime) ? `/api/notes/files/${f.id}` : undefined,
+  });
   for (const row of journal) row.photos.forEach((id, i) =>
-    owned.set(photoKey(id), { app: "Journal", id, day: row.day, name: `${photo} ${i + 1} · ${row.day}` }));
+    owned.set(photoKey(id), {
+      app: "Journal", id, day: row.day, name: `${photo} ${i + 1} · ${row.day}`,
+      preview: `/api/journal?day=${row.day}&photo=${encodeURIComponent(id)}`,
+    }));
   return storageUsage(objects, owned);
 }
 
