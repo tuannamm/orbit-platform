@@ -34,17 +34,6 @@ export function SwipeRow({ task, courseId, reorder, children, id, title, kind, e
   const [pending, setPending] = useState(false);
   const { gesture, blockClick, offset, setOffset, threshold, dragging, handlers } =
     useSwipeLeft(canRemove && !pending, () => void remove(), !!reorder);
-  const armOrigin = useRef<{ x: number; y: number } | null>(null);
-  const [pointerArmed, setPointerArmed] = useState(false);
-  const [prevEditing, setPrevEditing] = useState(editing);
-  if (prevEditing !== editing) {
-    setPrevEditing(editing);
-    setPointerArmed(false);
-  }
-  useEffect(() => {
-    armOrigin.current = null;
-  }, [editing]);
-
   const [hint, setHint] = useState(false);
   useEffect(() => {
     if (!editing || kind !== "task" || unschedule) return;
@@ -95,9 +84,6 @@ export function SwipeRow({ task, courseId, reorder, children, id, title, kind, e
     setPending(false);
   }
 
-  const icon = unschedule
-    ? "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-11 5h6"
-    : "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7";
   const canHold = reorder && !editing && !pending;
   return <li ref={row} data-project-task={reorder ? id : undefined}
     aria-describedby={canHold ? "project-drag-hint" : undefined}
@@ -109,44 +95,24 @@ export function SwipeRow({ task, courseId, reorder, children, id, title, kind, e
         blockClick.current = true;
       });
     } : undefined}
-    data-overlap={overlap ? "" : undefined} tabIndex={0} className={`group relative overflow-clip ${canHold ? "select-none [-webkit-touch-callout:none]" : ""} ${className}`}
-    onPointerEnter={event => {
-      if (reorder || editing || event.pointerType === "touch") return;
-      setPointerArmed(false);
-      armOrigin.current = { x: event.clientX, y: event.clientY };
-    }}
-    onPointerMove={event => {
-      if (reorder || editing || event.pointerType === "touch") return;
-      const origin = armOrigin.current;
-      if (!origin) {
-        armOrigin.current = { x: event.clientX, y: event.clientY };
-        return;
-      }
-      if (!pointerArmed && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 4) {
-        setPointerArmed(true);
-      }
-    }}
-    onPointerLeave={() => {
-      setPointerArmed(false);
-      armOrigin.current = null;
-    }}
+    data-overlap={overlap ? "" : undefined} tabIndex={0} aria-keyshortcuts={canRemove ? "Delete" : undefined} className={`group relative overflow-clip ${canHold ? "select-none [-webkit-touch-callout:none]" : ""} ${className}`}
     onKeyDown={event => {
       if (event.target !== event.currentTarget) return;
       if (canHold) reorder.keyDown(event);
       if (event.key === "Delete") { event.preventDefault(); void remove(); }
   }}>
-    <div aria-hidden="true" className="absolute inset-0 flex items-center justify-end gap-2 bg-danger px-5 text-surface">
-      <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={icon}/></svg>
+    <div aria-hidden="true" className="absolute inset-0 flex items-center justify-end bg-danger px-5 text-surface">
       {unschedule ? m.swipeRow.unschedule : offset <= -threshold ? m.swipeRow.releaseToDelete : m.swipeRow.delete}
     </div>
-    <div className={`relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${reorder ? "" : "[@media(hover:hover)]:pr-12 [@media(hover:hover)]:[&>.row-editor]:-mr-12"}`} style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined, backgroundColor: overlap ? "var(--warn-bg)" : undefined }}
+    <div className="relative bg-surface touch-pan-y transition-transform duration-150 motion-reduce:transition-none" style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : undefined, backgroundColor: overlap ? "var(--warn-bg)" : undefined }}
       {...handlers}>
       {children}
       <RowEditor open={hint && editing} reveal={false}><p className="px-3 pb-3 text-sm text-muted">{m.swipeRow.swipeHint}</p></RowEditor>
-      {/* Touch can synthesize hover before clicking on hybrid devices. */}
-      {canRemove && !editing && !reorder && <button type="button" aria-label={unschedule ? m.swipeRow.unschedule + " · " + title : m.common.deleteItem(kind, title)} style={{ backgroundColor: overlap ? "var(--warn-bg)" : undefined }} disabled={pending} onClick={event => { if ((event.nativeEvent as PointerEvent).pointerType === "touch" || event.detail > 1) return; void remove(); }} className={`absolute right-1 top-1 flex size-11 items-center justify-center rounded-lg bg-surface text-muted pointer-events-none opacity-0 hover:text-danger focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:sr-only ${pointerArmed ? "[@media(hover:hover)]:pointer-events-auto [@media(hover:hover)]:opacity-100" : ""}`}>
-        <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d={icon}/></svg>
-      </button>}
+      {canRemove && !editing && !reorder && (
+        <button type="button" className="sr-only" tabIndex={-1} disabled={pending} onClick={() => void remove()}>
+          {unschedule ? m.swipeRow.unschedule + " · " + title : m.common.deleteItem(kind, title)}
+        </button>
+      )}
     </div>
     {choices && <div className="relative flex flex-wrap gap-2 bg-surface p-3"><button className="button button-danger" type="button" onClick={() => { setChoices(false); onCancelOccurrence?.(); }}>{m.swipeRow.cancelOccurrence}</button><button className="button button-danger" type="button" onClick={() => void remove(true)}>{m.swipeRow.deleteSeries}</button><button className="button" type="button" onClick={() => setChoices(false)}>{m.swipeRow.keep}</button></div>}
     {error && <div className="relative bg-surface p-3"><ActionAlert error={error}/></div>}
