@@ -86,7 +86,7 @@ export function TaskVideos({ task, notes = task.notes, manage = false }: { task:
 
   return <>
     <button type="button" aria-label={m.title} title={m.title} aria-haspopup="dialog" data-keep-editors=""
-      className={`${videoLabel} cursor-pointer hover:bg-surface-2 ${manage ? "min-w-0! px-2!" : ""}`}
+      className={`${videoLabel} cursor-pointer hover:bg-surface-2`}
       onClick={() => {
         if (!videos.length && !input) setInput(youtubeIds(notes).map(url).join("\n"));
         setOpen(true);

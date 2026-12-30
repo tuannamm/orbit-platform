@@ -164,6 +164,7 @@ export function TaskEditorForm({
   const projects = useProjectChoices();
   const project = projects.find(project => project.id === fields.projectId);
   const youtube = youtubeLink(fields.notes);
+  const videoInHeader = task.videoSeconds || (inlineTitle && (task.videos?.length || youtube));
   const baseline = taskSnapshotFromItem(baselineTask);
   // Online lessons need no reminder, travel or repeat. Values set earlier stay visible so they can be cleared.
   const showMoreTime = !(task.videoSeconds || project?.course) || Number(fields.travelMinutes) > 0 || fields.repeatsWeekly
@@ -283,9 +284,9 @@ export function TaskEditorForm({
         </LessonFooter>
       </div>}
       <fieldset className="min-w-0 space-y-3 [&_label]:font-medium [&_label]:text-muted">
-        <legend className={task.videoSeconds ? "sr-only" : "mb-2 flex w-full items-center gap-1 text-sm font-semibold text-ink"}>
+        <legend className={videoInHeader ? "sr-only" : "mb-2 flex w-full items-center gap-1 text-sm font-semibold text-ink"}>
           <span className="mr-auto">{m.editor.time}</span>
-          {!task.videoSeconds && !creating && <span className="-my-3 -mr-2 inline-flex"><TaskVideos task={task} notes={fields.notes} manage /></span>}
+          {!videoInHeader && !creating && <span className="-my-3 -mr-2 inline-flex [&>button]:min-w-0 [&>button]:px-2"><TaskVideos task={task} notes={fields.notes} manage /></span>}
         </legend>
         <div className={`grid grid-cols-2 items-start gap-3 ${project?.course && !task.videoSeconds ? "[&>:first-child]:col-span-2" : ""}`}>
             <DatePickerField
@@ -534,7 +535,8 @@ export function TaskItem({ task, scheduled, courseId, today, listDate = today, a
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const key = taskDraftKey(task.id);
   const draft = drafts[key];
-  const youtube = youtubeLink(draft?.kind === "task" ? draft.fields.notes : task.notes);
+  const notes = draft?.kind === "task" ? draft.fields.notes : task.notes;
+  const youtube = youtubeLink(notes);
   const editing = Boolean(draft);
 
   const [error, setError] = useState<TaskError | null>(null);
@@ -574,7 +576,7 @@ export function TaskItem({ task, scheduled, courseId, today, listDate = today, a
     });
   }
 
-  const videoRow = !lesson && !editing && !!(task.videos?.length || youtube);
+  const videoRow = !lesson && !!(task.videos?.length || youtube);
   const inlineMeta = !videoRow && (!lesson || showProject);
   const metadata = (
     <span className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted tabular-nums ${inlineMeta ? "mt-1.5" : ""}`}>
@@ -627,7 +629,7 @@ export function TaskItem({ task, scheduled, courseId, today, listDate = today, a
             {showProject ? <ProjectLabel projectId={task.projectId} name={projectName} compact /> : metadata}
           </LessonFooter> : <div className="flex min-w-0 items-center justify-between gap-2 pr-2">
             {metadata}
-            <TaskVideos task={task} />
+            <TaskVideos task={task} notes={notes} manage={editing} />
           </div>}
         </div>}>
         <ItemTitle
