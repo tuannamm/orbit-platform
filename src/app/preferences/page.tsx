@@ -1,3 +1,4 @@
+import { FileList } from "./file-list";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft, Database, HardDrive } from "lucide-react";
@@ -22,10 +23,10 @@ async function readFiles(userId: string, photo: string) {
       .where(and(eq(journalEntries.userId, userId), sql`jsonb_array_length(${journalEntries.photos}) > 0`)),
   ]);
   const owned = new Map<string, OwnedFile>();
-  for (const f of plan) owned.set(objectKey(userId, f.task, f.id), { app: "Plan", name: f.name });
-  for (const f of notes) owned.set(noteFileKey(f.id), { app: "Notes", name: f.name });
+  for (const f of plan) owned.set(objectKey(userId, f.task, f.id), { app: "Plan", id: f.id, name: f.name });
+  for (const f of notes) owned.set(noteFileKey(f.id), { app: "Notes", id: f.id, name: f.name });
   for (const row of journal) row.photos.forEach((id, i) =>
-    owned.set(photoKey(id), { app: "Journal", name: `${photo} ${i + 1} · ${row.day}` }));
+    owned.set(photoKey(id), { app: "Journal", id, day: row.day, name: `${photo} ${i + 1} · ${row.day}` }));
   return storageUsage(objects, owned);
 }
 
@@ -80,15 +81,7 @@ async function Storage({ userId }: { userId: string }) {
         </div>)}
         {files.other > 0 && <div className="flex justify-between py-3 text-muted"><dt>{m.other}</dt><dd>{size(files.other)}</dd></div>}
       </dl>
-      {files.largest.length > 0 && <details>
-        <summary className="cursor-pointer py-3 font-semibold">{m.largest}</summary>
-        <ol className="divide-y divide-line text-sm">
-          {files.largest.map(({ app, name, size: bytes }, i) => <li key={i} className="flex items-center justify-between gap-3 py-3">
-            <div className="min-w-0 wrap-anywhere">{name}<div className="text-xs text-muted">{app}</div></div>
-            <span className="shrink-0">{size(bytes)}</span>
-          </li>)}
-        </ol>
-      </details>}
+      <FileList files={files.largest.map(file => ({ ...file, size: size(file.size) }))} />
     </>}
   </div>;
 }

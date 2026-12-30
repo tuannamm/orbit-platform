@@ -654,7 +654,9 @@ export const vi: Messages = {
   },
   preferences: {
     title: "Cài đặt chung", storage: "Dung lượng", files: "Ảnh và tệp", free: "Còn lại", used: "Đã dùng",
-    breakdown: "Tệp của bạn", largest: "10 tệp lớn nhất", other: "Dung lượng khác", photo: "Ảnh",
+    breakdown: "Tệp của bạn", largest: "Tệp theo dung lượng", confirm: "Xóa vĩnh viễn tệp này? Không thể hoàn tác.",
+    unlink: "Tệp sẽ bị gỡ khỏi mọi ghi chú đang sử dụng.", cleanup: "Đã gỡ tệp. Dung lượng sẽ cập nhật sau khi hệ thống dọn kho.",
+    deleted: "Đã xóa tệp.", other: "Dung lượng khác", photo: "Ảnh",
     unavailable: "Chưa đọc được dung lượng.", warning: "Đã dùng ít nhất 80% dung lượng.", critical: "Đã dùng ít nhất 95% dung lượng.",
   },
   launcher: { written: "Đã viết", blank: "Chưa viết", recent: "Chỉnh sửa gần nhất", noNotes: "Chưa có ghi chú", loading: "Đang tải…", apps: "Ứng dụng Orbit", soon: "Sắp ra mắt" },

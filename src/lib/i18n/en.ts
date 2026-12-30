@@ -652,7 +652,9 @@ export const en = {
   },
   preferences: {
     title: "Orbit settings", storage: "Storage", files: "Images and files", free: "Available", used: "Used",
-    breakdown: "Your files", largest: "10 largest files", other: "Other storage", photo: "Photo",
+    breakdown: "Your files", largest: "Files by size", confirm: "Permanently delete this file? This cannot be undone.",
+    unlink: "This removes the file from every note that uses it.", cleanup: "File detached. Space will be reclaimed during storage cleanup.",
+    deleted: "File deleted.", other: "Other storage", photo: "Photo",
     unavailable: "Storage usage unavailable.", warning: "At least 80% of storage used.", critical: "At least 95% of storage used.",
   },
   launcher: { written: "Entry added", blank: "No entry yet", recent: "Last edited", noNotes: "No notes yet", loading: "Loading…", apps: "Orbit apps", soon: "Coming soon" },

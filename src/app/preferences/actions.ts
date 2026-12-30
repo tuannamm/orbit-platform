@@ -1,5 +1,7 @@
 "use server";
 
+import { deleteStorageFile } from "@/lib/delete-storage-file";
+import type { OwnedFile } from "@/lib/storage-usage";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { LOCALE_COOKIE, isLocale } from "@/lib/i18n/locale";
@@ -22,5 +24,17 @@ export async function setLocale(value: unknown): Promise<import("@/lib/tasks").A
     return { ok: true };
   } catch {
     return { ok: false, code: "error", error: "save" };
+  }
+}
+
+export async function removeFile(file: OwnedFile) {
+  const user = await getUser();
+  if (!user) return "failed";
+  try {
+    const result = await deleteStorageFile(user.id, file);
+    revalidatePath("/", "layout");
+    return result;
+  } catch {
+    return "failed";
   }
 }

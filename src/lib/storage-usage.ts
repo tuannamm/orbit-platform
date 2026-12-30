@@ -1,6 +1,6 @@
 import type { ListedObject } from "./storage.ts";
 
-export type OwnedFile = { app: "Plan" | "Notes" | "Journal"; name: string };
+export type OwnedFile = { app: "Plan" | "Notes" | "Journal"; id: string; day?: string; name: string };
 
 export function storageUsage(objects: ListedObject[], owned: Map<string, OwnedFile>) {
   const apps = { Plan: 0, Notes: 0, Journal: 0 };
@@ -17,7 +17,7 @@ export function storageUsage(objects: ListedObject[], owned: Map<string, OwnedFi
     apps[file.app] += size;
     files.push({ ...file, size });
   }
-  return { total, apps, other, largest: files.sort((a, b) => b.size - a.size).slice(0, 10) };
+  return { total, apps, other, largest: files.sort((a, b) => b.size - a.size) };
 }
 
 export function storageWarning(used: number, capacity: number) {
