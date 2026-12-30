@@ -652,7 +652,7 @@ export const vi: Messages = {
     "search": "Tìm biểu tượng",
     "apply": "Xong"
   },
-  launcher: { apps: "Ứng dụng Orbit", soon: "Sắp ra mắt" },
+  launcher: { loading: "Đang tải…", apps: "Ứng dụng Orbit", soon: "Sắp ra mắt" },
   nav: {
     overview: "Tổng quan",
     overviewShort: "T.quan",

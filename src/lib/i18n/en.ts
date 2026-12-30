@@ -650,7 +650,7 @@ export const en = {
     "search": "Search icons",
     "apply": "Done"
   },
-  launcher: { apps: "Orbit apps", soon: "Coming soon" },
+  launcher: { loading: "Loading…", apps: "Orbit apps", soon: "Coming soon" },
   nav: {
     overview: "Overview",
     overviewShort: "Overview",
