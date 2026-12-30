@@ -1,31 +1,15 @@
+"use client";
+
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getDay } from "@/lib/day";
-import { dayTabContents } from "@/lib/day-tabs";
-import { requireUser } from "@/lib/session";
-import { localDate } from "@/lib/tasks";
+import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { formatCompactDate, formatScheduledDuration } from "@/lib/i18n/format";
-import { getLocale, getMessages } from "@/lib/i18n/server";
 
-export const metadata = { title: "Orbit" };
+type Stats = { today: string; doneOfDay: number; all: number; minutes: number };
 
-export default async function OrbitHome({ searchParams }: PageProps<"/">) {
-  // Keep existing reminders and bookmarked day views working.
-  const params = await searchParams;
-  const day = new URLSearchParams();
-  for (const key of ["date", "tab", "quadrant"]) {
-    const value = params[key];
-    if (typeof value === "string") day.set(key, value);
-  }
-  if (day.size) redirect(`/plan?${day}`);
-
-  const now = new Date();
-  const today = localDate(now);
-  const user = await requireUser();
-  const [data, locale, m] = await Promise.all([getDay(user.id, today, now), getLocale(), getMessages()]);
-  const { doneOfDay, all } = dayTabContents(data);
-  const progress = all ? doneOfDay / all : 0;
-  const scheduled = formatScheduledDuration(data.totals.durationMinutes + data.totals.travelMinutes, locale);
+export default function Launcher({ stats }: { stats?: Stats }) {
+  const locale = useLocale();
+  const m = useMessages();
+  const progress = stats?.all ? stats.doneOfDay / stats.all : 0;
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-5 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(4rem+env(safe-area-inset-bottom))]">
@@ -38,11 +22,11 @@ export default async function OrbitHome({ searchParams }: PageProps<"/">) {
         Orbit
       </h1>
       <Link href="/plan" className="flex items-center justify-between gap-2 rounded-3xl bg-[#10594f] p-4 min-[375px]:p-5 text-white transition-colors hover:bg-[#106458] sm:p-7">
-        <div>
+        <div aria-busy={!stats}>
           <h2 className="text-lg font-semibold">{m.dayTabs.today}</h2>
-          <time dateTime={today} className="text-sm text-[#b7e6dd]">{formatCompactDate(today, locale, today)}</time>
+          <time dateTime={stats?.today} className="text-sm text-[#b7e6dd]">{stats ? formatCompactDate(stats.today, locale, stats.today) : "—"}</time>
           <dl className="mt-5 flex flex-wrap gap-x-3 min-[375px]:gap-x-5 gap-y-2 sm:gap-x-9">
-            {[[m.dayTabs.completed, `${doneOfDay}/${all}`], [m.dayTabs.scheduled, scheduled]].map(([label, value]) => (
+            {[[m.dayTabs.completed, stats ? `${stats.doneOfDay}/${stats.all}` : "—"], [m.dayTabs.scheduled, stats ? formatScheduledDuration(stats.minutes, locale) : "—"]].map(([label, value]) => (
               <div key={label} className="flex flex-col-reverse gap-1">
                 <dt className="text-xs text-[#c2eee5]">{label}</dt>
                 <dd className="text-lg font-semibold tabular-nums sm:text-xl">{value}</dd>
@@ -55,7 +39,7 @@ export default async function OrbitHome({ searchParams }: PageProps<"/">) {
             <circle cx="50" cy="50" r="44" stroke="#ffffff24"/>
             {progress > 0 && <circle cx="50" cy="50" r="44" pathLength="1" stroke="#96efdc" strokeLinecap="round" strokeDasharray={`${progress} 1`} />}
           </svg>
-          <span className="text-lg font-semibold">{all ? Math.round(progress * 100) + "%" : "—"}</span>
+          <span className="text-lg font-semibold">{stats?.all ? Math.round(progress * 100) + "%" : "—"}</span>
         </div>
       </Link>
       <ul aria-label={m.launcher.apps} className="mt-8 grid grid-cols-3 gap-2">
