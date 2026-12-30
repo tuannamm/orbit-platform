@@ -32,6 +32,7 @@ export const en = {
       insert: "Insert",
       media: "Insert media",
       removeMedia: "Remove from note",
+      smaller: "Decrease font size", larger: "Increase font size",
       format: "Formatting",
       hint: "Write, type / for commands or [[ to link a note",
       bold: "Bold",

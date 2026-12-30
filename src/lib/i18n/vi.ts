@@ -34,6 +34,7 @@ export const vi: Messages = {
       insert: "Chèn",
       media: "Chèn tài liệu",
       removeMedia: "Gỡ khỏi ghi chú",
+      smaller: "Giảm cỡ chữ", larger: "Tăng cỡ chữ",
       format: "Định dạng",
       hint: "Viết, gõ / để chọn lệnh hoặc [[ để liên kết ghi chú",
       bold: "In đậm",

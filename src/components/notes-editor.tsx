@@ -73,7 +73,9 @@ function editLink(editor: Editor, m: Labels) {
   chain.setLink({ href }).run();
 }
 
-function Toolbar({ editor, m, openMedia }: { editor: Editor; m: Labels; openMedia: () => void }) {
+const sizes = [14, 16, 18, 20, 22, 24, 26, 28];
+
+function Toolbar({ editor, m, openMedia, size, resize }: { size: number; resize: (size: number) => void; editor: Editor; m: Labels; openMedia: () => void }) {
   const chain = () => editor.chain().focus();
   function tool(key: keyof Labels, Icon: LucideIcon, run: () => void, active?: boolean) {
     return <button key={key} type="button" title={m[key]} aria-label={m[key]} aria-pressed={active}
@@ -84,6 +86,15 @@ function Toolbar({ editor, m, openMedia }: { editor: Editor; m: Labels; openMedi
   }
   return <div role="group" aria-label={m.format} className="lg:sticky lg:top-[var(--notes-toolbar-top,61px)] z-10 shrink-0 border-b border-line bg-surface">
     <div className="flex overflow-x-auto overscroll-x-none py-1">
+      {[-2, 2].map(delta => {
+        const label = delta < 0 ? m.smaller : m.larger;
+        return <button key={delta} type="button" title={label} aria-label={label}
+          disabled={!sizes.includes(size + delta)} onMouseDown={e => e.preventDefault()} onClick={() => resize(size + delta)}
+          className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-sm font-semibold text-muted hover:bg-surface-2 disabled:opacity-40">
+          {delta < 0 ? "A−" : "A+"}
+        </button>;
+      })}
+      <span className="sr-only" role="status">{size}px</span>
       {tool("undo", Undo2, () => chain().undo().run())}
       {tool("redo", Redo2, () => chain().redo().run())}
       {tool("media", Paperclip, openMedia)}
@@ -125,6 +136,18 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
   const { body: label, editor: m } = useMessages().notes;
   const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null);
   const media = useMedia(account);
+  const sizeKey = "orbit:notes:font-size:" + account;
+  const [size, setSize] = useState(() => {
+    if (typeof window === "undefined") return 16;
+    try {
+      const saved = Number(localStorage.getItem(sizeKey));
+      return sizes.includes(saved) ? saved : 16;
+    } catch { return 16; }
+  });
+  function resize(next: number) {
+    setSize(next);
+    try { localStorage.setItem(sizeKey, String(next)); } catch { /* Storage may be unavailable. */ }
+  }
   const [initial] = useState(() => ({
     extensions: [
       ...noteExtensions.map(extension => extension === CodeBlockLowlight ? codeBlocks(m) : extension),
@@ -145,12 +168,12 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
     if (editor && editor.isEditable === disabled) editor.setEditable(!disabled, false);
   }, [editor, disabled]);
   return <>
-    {editor && !disabled && <Toolbar editor={editor} m={m} openMedia={() => media.open(editor, "media")} />}
+    {editor && !disabled && <Toolbar size={size} resize={resize} editor={editor} m={m} openMedia={() => media.open(editor, "media")} />}
     {editor && media.panel && <MediaDialog editor={editor} media={media} />}
     {photo && <ImageLightbox images={[photo]} index={0} src={image => image.src}
       closeOnBackground onClose={() => setPhoto(null)} />}
     <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-none lg:contents">
-      <EditorContent editor={editor} data-note-id={noteId} className="notes-editor flex min-h-48 flex-auto flex-col"
+      <EditorContent editor={editor} style={editor ? { fontSize: `${size / 16}rem` } : undefined} data-note-id={noteId} className="notes-editor flex min-h-48 flex-auto flex-col"
         onPasteCapture={event => {
           const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith("image/"));
           if (!image || !editor?.isEditable || editor.isActive("codeBlock")) return;
