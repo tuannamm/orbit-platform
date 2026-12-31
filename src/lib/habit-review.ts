@@ -2,7 +2,7 @@ import { and, between, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "../db/index.ts";
 import { habitEntries, habitReviews, habits } from "../db/schema.ts";
 import { reviewRevision } from "./habit-review-state.ts";
-import { isHabitDue } from "./habit-schedule.ts";
+import { canLogHabit, isHabitDue } from "./habit-schedule.ts";
 import { localDate, parseFormData, parseNotes, parseRequiredDate, parseTaskId, ValidationError } from "./tasks.ts";
 
 export async function getHabitReviews(userId: string, from: string, to: string, reader: Tx | typeof db = db) {
@@ -23,7 +23,7 @@ export async function getHabitReview(userId: string, date: string, reader: Tx | 
 export async function writeHabitReview(tx: Tx, userId: string, form: FormData): Promise<"stale" | void> {
   const date = parseRequiredDate(parseFormData(form).get("date"));
   const action = form.get("action");
-  if (date > localDate() || (action !== "close" && action !== "reopen")) throw new ValidationError("formInvalid");
+  if (!canLogHabit(date, localDate()) || (action !== "close" && action !== "reopen")) throw new ValidationError("formInvalid");
   const current = await getHabitReview(userId, date, tx);
   if (action === "reopen") {
     if (!current || current.closedAt.toISOString() !== form.get("closedAt")) return "stale";

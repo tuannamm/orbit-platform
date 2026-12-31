@@ -11,6 +11,7 @@ const { createHabitActions } = await import("./habits.ts");
 const { getHabitEntries } = await import("./habit-entries.ts");
 after(() => db.$client.end());
 
+test.before(() => test.mock.timers.enable({ apis: ["Date"], now: Date.parse("2025-01-07T05:00:00Z") }));
 const date = "2025-01-06";
 async function setup(t: TestContext, fields: Partial<typeof habits.$inferInsert> = {}) {
   const id = crypto.randomUUID();
@@ -34,7 +35,8 @@ async function setup(t: TestContext, fields: Partial<typeof habits.$inferInsert>
 }
 
 test("entries isolate owners, dates and updates", async t => {
-  const a = await setup(t, { measure: "quantity" });
+  const a = await setup(t, { measure: "quantity", startDate: "2025-01-05" });
+  assert.equal((await a.save("add", { date: "2025-01-05" })).ok, false);
   const b = await setup(t);
   assert.ok((await a.save("add", { amount: "1,25" })).ok);
   assert.ok((await a.save("add", { date: "2025-01-07" })).ok);

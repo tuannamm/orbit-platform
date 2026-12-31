@@ -524,6 +524,7 @@ export const en = {
     locked: "This day is closed. Select the date and tap Reviewed to reopen it.",
   },
   habitEntry: {
+    yesterday: "Yesterday",
     future: "Log time cannot be in the future.",
     note: "Note", time: "Log time", manual: "Manual", stopwatch: "Stopwatch", countdown: "Countdown",
     start: "Start", reset: "Reset", finished: "Time’s up", logged: "Elapsed time",

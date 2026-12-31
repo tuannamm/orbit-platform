@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, LoaderCircle, Minus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { HabitTimer } from "./habit-timer";
 import { saveHabitEntry } from "@/app/habits/actions";
-import { isYesNoHabit, yesNoStatus } from "@/lib/habit-schedule";
+import { canLogHabit, isYesNoHabit, yesNoStatus } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
 import type { getHabitEntries } from "@/lib/habit-entries";
 import { formatShortTaskDate, formatTime } from "@/lib/i18n/format";
@@ -36,7 +36,9 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
   const amount = Number(value.replace(",", "."));
   const check = habit.measure === "check";
   const zero = review?.zeroIds.includes(habit.id);
-  const quick = !review && check && !entries.length;
+  const inWindow = canLogHabit(date, today);
+  const editable = !review && inWindow;
+  const quick = editable && check && !entries.length;
   const total = entries.reduce((sum, entry) => sum + Math.round(Number(entry.amount) * 1000), 0) / 1000;
   const skipped = entries.length > 0 && total === 0;
   const single = isYesNoHabit(habit);
@@ -45,7 +47,7 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
   const day = formatShortTaskDate(date, today, locale);
   const number = (n: number) => n.toLocaleString(locale, { useGrouping: false });
   const description = (n: number) => result ? habitResult[result] : check ? labels.times(n) : number(n) + " " + unit;
-  const title = [habit.name, day, skipped ? m.skipped : total || zero ? description(total) : review ? habitReview.closed : date <= today ? m.add : ""].filter(Boolean).join(" · ");
+  const title = [habit.name, day, skipped ? m.skipped : total || zero ? description(total) : review ? habitReview.closed : editable ? m.add : ""].filter(Boolean).join(" · ");
 
   useEffect(() => {
     if (open) dialog.current?.showModal();
@@ -56,7 +58,7 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
   }
 
   function save(action: "add" | "edit" | "delete" | "skip", id = "", measured?: number) {
-    if (review || pending || date > today) return;
+    if (!editable || pending) return;
     if (action !== "delete" && date === today && time > formatTime(new Date(), locale)) {
       setError(m.future);
       return;
@@ -114,7 +116,7 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
   </div>;
 
   return <>
-    <button type="button" disabled={pending || date > today} aria-busy={pending}
+    <button type="button" disabled={pending || (!editable && !entries.length && !review)} aria-busy={pending}
       aria-label={quick ? `${title} · ${m.options}` : title} title={title}
       className={`mx-auto grid h-10 w-full max-w-10 shrink-0 cursor-pointer select-none place-items-center rounded-xl border text-xs font-medium tabular-nums [-webkit-touch-callout:none] disabled:cursor-default disabled:opacity-40 ${
         total ? "border-transparent bg-[var(--cat-violet-soft)] text-accent" : "border-line bg-bg text-muted"
@@ -129,7 +131,7 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
       {pending ? <LoaderCircle size={16} className="animate-spin" /> : skipped ? <Minus size={16} />
         : result === "missed" ? <X size={18} className="text-danger" />
         : result === "met" ? <Check size={18} className="text-cat-teal" />
-        : zero ? "0" : !total ? review ? "–" : date <= today && <Plus size={14} />
+        : zero ? "0" : !total ? editable ? <Plus size={14} /> : date <= today && "–"
         : <span className="max-w-full truncate">{number(total).length > 5 ? total.toLocaleString(locale, { notation: "compact", maximumSignificantDigits: 2 }) : number(total)}</span>}
     </button>
     {open && <dialog ref={dialog} aria-label={title}
@@ -144,8 +146,8 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
         <button type="button" className="row-toggle shrink-0" disabled={pending} aria-label={labels.close}
           onClick={() => dialog.current?.close()}><X size={18} /></button>
       </div>
-      {review && <p className="text-sm text-muted">{habitReview.locked}</p>}
-      {!review && !skipped && (editing || !(single && total)) && <form onSubmit={event => {
+      {review && inWindow && <p className="text-sm text-muted">{habitReview.locked}</p>}
+      {editable && !skipped && (editing || !(single && total)) && <form onSubmit={event => {
         event.preventDefault();
         if (!(event.nativeEvent as SubmitEvent).submitter) return;
         save(editing ? "edit" : "add", editing);
@@ -173,12 +175,12 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
             return <li key={entry.id} className="flex flex-wrap items-center gap-2 text-sm">
               <time className="text-muted tabular-nums">{time}</time>
               <span className="flex-1 wrap-anywhere">{skipped ? m.skipped : description(Number(entry.amount))}</span>
-              {!review && !skipped && <button type="button" className="row-toggle" aria-label={m.edit + " " + time}
+              {editable && !skipped && <button type="button" className="row-toggle" aria-label={m.edit + " " + time}
                 disabled={pending} onClick={() => {
                   setNote(entry.note ?? ""); setTime(time); setEditing(entry.id); setValue(String(Number(entry.amount))); setError("");
                   requestAnimationFrame(() => dialog.current?.querySelector("input")?.focus());
                 }}><Pencil size={16} /></button>}
-              {!review && <button type="button" className="row-toggle text-danger" aria-label={labels.remove + " " + time}
+              {editable && <button type="button" className="row-toggle text-danger" aria-label={labels.remove + " " + time}
                 disabled={pending} onClick={() => save("delete", entry.id)}><Trash2 size={16} /></button>}
               {entry.note && <p className="w-full pb-2 whitespace-pre-wrap wrap-anywhere">{entry.note}</p>}
             </li>;

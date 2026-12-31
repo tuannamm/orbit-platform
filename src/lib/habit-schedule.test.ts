@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { habitTotal, isHabitDue, isYesNoHabit, trackerRange, yesNoStatus } from "./habit-schedule.ts";
+import { canLogHabit, habitTotal, isHabitDue, isYesNoHabit, trackerRange, yesNoStatus } from "./habit-schedule.ts";
+
+test("only today and yesterday accept logs across a Monday and year boundary", () => {
+  const today = "2024-01-01";
+  assert.equal(canLogHabit("2023-12-30", today), false);
+  assert.equal(canLogHabit("2023-12-31", today), true);
+  assert.equal(canLogHabit(today, today), true);
+  assert.equal(canLogHabit("2024-01-02", today), false);
+});
 
 test("yes/no distinguishes missing, skipped and confirmed days for both directions", () => {
   for (const direction of ["build", "limit"] as const) {

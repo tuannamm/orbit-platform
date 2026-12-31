@@ -13,6 +13,7 @@ const { getHabitEntries } = await import("./habit-entries.ts");
 const { getHabitReview } = await import("./habit-review.ts");
 after(() => db.$client.end());
 
+test.before(() => test.mock.timers.enable({ apis: ["Date"], now: Date.parse("2025-01-07T05:00:00Z") }));
 const date = "2025-01-06";
 function form(values: Record<string, string>, zeroIds: string[] = []) {
   const data = new FormData();

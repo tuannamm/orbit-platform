@@ -15,6 +15,10 @@ export function yesNoStatus(direction: "build" | "limit", total: number, skipped
   return (direction === "build") === (total > 0) ? "met" : "missed";
 }
 
+export function canLogHabit(date: string, today: string) {
+  return date === today || date === addDaysIso(today, -1);
+}
+
 export function isHabitDue(habit: Schedule, date: string) {
   if (date < habit.startDate) return false;
   switch (habit.frequency) {

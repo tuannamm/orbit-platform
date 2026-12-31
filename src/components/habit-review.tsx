@@ -6,7 +6,7 @@ import { saveHabitReview } from "@/app/habits/actions";
 import type { getHabitEntries } from "@/lib/habit-entries";
 import type { getHabitReview } from "@/lib/habit-review";
 import { reviewRevision } from "@/lib/habit-review-state";
-import { habitTotal, isHabitDue, isYesNoHabit, yesNoStatus } from "@/lib/habit-schedule";
+import { canLogHabit, habitTotal, isHabitDue, isYesNoHabit, yesNoStatus } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
 import { formatCalendarDayHeading } from "@/lib/i18n/format";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
@@ -33,7 +33,8 @@ export function HabitReview({ data, entries, selected, today, review }: {
   useEffect(() => {
     if (open) dialog.current?.showModal();
   }, [open]);
-  if (selected > today) return null;
+  const editable = canLogHabit(selected, today);
+  if (!editable && !review) return null;
 
   const groupOrder = new Map(data.groups.map((group, i) => [group.id, i]));
   const rank = (id: string | null) => id ? groupOrder.get(id) ?? data.groups.length : data.groups.length;
@@ -133,7 +134,7 @@ export function HabitReview({ data, entries, selected, today, review }: {
           : !!due.length && <textarea className="field mt-2 w-full" rows={2} value={note} maxLength={NOTES_MAX}
             aria-label={m.note} placeholder={m.note} onChange={e => setNote(e.target.value)} />}
       </div>
-      {(review || !!due.length) && <div className="shrink-0 space-y-2 border-t border-line p-3">
+      {editable && (review || !!due.length) && <div className="shrink-0 space-y-2 border-t border-line p-3">
         {review && <p className="text-xs text-muted">{m.reopenHint}</p>}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <button type="button" className={`button w-full ${review ? "" : "button-primary"}`}
