@@ -6,7 +6,7 @@ import { getHabitReviews } from "@/lib/habit-review";
 import { HabitManager } from "@/components/habit-manager";
 import { HabitTracker } from "@/components/habit-tracker";
 import { getHabitEntries } from "@/lib/habit-entries";
-import { reviewRange, trackerRange } from "@/lib/habit-schedule";
+import { canLogHabit, reviewRange, trackerRange } from "@/lib/habit-schedule";
 import { OrbitBrand } from "@/components/orbit-brand";
 import { AppRefresh } from "@/components/app-refresh";
 import { HabitInsights } from "@/components/habit-insights";
@@ -28,9 +28,14 @@ export default async function HabitsPage({ searchParams }: PageProps<"/habits">)
   const selected = date >= "1001-01-01" && date < "9999-01-01" ? date : today;
   const { from, to } = trackerRange(selected);
   const range = reviewRange(selected, today);
-  const [data, entries, reviews, stats, reflections, m] = await Promise.all([
+  const current = reviewRange(today, today);
+  const needsCurrent = range.from > current.from || range.to < today;
+  const [data, entries, reviews, stats, reflections, m, currentEntries, currentReviews] = await Promise.all([
     getHabits(user.id), getHabitEntries(user.id, range.from, range.to), getHabitReviews(user.id, range.from, range.to), getHabitStats(user.id, today, from), getReflections(user.id, selected), getMessages(),
+    needsCurrent ? getHabitEntries(user.id, current.from, today) : null,
+    needsCurrent ? getHabitReviews(user.id, current.from, today) : null,
   ]);
+  const historical = selected < today && !canLogHabit(selected, today) ? reviews.find(r => r.date === selected) : undefined;
   const insights = data.habits.map(habit => ({
     habit, ...habitInsights(habit, today, stats.entries.filter(e => e.habitId === habit.id), stats.reviews,
       stats.history.filter(g => g.habitId === habit.id)),
@@ -49,7 +54,9 @@ export default async function HabitsPage({ searchParams }: PageProps<"/habits">)
       <header className="border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between px-4">
           <h1><OrbitBrand app="Habits" label={m.launcher.apps} /></h1>
-          <HabitReview key={selected + today} data={data} entries={entries} selected={selected} today={today} reviews={reviews} />
+          <HabitReview key={today} data={data} today={today} historical={historical?.date}
+            entries={currentEntries && historical && selected < current.from ? [...currentEntries, ...entries.filter(e => e.date === selected)] : currentEntries ?? entries}
+            reviews={currentReviews && historical && selected < current.from ? [...currentReviews, historical] : currentReviews ?? reviews} />
         </div>
       </header>
       <main className="mx-auto max-w-xl space-y-5 px-4 pt-4 pb-8">

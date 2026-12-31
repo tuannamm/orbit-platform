@@ -11,7 +11,7 @@ import { clearHabits, changeGroup, changeHabit, saveGroup } from "@/app/habits/a
 import { isYesNoHabit } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
-import { findScrollContainer, GripIcon, scrollAtEdge } from "./drag-handle";
+import { findScrollContainer, scrollAtEdge } from "./drag-handle";
 import { EmptyState } from "./empty-state";
 import { HabitForm } from "./habit-form";
 import { HabitIcon } from "./habit-icon";
@@ -180,38 +180,46 @@ export function HabitManager({ data, samples, insights, selected, today, entries
         <button type="submit" disabled={pending} className="button button-primary px-3" aria-label={group ? m.save : m.newGroup}>{group ? m.save : <Plus size={18} />}</button>
       </form>
       {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
-      <ul className="mt-3 divide-y divide-line">
-        {groups.map((g, index) => <li key={g.id} data-habit-group="" className="flex items-center py-1"
+      <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl bg-surface empty:hidden">
+        {groups.map((g, index) => <li key={g.id} data-habit-group="" className={group?.id === g.id ? "bg-cat-violet-soft" : ""}
           style={{ boxShadow: drop === index ? "inset 0 2px var(--accent)" : drop === groups.length && index === drop - 1 ? "inset 0 -2px var(--accent)" : undefined }}>
-          {groups.length > 1 && <button className="row-toggle touch-none cursor-grab select-none" disabled={pending} aria-label={m.move + " " + g.name}
-            onPointerDown={event => {
-              if (event.isPrimary && event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
-            }}
-            onPointerMove={event => {
-              if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-              scrollAtEdge(findScrollContainer(event.currentTarget), event.clientY);
-              const rows = dialog.current!.querySelectorAll("[data-habit-group]");
-              const before = Array.from(rows).findIndex(row => {
-                const rect = row.getBoundingClientRect();
-                return event.clientY < rect.top + rect.height / 2;
-              });
-              setDrop(before < 0 ? groups.length : before);
-            }}
-            onLostPointerCapture={() => setDrop(null)}
-            onPointerUp={() => {
-              if (drop !== null && drop !== index && drop !== index + 1) run(() => changeGroup(g.id, "move", groups[drop]?.id));
-              setDrop(null);
+          <div className="flex items-center">
+            <button type="button" className="size-11 shrink-0 touch-none cursor-grab select-none text-xs tabular-nums text-muted active:cursor-grabbing" disabled={pending || groups.length < 2} aria-label={m.move + " " + g.name}
+              onPointerDown={event => {
+                if (event.isPrimary && event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={event => {
+                if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                scrollAtEdge(findScrollContainer(event.currentTarget), event.clientY);
+                const rows = dialog.current!.querySelectorAll("[data-habit-group]");
+                const before = Array.from(rows).findIndex(row => {
+                  const rect = row.getBoundingClientRect();
+                  return event.clientY < rect.top + rect.height / 2;
+                });
+                setDrop(before < 0 ? groups.length : before);
+              }}
+              onLostPointerCapture={() => setDrop(null)}
+              onPointerUp={() => {
+                if (drop !== null && drop !== index && drop !== index + 1) run(() => changeGroup(g.id, "move", groups[drop]?.id));
+                setDrop(null);
+              }}>
+              {String(index + 1).padStart(2, "0")}
+            </button>
+            <button className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 pr-4 text-left text-sm font-medium wrap-anywhere aria-expanded:text-accent" disabled={pending} aria-expanded={group?.id === g.id} aria-label={m.rename + " " + g.name} onClick={() => {
+              setError("");
+              setGroup(group?.id === g.id ? null : g);
             }}>
-            <GripIcon />
-          </button>}
-          <button className="min-h-11 min-w-0 flex-1 cursor-pointer text-left text-sm wrap-anywhere" disabled={pending} aria-label={m.rename + " " + g.name} onClick={() => {
-            setError(""); setGroup(g);
-            requestAnimationFrame(() => dialog.current?.querySelector<HTMLInputElement>("input[name=name]")?.select());
-          }}>{g.name}</button>
-          {arrows(g.name, index, groups.length, action => run(() => changeGroup(g.id, action)))}
-          <button className="row-toggle text-danger" disabled={pending} aria-label={m.remove + " " + g.name} onClick={() => {
-            if (window.confirm(g.name + "\n" + m.removeGroup)) run(() => changeGroup(g.id, "delete"), () => { if (group?.id === g.id) setGroup(null); });
-          }}><Trash2 size={17} /></button>
+              {g.name}
+              <span className="shrink-0 text-xs font-normal tabular-nums text-muted">{active.filter(h => h.groupId === g.id).length}</span>
+            </button>
+          </div>
+          {group?.id === g.id && <div className="flex flex-wrap items-center gap-x-3 px-3 text-xs">
+            {index > 0 && <button className="min-h-11 cursor-pointer" disabled={pending} onClick={() => run(() => changeGroup(g.id, "up"))}>{m.up}</button>}
+            {index < groups.length - 1 && <button className="min-h-11 cursor-pointer" disabled={pending} onClick={() => run(() => changeGroup(g.id, "down"))}>{m.down}</button>}
+            <button className="ml-auto min-h-11 cursor-pointer text-danger" disabled={pending} onClick={() => {
+              if (window.confirm(g.name + "\n" + m.removeGroup)) run(() => changeGroup(g.id, "delete"), () => setGroup(null));
+            }}>{m.remove}</button>
+          </div>}
         </li>)}
       </ul>
     </dialog>}
