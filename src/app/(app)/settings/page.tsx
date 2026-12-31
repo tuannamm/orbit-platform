@@ -4,8 +4,6 @@ import { PageTabs } from "@/components/page-tabs";
 import { formatTimestamp } from "@/lib/i18n/format";
 import { getLocale } from "@/lib/i18n/server";
 import { getMessages } from "@/lib/i18n/server";
-import { CategoryManager } from "@/components/category-manager";
-import { getCategories } from "@/lib/categories";
 import { ExportButton } from "@/components/export-button";
 import { ClearDataButton } from "@/components/clear-data-button";
 import { ReminderSettings } from "@/components/reminder-settings";
@@ -18,7 +16,9 @@ function delay(time: Date | null, planned: Date) {
 }
 
 export default async function Page({ searchParams }: PageProps<"/settings">) {
-  if ((await searchParams).tab === "account") redirect("/preferences");
+  const { tab } = await searchParams;
+  if (tab === "categories") redirect("/preferences#categories");
+  if (tab === "account") redirect("/preferences");
   const m = await getMessages();
   const locale = await getLocale();
   const user = await requireUser();
@@ -89,11 +89,6 @@ export default async function Page({ searchParams }: PageProps<"/settings">) {
               </section>
             )}
           </>,
-        },
-        {
-          id: "categories",
-          label: m.categoryManager.title,
-          content: <CategoryManager categories={await getCategories(user.id)} />,
         },
         {
           id: "data",

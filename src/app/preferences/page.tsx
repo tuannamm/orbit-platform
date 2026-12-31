@@ -1,3 +1,7 @@
+import { CategoryManager } from "@/components/category-manager";
+import { getCategories } from "@/lib/categories";
+import { DraftProvider } from "@/components/draft-store";
+import { UndoProvider } from "@/components/undo-toast";
 import { AccountSection } from "./account-section";
 import { FileList } from "./file-list";
 import { Suspense } from "react";
@@ -105,6 +109,13 @@ export default async function Preferences() {
     </header>
     <AccountSection email={user.email} />
     <LanguageSwitch />
+    <div id="categories" className="mb-5 scroll-mt-4 border-t border-line pt-5">
+      <DraftProvider key={user.id}>
+        <UndoProvider>
+          <CategoryManager categories={await getCategories(user.id)} />
+        </UndoProvider>
+      </DraftProvider>
+    </div>
     <h2 className="mb-3 border-t border-line pt-5 text-lg font-semibold">{m.preferences.storage}</h2>
     <Suspense fallback={<p role="status" className="text-muted">{m.launcher.loading}</p>}>
       <Storage userId={user.id} />
