@@ -8,7 +8,7 @@ self.addEventListener("push", (event) => {
   const { title = "Orbit", body = "Thông báo thử", tag, data } = notification ?? {};
   const target = notification?.navigate;
   const url = typeof target === "string" && target.startsWith(self.location.origin + "/")
-    ? target : self.location.origin + "/settings";
+    ? target : self.location.origin + "/preferences#reminders";
   event.waitUntil(
     self.registration
       .showNotification(title, { body, tag, navigate: url, data: { url } })
@@ -25,5 +25,5 @@ self.addEventListener("push", (event) => {
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow(event.notification.data?.url ?? "/settings"));
+  event.waitUntil(self.clients.openWindow(event.notification.data?.url ?? "/preferences#reminders"));
 });

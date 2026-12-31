@@ -1,3 +1,7 @@
+import { ClearDataButton } from "@/components/clear-data-button";
+import { ExportButton } from "@/components/export-button";
+import { ReminderSettings } from "@/components/reminder-settings";
+import { NotificationTests } from "./notification-tests";
 import { CategoryManager } from "@/components/category-manager";
 import { getCategories } from "@/lib/categories";
 import { DraftProvider } from "@/components/draft-store";
@@ -18,6 +22,8 @@ import { noteFileKey } from "@/lib/note-files";
 import { requireUser } from "@/lib/session";
 import { defaultStorage, objectKey } from "@/lib/storage";
 import { storageUsage, storageWarning, type OwnedFile } from "@/lib/storage-usage";
+
+export const maxDuration = 60;
 
 async function readFiles(userId: string, photo: string) {
   const [objects, plan, notes, journal] = await Promise.all([
@@ -109,13 +115,26 @@ export default async function Preferences() {
     </header>
     <AccountSection email={user.email} />
     <LanguageSwitch />
-    <div id="categories" className="mb-5 scroll-mt-4 border-t border-line pt-5">
-      <DraftProvider key={user.id}>
-        <UndoProvider>
+    <UndoProvider key={user.id}>
+      <div id="categories" className="mb-5 scroll-mt-4 border-t border-line pt-5">
+        <DraftProvider>
           <CategoryManager categories={await getCategories(user.id)} />
-        </UndoProvider>
-      </DraftProvider>
-    </div>
+        </DraftProvider>
+      </div>
+      <div id="reminders" className="mb-3 scroll-mt-4 border-t border-line pt-5">
+        <ReminderSettings publicKey={process.env.VAPID_PUBLIC_KEY ?? ""} />
+        <Suspense fallback={null}>
+          <NotificationTests userId={user.id} />
+        </Suspense>
+      </div>
+      <section id="data" className="mb-5 scroll-mt-4 space-y-3 border-t border-line pt-5">
+        <h2 className="bloc-heading">{m.AppSettingsPage.yourData}</h2>
+        <div className="flex flex-wrap gap-2">
+          <ExportButton />
+          <ClearDataButton userId={user.id} />
+        </div>
+      </section>
+    </UndoProvider>
     <h2 className="mb-3 border-t border-line pt-5 text-lg font-semibold">{m.preferences.storage}</h2>
     <Suspense fallback={<p role="status" className="text-muted">{m.launcher.loading}</p>}>
       <Storage userId={user.id} />

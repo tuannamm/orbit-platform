@@ -129,7 +129,7 @@ export async function push(sub: Sub, id?: string, token?: string, reminder?: {
   } : {
     title: "Orbit",
     body: id ? m.scheduledReminder : m.testNotification,
-    navigate: origin.origin + "/settings",
+    navigate: origin.origin + "/preferences#reminders",
     tag: id ?? "test",
     data: { id, token },
   };
