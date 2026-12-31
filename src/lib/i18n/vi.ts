@@ -352,6 +352,10 @@ export const vi: Messages = {
     occurrenceCanceled: (title: string) => `Đã hủy buổi "${title}".`,
   },
   clearData: {
+    appTitle: (app: string) => `Xóa dữ liệu Orbit ${app}`,
+    cleared: (app: string) => `Đã xóa dữ liệu đã chọn trong Orbit ${app}.`,
+    journal: "Xóa vĩnh viễn tất cả nhật ký, ảnh, cảm xúc và dấu yêu thích trong Orbit Journal.",
+    notes: "Xóa vĩnh viễn tất cả ghi chú, kể cả trong thùng rác, cùng thư mục, thẻ và tệp đính kèm trong Orbit Notes.",
     categoriesKept: "Danh mục dùng chung và liên kết với các thói quen sẽ được giữ nguyên.",
     title: "Xóa dữ liệu Orbit Plan",
     counts: (tasks: number, appointments: number) => `Thao tác này sẽ xóa vĩnh viễn ${tasks} việc và ${appointments} lịch hẹn.`,

@@ -350,6 +350,10 @@ export const en = {
     occurrenceCanceled: (title: string) => `Canceled occurrence "${title}".`,
   },
   clearData: {
+    appTitle: (app: string) => `Clear Orbit ${app} data`,
+    cleared: (app: string) => `Selected Orbit ${app} data deleted.`,
+    journal: "Permanently delete all entries, photos, moods and favorites in Orbit Journal.",
+    notes: "Permanently delete all notes, including trashed notes, folders, tags and attachments in Orbit Notes.",
     categoriesKept: "Shared categories and their links to habits will be preserved.",
     title: "Clear Orbit Plan data",
     counts: (tasks: number, appointments: number) => `This will permanently delete ${tasks} ${tasks === 1 ? "task" : "tasks"} and ${appointments} ${appointments === 1 ? "appointment" : "appointments"}.`,

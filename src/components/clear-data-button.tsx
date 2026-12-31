@@ -68,7 +68,7 @@ export function ClearDataButton({ userId }: { userId: string }) {
   }
 
   return <div>
-    <button ref={trigger} type="button" className="button button-quiet text-danger" onClick={open}>{m.clearData.title}</button>
+    <button ref={trigger} type="button" className="min-h-11 cursor-pointer text-danger" aria-label={m.clearData.title} onClick={open}>{m.swipeRow.delete}</button>
     <dialog ref={dialog} aria-labelledby="clear-data-title" aria-describedby="clear-data-description" onCancel={event => { event.preventDefault(); close(); }} className="m-auto max-h-[90dvh] w-[min(95vw,720px)] overflow-y-auto rounded-xl border border-line bg-surface p-4 text-ink backdrop:bg-black/50">
       <h2 id="clear-data-title" className="text-lg font-semibold">{m.clearData.title}</h2>
       <div id="clear-data-description" className="mt-3 space-y-2 text-sm">

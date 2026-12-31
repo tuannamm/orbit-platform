@@ -1,5 +1,6 @@
 "use server";
 
+import { clearAppData, type DataApp } from "@/lib/clear-app-data";
 import { deleteStorageFile } from "@/lib/delete-storage-file";
 import type { OwnedFile } from "@/lib/storage-usage";
 import { cookies } from "next/headers";
@@ -36,5 +37,17 @@ export async function removeFile(file: OwnedFile) {
     return result;
   } catch {
     return "failed";
+  }
+}
+
+export async function clearApplication(userId: string, app: DataApp, mode: "sample" | "all") {
+  const user = await getUser();
+  if (!user || user.id !== userId) return null;
+  try {
+    const result = await clearAppData(user.id, app, mode);
+    revalidatePath("/", "layout");
+    return result;
+  } catch {
+    return null;
   }
 }

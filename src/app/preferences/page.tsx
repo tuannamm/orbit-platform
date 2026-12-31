@@ -1,3 +1,4 @@
+import { AppDataControls } from "./app-data-controls";
 import { ClearDataButton } from "@/components/clear-data-button";
 import { ExportButton } from "@/components/export-button";
 import { ReminderSettings } from "@/components/reminder-settings";
@@ -14,7 +15,7 @@ import { ArrowLeft, Database, HardDrive } from "lucide-react";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { LanguageSwitch } from "@/components/language-switch";
 import { db } from "@/db";
-import { journalEntries, noteFiles, taskFiles } from "@/db/schema";
+import { habitSamples, journalEntries, notes, noteFiles, taskFiles } from "@/db/schema";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { isImageMime } from "@/lib/file-validation";
 import { photoKey } from "@/lib/journal";
@@ -108,6 +109,10 @@ async function Storage({ userId }: { userId: string }) {
 export default async function Preferences() {
   const user = await requireUser();
   const m = await getMessages();
+  const { rows: [samples] } = await db.execute<Record<"Habits" | "Journal" | "Notes", boolean>>(sql`
+    select exists(select 1 from ${habitSamples} where ${habitSamples.userId} = ${user.id}) as "Habits",
+      exists(select 1 from ${journalEntries} where ${journalEntries.userId} = ${user.id} and ${journalEntries.sample}) as "Journal",
+      exists(select 1 from ${notes} where ${notes.userId} = ${user.id} and ${notes.sample}) as "Notes"`);
   return <main className="mx-auto max-w-xl px-4 pt-[env(safe-area-inset-top)] pb-12">
     <header className="mb-5 flex min-h-16 items-center gap-2 border-b border-line">
       <Link href="/" aria-label={m.launcher.apps} className="-ml-3 grid size-11 place-items-center rounded-full hover:bg-surface"><ArrowLeft size={20} /></Link>
@@ -128,10 +133,14 @@ export default async function Preferences() {
         </Suspense>
       </div>
       <section id="data" className="mb-5 scroll-mt-4 space-y-3 border-t border-line pt-5">
-        <h2 className="bloc-heading">{m.AppSettingsPage.yourData}</h2>
-        <div className="flex flex-wrap gap-2">
-          <ExportButton />
-          <ClearDataButton userId={user.id} />
+        <h2 className="bloc-heading">{m.AppSettingsPage.data}</h2>
+        <ExportButton />
+        <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
+          <div className="flex flex-wrap items-center gap-x-3 px-3 py-1 text-sm">
+            <span className="mr-auto font-medium">Orbit Plan</span>
+            <ClearDataButton userId={user.id} />
+          </div>
+          <AppDataControls userId={user.id} samples={samples} />
         </div>
       </section>
     </UndoProvider>

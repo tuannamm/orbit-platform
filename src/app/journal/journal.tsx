@@ -114,21 +114,6 @@ export function Journal({ today, userId, initial }: { today: string; userId: str
     }
   }
 
-  async function clearSamples() {
-    if (busy || !window.confirm(m.confirmSamples)) return;
-    setBusy("day");
-    try {
-      const res = await fetch("/api/journal/list", {
-        method: "DELETE", headers: { "X-Orbit-Journal": userId, "X-Clear-Samples": "journal" },
-      });
-      if (!res.ok) throw Error();
-      window.location.reload();
-    } catch {
-      setBusy(null);
-      setError(m.failed);
-    }
-  }
-
   async function selectTab(next: string) {
     if (busy || next === tab) return;
     setBusy("day");
@@ -281,7 +266,7 @@ export function Journal({ today, userId, initial }: { today: string; userId: str
                 aria-pressed={favorites} onClick={() => setFavorites(!favorites)}><Star size={20} fill={favorites ? "currentColor" : "none"}/></button>
             </div>}
             {tab !== "write" && <History key={tab + month + favorites + query.trim()} userId={userId} day={day} today={today}
-              busy={!!busy} clearSamples={clearSamples} open={open} month={tab === "calendar" ? month : undefined} setMonth={setMonth}
+              busy={!!busy} open={open} month={tab === "calendar" ? month : undefined} setMonth={setMonth}
               favorites={tab === "timeline" && favorites} query={tab === "timeline" ? query.trim() : ""} />}
           </PageTabs>
         </div>

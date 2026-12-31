@@ -9,9 +9,9 @@ import type { listJournal } from "@/lib/journal";
 export const moods = ["😞", "🙁", "😐", "🙂", "😄"];
 type Results = Awaited<ReturnType<typeof listJournal>>;
 
-export function History({ userId, today, day, month, setMonth, query, favorites, open, busy, clearSamples }: {
+export function History({ userId, today, day, month, setMonth, query, favorites, open, busy }: {
   userId: string; today: string; day: string; month?: string; setMonth: (month: string) => void;
-  clearSamples: () => void; query: string; favorites: boolean; open: (day: string) => void; busy: boolean;
+  query: string; favorites: boolean; open: (day: string) => void; busy: boolean;
 }) {
   const { journal: m, dates, datePicker, AppError } = useMessages();
   const locale = useLocale();
@@ -41,7 +41,6 @@ export function History({ userId, today, day, month, setMonth, query, favorites,
 
   const rows = results.rows;
   return <>
-    {!month && rows.some(row => row.sample) && <button className="min-h-11 self-end text-xs text-muted underline" disabled={busy} onClick={clearSamples}>{m.clearSamples}</button>}
     {month ? <>
       <div className="flex items-center justify-between">
         <button className="grid size-11 place-items-center" aria-label={datePicker.previousMonth} disabled={month === "0100-01"} onClick={() => setMonth(shiftMonthKey(month, -1))}><ChevronLeft size={20}/></button>

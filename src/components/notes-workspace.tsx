@@ -288,7 +288,6 @@ export function NotesWorkspace({ initial, selected, changeAction, account }: {
         savedNote.current = null;
         setCurrent(null);
         resetList(key => key + 1);
-        if (input.kind === "clearSamples") setMobile("list");
       }
       return result;
     } catch {

@@ -7,7 +7,7 @@ import type { getHabitReviews } from "@/lib/habit-review";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronDown, Ellipsis, Folder, Plus, Trash2, X } from "lucide-react";
-import { clearHabits, changeGroup, changeHabit, saveGroup } from "@/app/habits/actions";
+import { changeGroup, changeHabit, saveGroup } from "@/app/habits/actions";
 import { isYesNoHabit } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
@@ -132,32 +132,6 @@ export function HabitManager({ data, samples, insights, selected, today, entries
     {groups.map(g => section(g.id, g.name, active.filter(h => h.groupId === g.id)))}
     {section("ungrouped", m.ungrouped, active.filter(h => !h.groupId))}
     {section("archived", m.archived, archived, true)}
-    <details className="border-t border-line py-3 text-sm">
-      <summary className="cursor-pointer py-2 font-medium text-muted">{t.clean}</summary>
-      {(["sample", "all"] as const).map(mode => {
-        if (mode === "sample" && !samples.length) return null;
-        const sample = mode === "sample";
-        const label = sample ? t.removeSample : t.removeAll;
-        const hint = sample ? t.sampleHint : t.allHint;
-        return <div key={mode} className="my-3 space-y-2">
-          <p className="text-muted">{hint}</p>
-          <button type="button" className="button button-danger w-full" disabled={pending} onClick={() => {
-            if (!window.confirm(label + "?\n" + hint)) return;
-            run(() => clearHabits(mode), () => {
-              setMenu(null);
-              for (const h of habits) {
-                if (sample && !samples.includes(h.id)) continue;
-                try {
-                  for (const key of Object.keys(localStorage)) {
-                    if (key.startsWith("orbit:timer:" + h.id + ":")) localStorage.removeItem(key);
-                  }
-                } catch { /* Storage may be disabled. */ }
-              }
-            });
-          }}>{label}</button>
-        </div>;
-      })}
-    </details>
     {insight && <HabitDetail data={data} insight={insight} selected={selected} today={today}
       entries={entries.filter(e => e.habitId === detail)} reviews={reviews} close={() => setDetail("")}/>}
     {editing && <HabitForm data={data} habit={editing === "new" ? undefined : editing} close={() => setEditing(null)} />}
