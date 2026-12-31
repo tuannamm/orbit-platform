@@ -352,7 +352,7 @@ export const vi: Messages = {
     occurrenceCanceled: (title: string) => `Đã hủy buổi "${title}".`,
   },
   clearData: {
-    categoriesReset: "Danh mục chung sẽ trở về mặc định. Các thói quen trong Orbit Habits vẫn được giữ lại nhưng sẽ mất danh mục.",
+    categoriesKept: "Danh mục dùng chung và liên kết với các thói quen sẽ được giữ nguyên.",
     title: "Xóa dữ liệu Orbit Plan",
     counts: (tasks: number, appointments: number) => `Thao tác này sẽ xóa vĩnh viễn ${tasks} việc và ${appointments} lịch hẹn.`,
     irreversible: "Không thể hoàn tác thao tác này.",

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { eq, inArray, sql } from "drizzle-orm";
-import { account, categories, eventCancellations, events, probes, projects, projectStages, pushSubscriptions, sentReminders, session, tasks, user, userSettings } from "../db/schema.ts";
-import { messagesFor } from "./i18n/messages.ts";
+import { account, categories, eventCancellations, events, habits, probes, projects, projectStages, pushSubscriptions, sentReminders, session, tasks, user, userSettings } from "../db/schema.ts";
 import type { Locale } from "./i18n/locale.ts";
 
 const url = new URL(process.env.TEST_DATABASE_URL!);
@@ -54,13 +53,18 @@ async function kept(ids: string[]) {
 }
 
 for (const locale of ["en", "vi"] as const) {
-  test(`clear deletes only the caller's data and restores ${locale} defaults without changing kept tables`, async t => {
+  test(`clear deletes only the caller's data and preserves shared categories and habit links (${locale})`, async t => {
     const { ids: [own, other], actions, refreshed } = await setup(t, locale);
     const before = await kept([own, other]);
     const foreignTasks = await db.select().from(tasks).where(eq(tasks.userId, other));
     const foreignEvents = await db.select().from(events).where(eq(events.userId, other));
     const foreignProjects = await db.select().from(projects).where(eq(projects.userId, other));
     const ownProjects = await db.select().from(projects).where(eq(projects.userId, own));
+    const [custom] = await db.insert(categories).values({ userId: own, name: "Custom", color: "pink", position: 4 }).returning();
+    const ownCategories = await getCategories(own);
+    const [habit] = await db.insert(habits).values({
+      userId: own, name: "Read", categoryId: custom.id, direction: "build", measure: "check", period: "day", target: "1", startDate: "2028-02-29",
+    }).returning();
     const foreignCategories = await getCategories(other);
     const ownEvents = await db.select().from(events).where(eq(events.userId, own));
     assert.deepEqual(await actions.counts(), { ok: true, data: { tasks: 2, appointments: 1, projects: 1 } });
@@ -76,25 +80,26 @@ for (const locale of ["en", "vi"] as const) {
     assert.deepEqual(await db.select().from(projectStages).where(inArray(projectStages.projectId, ownProjects.map(row => row.id))), []);
     assert.deepEqual(await db.select().from(projects).where(eq(projects.userId, other)), foreignProjects);
     assert.deepEqual(await kept([own, other]), before);
-    const m = messagesFor(locale).categories;
-    assert.deepEqual((await getCategories(own)).map(row => row.name), [m.work, m.sideProjects, m.learning, m.home]);
+    assert.deepEqual(await getCategories(own), ownCategories);
+    assert.deepEqual(await db.select().from(habits).where(eq(habits.id, habit.id)), [habit]);
     assert.deepEqual(await actions.counts(), { ok: true, data: { tasks: 0, appointments: 0, projects: 0 } });
   });
 }
 
-test("clear rolls every deletion back when creating defaults fails", async t => {
+test("clear rolls every deletion back when deleting projects fails", async t => {
   const { ids: [own], actions, refreshed } = await setup(t);
   const before = await Promise.all([db.select().from(tasks).where(eq(tasks.userId, own)), db.select().from(events).where(eq(events.userId, own)), getCategories(own)]);
   const eventIds = (await db.select({ id: events.id }).from(events).where(eq(events.userId, own))).map(row => row.id);
   const cancellations = await db.select().from(eventCancellations).where(inArray(eventCancellations.eventId, eventIds));
   const name = "clear_fail_" + own.replaceAll("-", "");
-  await db.execute(sql.raw(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.user_id = '${own}' THEN RAISE EXCEPTION 'forced rollback'; END IF; RETURN NEW; END $$`));
-  await db.execute(sql.raw(`CREATE TRIGGER ${name} BEFORE INSERT ON categories FOR EACH ROW EXECUTE FUNCTION ${name}()`));
-  t.after(async () => {
-    await db.execute(sql.raw(`DROP TRIGGER ${name} ON categories`));
+  await db.execute(sql.raw(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.user_id = '${own}' THEN RAISE EXCEPTION 'forced rollback'; END IF; RETURN OLD; END $$`));
+  await db.execute(sql.raw(`CREATE TRIGGER ${name} BEFORE DELETE ON projects FOR EACH ROW EXECUTE FUNCTION ${name}()`));
+  try {
+    assert.deepEqual(await actions.clear(), { ok: false, code: "error", error: "clearDataFailed" });
+  } finally {
+    await db.execute(sql.raw(`DROP TRIGGER ${name} ON projects`));
     await db.execute(sql.raw(`DROP FUNCTION ${name}()`));
-  });
-  assert.deepEqual(await actions.clear(), { ok: false, code: "error", error: "clearDataFailed" });
+  }
   assert.equal(refreshed(), 0);
   assert.deepEqual(await Promise.all([db.select().from(tasks).where(eq(tasks.userId, own)), db.select().from(events).where(eq(events.userId, own)), getCategories(own)]), before);
   assert.deepEqual(await db.select().from(eventCancellations).where(inArray(eventCancellations.eventId, eventIds)), cancellations);
@@ -131,7 +136,7 @@ test("clear waits for the account lock used by category writes", async t => {
   } finally { release(); }
   await write;
   assert.equal((await clearing).ok, true);
-  assert.equal((await getCategories(own)).length, 4);
+  assert.equal((await getCategories(own)).at(-1)?.name, "Concurrent");
 });
 
 test("published task and appointment reminders do nothing after a clear", async t => {

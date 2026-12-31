@@ -232,7 +232,8 @@ test("concurrent category saves and clear take the account lock before category 
   try {
     await client.query("begin");
     await client.query('select id from "user" where id=$1 for update', [x.a]);
-    const save = x.addTask(form({ title: "Race", durationMinutes: "30", categoryId: x.category.id }));
+    const id = crypto.randomUUID();
+    const save = x.addTask(form({ id, title: "Race", durationMinutes: "30", categoryId: x.category.id }));
     const clear = x.clear();
     let blocked = false;
     for (let i = 0; i < 100; i++) {
@@ -249,8 +250,11 @@ test("concurrent category saves and clear take the account lock before category 
     await client.query("commit");
     const [saved, cleared] = await Promise.all([save, clear]);
     assert(cleared.ok);
-    assert(saved.ok || saved.error === "categoryNotFound");
-    assert.deepEqual(await db.select().from(tasks).where(eq(tasks.userId, x.a)), []);
+    assert(saved.ok);
+    assert.deepEqual((await getCategories(x.a))[0], x.category);
+    // Only a save serialized after the clear can leave a task.
+    const remaining = await db.select({ id: tasks.id, categoryId: tasks.categoryId }).from(tasks).where(eq(tasks.userId, x.a));
+    if (remaining.length) assert.deepEqual(remaining, [{ id, categoryId: x.category.id }]);
   } finally {
     await client.query("rollback");
     client.release();

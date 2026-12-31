@@ -692,15 +692,15 @@ test("clear data amendment 1: partial failure, down, unconfigured, DB rollback, 
   const f5 = await addReadyFile(t4, "fifth.pdf");
   mem.deleteCalls.length = 0;
   const trigName = `clear_files_fail_${a.replaceAll("-", "")}`;
-  await db.execute(sql.raw(`CREATE FUNCTION ${trigName}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.user_id = '${a}' THEN RAISE EXCEPTION 'forced rollback'; END IF; RETURN NEW; END $$`));
-  await db.execute(sql.raw(`CREATE TRIGGER ${trigName} BEFORE INSERT ON categories FOR EACH ROW EXECUTE FUNCTION ${trigName}()`));
+  await db.execute(sql.raw(`CREATE FUNCTION ${trigName}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.user_id = '${a}' THEN RAISE EXCEPTION 'forced rollback'; END IF; RETURN OLD; END $$`));
+  await db.execute(sql.raw(`CREATE TRIGGER ${trigName} BEFORE DELETE ON tasks FOR EACH ROW EXECUTE FUNCTION ${trigName}()`));
   try {
     assert.deepEqual(await clearA.clear(), { ok: false, code: "error", error: "clearDataFailed" });
     assert.equal((await db.select().from(taskFiles).where(eq(taskFiles.id, f5.fileId))).length, 1);
     assert.equal(mem.objects.has(f5.key), true);
     assert.equal(mem.deleteCalls.length, 0);
   } finally {
-    await db.execute(sql.raw(`DROP TRIGGER ${trigName} ON categories`));
+    await db.execute(sql.raw(`DROP TRIGGER ${trigName} ON tasks`));
     await db.execute(sql.raw(`DROP FUNCTION ${trigName}()`));
   }
 

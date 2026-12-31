@@ -1,9 +1,7 @@
 import { and, count, eq, isNull } from "drizzle-orm";
 import { accountWrite, db } from "../db/index.ts";
-import { categories, events, taskFiles, taskSeries, tasks, projects, userSettings } from "../db/schema.ts";
-import { createDefaultCategories } from "./categories.ts";
+import { events, taskFiles, taskSeries, tasks, projects } from "../db/schema.ts";
 import { deleteObjectsBestEffort } from "./files.ts";
-import { resolveLocale } from "./i18n/locale.ts";
 import { objectKey, type StorageClient } from "./storage.ts";
 import { formatLogError, runDataAction } from "./tasks.ts";
 
@@ -39,10 +37,7 @@ export function createClearDataActions(deps: {
         fallbackError: "clearDataFailed",
         run: async ({ id }) => {
           const keys = await accountWrite(id, async tx => {
-            // Match category writes: lock the account, then categories, before item rows.
-            await tx.select({ id: categories.id }).from(categories).where(eq(categories.userId, id)).for("update");
             await tx.select({ id: projects.id }).from(projects).where(eq(projects.userId, id)).for("update");
-            const [settings] = await tx.select({ locale: userSettings.locale }).from(userSettings).where(eq(userSettings.userId, id));
             const fileRows = await tx.select({ id: taskFiles.id, taskId: taskFiles.taskId }).from(taskFiles).where(eq(taskFiles.userId, id));
             await tx.delete(taskFiles).where(eq(taskFiles.userId, id));
             await tx.delete(tasks).where(eq(tasks.userId, id));
@@ -50,8 +45,6 @@ export function createClearDataActions(deps: {
             // Event cancellations are removed by the existing foreign-key cascade.
             await tx.delete(events).where(eq(events.userId, id));
             await tx.delete(projects).where(eq(projects.userId, id));
-            await tx.delete(categories).where(eq(categories.userId, id));
-            await createDefaultCategories(id, resolveLocale(settings?.locale), tx);
             return fileRows.map(row => objectKey(id, row.taskId, row.id));
           });
           // Best-effort post-commit cleanup; any remaining objects are removed by the orphan sweep.

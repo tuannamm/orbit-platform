@@ -73,7 +73,7 @@ export function ClearDataButton({ userId }: { userId: string }) {
       <h2 id="clear-data-title" className="text-lg font-semibold">{m.clearData.title}</h2>
       <div id="clear-data-description" className="mt-3 space-y-2 text-sm">
         <p aria-live="polite">{counts ? m.projectLinks.clearCounts(counts.tasks, counts.appointments, counts.projects) : error ? m.clearData.countsUnavailable : m.clearData.loading}</p>
-        <p>{m.clearData.categoriesReset}</p>
+        <p>{m.clearData.categoriesKept}</p>
         <p className="font-semibold">{m.clearData.irreversible}</p>
         <p>{m.clearData.backupHint}</p>
       </div>

@@ -350,7 +350,7 @@ export const en = {
     occurrenceCanceled: (title: string) => `Canceled occurrence "${title}".`,
   },
   clearData: {
-    categoriesReset: "Shared categories will reset to their defaults. Your habits in Orbit Habits will be kept but will lose their categories.",
+    categoriesKept: "Shared categories and their links to habits will be preserved.",
     title: "Clear Orbit Plan data",
     counts: (tasks: number, appointments: number) => `This will permanently delete ${tasks} ${tasks === 1 ? "task" : "tasks"} and ${appointments} ${appointments === 1 ? "appointment" : "appointments"}.`,
     irreversible: "This cannot be undone.",
