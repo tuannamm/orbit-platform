@@ -63,7 +63,6 @@ type DraftContextValue = {
   updateEventDraft: (id: string, patch: Partial<EventDraftFields>) => void;
   closeDraft: (key: string) => void;
   markTitleError: (key: string) => void;
-  clearAllDrafts: () => void;
   acquireFlight: (key: string) => boolean;
   releaseFlight: (key: string) => void;
   mountedKeys: Set<string>;
@@ -225,10 +224,6 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
     setDrafts(prev => prev[key] ? { ...prev, [key]: { ...prev[key], titleErrorVersion: (prev[key].titleErrorVersion ?? 0) + 1 } } : prev);
   }, []);
 
-  const clearAllDrafts = useCallback(() => {
-    setDrafts({});
-  }, []);
-
   const acquireFlight = useCallback((key: string) => {
     if (inFlightRef.current.has(key)) return false;
     inFlightRef.current.add(key);
@@ -270,7 +265,6 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
       updateEventDraft,
       closeDraft,
       markTitleError,
-      clearAllDrafts,
       acquireFlight,
       releaseFlight,
       mountedKeys,
@@ -286,7 +280,6 @@ export function DraftProvider({ children }: { children: React.ReactNode }) {
       updateEventDraft,
       closeDraft,
       markTitleError,
-      clearAllDrafts,
       acquireFlight,
       releaseFlight,
       mountedKeys,

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { PageTabs } from "@/components/page-tabs";
 import { formatTimestamp } from "@/lib/i18n/format";
 import { getLocale } from "@/lib/i18n/server";
@@ -8,7 +9,7 @@ import { getCategories } from "@/lib/categories";
 import { ExportButton } from "@/components/export-button";
 import { ClearDataButton } from "@/components/clear-data-button";
 import { ReminderSettings } from "@/components/reminder-settings";
-import { AccountSection, Settings } from "@/components/settings";
+import { Settings } from "@/components/settings";
 import { latest, verdict, retryStatus, probeErrorText } from "@/lib/push";
 import { requireUser } from "@/lib/session";
 
@@ -16,7 +17,8 @@ function delay(time: Date | null, planned: Date) {
   return time ? Math.ceil((+time - +planned) / 1000) + "s" : "—";
 }
 
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/settings">) {
+  if ((await searchParams).tab === "account") redirect("/preferences");
   const m = await getMessages();
   const locale = await getLocale();
   const user = await requireUser();
@@ -105,13 +107,6 @@ export default async function Page() {
               <ClearDataButton userId={user.id} />
             </section>
           ),
-        },
-        {
-          id: "account",
-          label: m.settings.account,
-          content: <>
-            <AccountSection email={user.email} />
-          </>,
         },
       ]} />
     </div>

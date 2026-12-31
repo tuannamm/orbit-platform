@@ -1,3 +1,4 @@
+import { AccountSection } from "./account-section";
 import { FileList } from "./file-list";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -102,6 +103,7 @@ export default async function Preferences() {
       <Link href="/" aria-label={m.launcher.apps} className="-ml-3 grid size-11 place-items-center rounded-full hover:bg-surface"><ArrowLeft size={20} /></Link>
       <h1 className="text-xl font-semibold">{m.preferences.title}</h1>
     </header>
+    <AccountSection email={user.email} />
     <LanguageSwitch />
     <h2 className="mb-3 border-t border-line pt-5 text-lg font-semibold">{m.preferences.storage}</h2>
     <Suspense fallback={<p role="status" className="text-muted">{m.launcher.loading}</p>}>
