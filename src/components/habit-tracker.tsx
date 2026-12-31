@@ -91,8 +91,8 @@ export function HabitTracker({ data, today, selected, entries, reviews, days, in
             try { localStorage.setItem(viewKey, mode); } catch { /* Keep the in-memory selection. */ }
           }}>{m.habitForm[mode]}</button>)}
       </div>
-      <button type="button" className="min-h-11 cursor-pointer px-1 text-sm font-medium text-accent" onClick={() => go(selected === today ? addDaysIso(today, -1) : today)}>
-        {selected === today ? m.habitEntry.yesterday : m.dayTabs.today}
+      <button type="button" className="min-h-11 cursor-pointer px-1 text-sm font-medium text-accent" onClick={() => go(today)}>
+        {m.dayTabs.today}
       </button>
       <NewHabit data={data} />
     </div>

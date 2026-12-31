@@ -526,7 +526,6 @@ export const vi: Messages = {
     locked: "Ngày đã chốt. Chọn ngày này rồi nhấn Đã chốt để mở lại.",
   },
   habitEntry: {
-    yesterday: "Hôm qua",
     future: "Giờ ghi nhận không được ở tương lai.",
     note: "Ghi chú", time: "Giờ ghi nhận", manual: "Nhập tay", stopwatch: "Bấm giờ", countdown: "Đếm ngược",
     start: "Bắt đầu", reset: "Đặt lại", finished: "Hết giờ", logged: "Thời gian đã đo",
