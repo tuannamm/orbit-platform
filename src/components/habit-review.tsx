@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { CheckCircle2, Moon, X } from "lucide-react";
 import { saveHabitReview } from "@/app/habits/actions";
 import type { getHabitEntries } from "@/lib/habit-entries";
-import type { getHabitReview } from "@/lib/habit-review";
+import { addDaysIso } from "@/lib/ui-dates";
+import type { getHabitReviews } from "@/lib/habit-review";
 import { reviewRevision } from "@/lib/habit-review-state";
 import { canLogHabit, habitTotal, isHabitDue, isYesNoHabit, yesNoStatus } from "@/lib/habit-schedule";
 import type { getHabits } from "@/lib/habits";
@@ -15,21 +16,27 @@ import { EmptyState } from "./empty-state";
 import { HabitCell } from "./habit-cell";
 import { HabitIcon } from "./habit-icon";
 
-export function HabitReview({ data, entries, selected, today, review }: {
+export function HabitReview({ data, entries, selected: initial, today, reviews }: {
   data: Awaited<ReturnType<typeof getHabits>>;
   entries: Awaited<ReturnType<typeof getHabitEntries>>;
   selected: string;
   today: string;
-  review: Awaited<ReturnType<typeof getHabitReview>>;
+  reviews: Awaited<ReturnType<typeof getHabitReviews>>;
 }) {
-  const { habitResult, habitReview: m, habitManager: labels, habitEntry } = useMessages();
+  const { dayTabs, habitResult, habitReview: m, habitManager: labels, habitEntry } = useMessages();
   const locale = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
-  const [note, setNote] = useState("");
-  const [zeros, setZeros] = useState<string[]>([]);
+  const [selected, select] = useState(initial);
+  const review = reviews.find(r => r.date === selected);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, string[]>>({});
+  const note = notes[selected] ?? "";
+  const zeros = drafts[selected] ?? [];
+  const setNote = (value: string) => setNotes({ ...notes, [selected]: value });
+  const setZeros = (value: string[]) => setDrafts({ ...drafts, [selected]: value });
   useEffect(() => {
     if (open) dialog.current?.showModal();
   }, [open]);
@@ -46,6 +53,7 @@ export function HabitReview({ data, entries, selected, today, review }: {
   // A new log supersedes a draft zero, even if the log is later removed.
   if (!review && zeroIds.length !== zeros.length) setZeros(zeroIds);
   const remaining = blank.length - zeroIds.length;
+  const closed = reviews.some(r => r.date === initial);
   const title = review ? m.closed : m.close;
 
   function submit() {
@@ -76,8 +84,8 @@ export function HabitReview({ data, entries, selected, today, review }: {
 
   return <>
     <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-accent"
-      aria-haspopup="dialog" onClick={() => { setError(""); setOpen(true); }}>
-      {review ? <CheckCircle2 size={17} /> : <Moon size={17} />}{title}
+      aria-haspopup="dialog" onClick={() => { select(initial); setError(""); setOpen(true); }}>
+      {closed ? <CheckCircle2 size={17} /> : <Moon size={17} />}{closed ? m.closed : m.close}
     </button>
     {open && <dialog ref={dialog} onClose={event => { if (event.target === event.currentTarget) setOpen(false); }} aria-label={title} onCancel={e => { if (pending) e.preventDefault(); }}
       className="m-auto max-h-[90dvh] w-[min(94vw,30rem)] flex-col overflow-hidden rounded-2xl border border-line bg-bg text-ink open:flex backdrop:bg-black/50">
@@ -89,7 +97,14 @@ export function HabitReview({ data, entries, selected, today, review }: {
         <button type="button" aria-label={labels.close} className="row-toggle" disabled={pending}
           onClick={() => dialog.current?.close()}><X size={18} /></button>
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3 sm:px-4" inert={pending}>
+      {editable && <div className="mx-3 mt-3 flex shrink-0 rounded-xl bg-surface p-1">
+        {[addDaysIso(today, -1), today].map(date => <button type="button" key={date} disabled={pending}
+          aria-pressed={selected === date} onClick={() => { select(date); setError(""); }}
+          className="min-h-10 flex-1 cursor-pointer rounded-lg text-sm text-muted aria-pressed:bg-surface-2 aria-pressed:font-semibold aria-pressed:text-accent">
+          {date === today ? dayTabs.today : m.yesterday}
+        </button>)}
+      </div>}
+      <div key={selected} className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3 sm:px-4" inert={pending}>
         {!due.length && <EmptyState label={m.empty} />}
         <ul className="divide-y divide-line">
           {due.map(h => {
@@ -126,7 +141,7 @@ export function HabitReview({ data, entries, selected, today, review }: {
                 {zero ? (result ? habitResult.confirmed : m.confirmed) : confirmLabel}
               </button>}
               {review && !daily && !skipped && <span className="text-sm tabular-nums">{total.toLocaleString(locale)}</span>}
-              {!review && <HabitCell habit={h} date={selected} today={today} entries={logs} />}
+              {!review && <HabitCell inReview habit={h} date={selected} today={today} entries={logs} />}
             </li>;
           })}
         </ul>

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canLogHabit, habitTotal, isHabitDue, isYesNoHabit, trackerRange, yesNoStatus } from "./habit-schedule.ts";
+import { canLogHabit, habitTotal, isHabitDue, isYesNoHabit, reviewRange, trackerRange, yesNoStatus } from "./habit-schedule.ts";
+
+test("day review includes both days and their totals across a Monday month boundary", () => {
+  assert.deepEqual(reviewRange("2024-01-01", "2024-01-01"), { from: "2023-12-01", to: "2024-01-31" });
+  assert.equal(reviewRange("2024-09-02", "2024-09-02").from, "2024-08-01");
+  assert.equal(reviewRange("2023-12-31", "2024-01-01").to, "2024-01-01");
+  assert.deepEqual(reviewRange("2023-11-01", "2024-01-01"), trackerRange("2023-11-01"));
+});
 
 test("only today and yesterday accept logs across a Monday and year boundary", () => {
   const today = "2024-01-01";

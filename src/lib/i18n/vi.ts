@@ -518,6 +518,7 @@ export const vi: Messages = {
   },
   habitResult: { met: "Đạt", missed: "Không đạt", skipped: "Bỏ qua", missing: "Chưa ghi nhận", no: "Không làm", confirmed: "Đã xác nhận" },
   habitReview: {
+    yesterday: "Hôm qua",
     reopenHint: "Khi mở lại, ghi chú và các số 0 chỉ được giữ tạm. Chốt lại trước khi đổi ngày hoặc rời trang để lưu.",
     confirmed: "Đã xác nhận 0",
     close: "Chốt ngày", closed: "Đã chốt", reopen: "Mở lại", zero: "Xác nhận 0", missing: "Chưa ghi nhận",

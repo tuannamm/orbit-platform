@@ -11,6 +11,7 @@ import { formatShortTaskDate, formatTime } from "@/lib/i18n/format";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 
 type Props = {
+  inReview?: boolean;
   review?: { zeroIds: string[] };
   habit: Awaited<ReturnType<typeof getHabits>>["habits"][number];
   entries: Awaited<ReturnType<typeof getHabitEntries>>;
@@ -18,7 +19,7 @@ type Props = {
   today: string;
 };
 
-export function HabitCell({ habit, entries, date, today, review }: Props) {
+export function HabitCell({ habit, entries, date, today, review, inReview = false }: Props) {
   const { habitResult, habitReview, habitEntry: m, habitManager: labels, habitForm } = useMessages();
   const locale = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -36,7 +37,7 @@ export function HabitCell({ habit, entries, date, today, review }: Props) {
   const amount = Number(value.replace(",", "."));
   const check = habit.measure === "check";
   const zero = review?.zeroIds.includes(habit.id);
-  const inWindow = canLogHabit(date, today);
+  const inWindow = date === today || (inReview && canLogHabit(date, today));
   const editable = !review && inWindow;
   const quick = editable && check && !entries.length;
   const total = entries.reduce((sum, entry) => sum + Math.round(Number(entry.amount) * 1000), 0) / 1000;

@@ -40,6 +40,16 @@ export function trackerRange(date: string) {
   };
 }
 
+export function reviewRange(selected: string, today: string) {
+  const range = trackerRange(selected);
+  if (canLogHabit(selected, today)) {
+    const yesterdayRange = trackerRange(addDaysIso(today, -1));
+    if (yesterdayRange.from < range.from) range.from = yesterdayRange.from;
+    if (today > range.to) range.to = today;
+  }
+  return range;
+}
+
 export function habitTotal(period: "day" | "week" | "month", date: string, entries: { date: string; amount: string }[]) {
   const next = nextMondayIso(date);
   const monday = addDaysIso(next, -7);

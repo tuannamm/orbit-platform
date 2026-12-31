@@ -516,6 +516,7 @@ export const en = {
   },
   habitResult: { met: "Met", missed: "Not met", skipped: "Skipped", missing: "Not logged", no: "Did not do", confirmed: "Confirmed" },
   habitReview: {
+    yesterday: "Yesterday",
     reopenHint: "Reopening keeps notes and zeros as drafts. Review again before changing dates or leaving to save them.",
     confirmed: "Confirmed 0",
     close: "Review day", closed: "Reviewed", reopen: "Reopen", zero: "Confirm 0", missing: "Not logged",
