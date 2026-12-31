@@ -1,5 +1,4 @@
 import {
-  addDays,
   formatMinutesOfDay,
   normalizeTime,
   occursOnDate,
@@ -8,7 +7,6 @@ import {
   type TimedEntry,
   vietnamInstant,
 } from "./schedule.ts";
-import { localDate } from "./tasks.ts";
 import { formatDuration } from "./i18n/format.ts";
 import { messagesFor } from "./i18n/messages.ts";
 import type { Locale } from "./i18n/locale.ts";
@@ -18,7 +16,7 @@ export const OPEN_PLAN_INTERVAL_MS = 3 * 3600000;
 export type ReminderMessage =
   { kind: "task" | "event"; id: string; date: string; at: string } | { kind: "review"; date: string; at: string };
 
-type Settings = { enabled: boolean; reviewTime: string };
+type Settings = { enabled: boolean };
 
 export function reminderKey(message: ReminderMessage): string {
   const id = message.kind === "review" ? "" : message.id;
@@ -38,11 +36,6 @@ function itemMessage(entry: TimedEntry): ReminderMessage | null {
   return at && { kind, id: item.id, date, at: at.toISOString() };
 }
 
-function reviewMessage(date: string, settings: Settings): ReminderMessage {
-  const at = vietnamInstant(date, timeToMinutes(settings.reviewTime));
-  return { kind: "review", date, at: at.toISOString() };
-}
-
 // Callers expand weekly events and omit cancelled occurrences before planning.
 export function planReminders(entries: TimedEntry[], settings: Settings, from: Date, to: Date): ReminderMessage[] {
   if (!settings.enabled || from >= to) return [];
@@ -53,14 +46,12 @@ export function planReminders(entries: TimedEntry[], settings: Settings, from: D
     if (message && message.at >= start && message.at < end) messages.push(message);
   }
   for (const entry of entries) include(itemMessage(entry));
-  const last = localDate(to);
-  for (let date = localDate(from); date <= last; date = addDays(date, 1)) include(reviewMessage(date, settings));
   return messages.sort((a, b) => a.at.localeCompare(b.at));
 }
 
 export function isCurrent(message: ReminderMessage, entry: TimedEntry | null, settings: Settings): boolean {
-  if (!settings.enabled) return false;
-  const current = message.kind === "review" ? reviewMessage(message.date, settings) : entry && itemMessage(entry);
+  if (!settings.enabled || message.kind === "review") return false;
+  const current = entry && itemMessage(entry);
   return current !== null && reminderKey(current) === reminderKey(message);
 }
 
@@ -71,7 +62,6 @@ function shorten(value: string, limit: number) {
 
 export function reminderText(message: ReminderMessage, entry: TimedEntry | null, locale: Locale = "en") {
   const m = messagesFor(locale).reminder;
-  if (message.kind === "review") return { title: m.review, body: "", url: "/review" };
 
   const item = entry?.kind === "task" ? entry.task : entry?.event;
   if (!item?.startTime || item.remindMinutes === null) throw Error("Missing reminder item");
@@ -89,17 +79,11 @@ export function reminderText(message: ReminderMessage, entry: TimedEntry | null,
 export function deliveryText(message: ReminderMessage, entry: TimedEntry | null, now: Date, locale: Locale = "en") {
   const scheduled = Date.parse(message.at);
   if (+now < scheduled) return null;
-  let cutoff: Date;
-  if (message.kind === "review") {
-    cutoff = vietnamInstant(message.date, 180);
-    if (+cutoff <= scheduled) cutoff.setUTCDate(cutoff.getUTCDate() + 1);
-    if (now >= cutoff) return null;
-  } else {
-    const item = entry?.kind === "task" ? entry.task : entry?.event;
-    if (!item?.startTime) return null;
-    cutoff = vietnamInstant(message.date, timeToMinutes(item.startTime) + 5);
-    if (now > cutoff) return null;
-  }
+  if (message.kind === "review") return null;
+  const item = entry?.kind === "task" ? entry.task : entry?.event;
+  if (!item?.startTime) return null;
+  const cutoff = vietnamInstant(message.date, timeToMinutes(item.startTime) + 5);
+  if (now > cutoff) return null;
   const ttl = Math.max(60, Math.ceil((+cutoff - +now) / 1000));
   return { ...reminderText(message, entry, locale), ttl };
 }

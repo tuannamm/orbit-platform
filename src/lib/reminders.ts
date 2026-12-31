@@ -16,11 +16,11 @@ import { messageId, publishReminder, publishForSave, type Envelope } from "./qst
 import { push } from "./push.ts";
 
 type Target = { kind: "task"; id: string } | { kind: "event"; id: string; date?: string }
-  | { kind: "tasks"; ids: string[] } | { kind: "review" };
+  | { kind: "tasks"; ids: string[] };
 
 export async function settingsFor(userId: string) {
-  const [row] = await db.select({ enabled: userSettings.enabled, reviewTime: userSettings.reviewTime, locale: userSettings.locale }).from(userSettings).where(eq(userSettings.userId, userId));
-  return { locale: resolveLocale(row?.locale), enabled: row?.enabled ?? true, reviewTime: row?.reviewTime.slice(0, 5) ?? "22:30" };
+  const [row] = await db.select({ enabled: userSettings.enabled, locale: userSettings.locale }).from(userSettings).where(eq(userSettings.userId, userId));
+  return { locale: resolveLocale(row?.locale), enabled: row?.enabled ?? true };
 }
 
 async function entriesFor(
@@ -94,7 +94,7 @@ export async function scheduleUser(userId: string, now: Date, target?: Target, p
     // Up to 12 hours of travel and 24 hours of lead can precede the occurrence.
     const entries = await entriesFor(userId, localDate(now), localDate(new Date(+end + 36 * 3600000)), target);
     const messages = planReminders(entries, settings, now, end).filter(
-      (m) => !target || (target.kind === "review" ? m.kind === "review" : m.kind !== "review" && (!("date" in target) || m.date === target.date)),
+      (m) => !target || !("date" in target) || m.date === target.date,
     );
     let failed = false;
     const pending = messages.values();
@@ -223,7 +223,8 @@ export async function deliverReminder(
     push(sub, undefined, undefined, data),
 ) {
   const { userId, date } = message;
-  const key = message.kind === "review" ? "review:" + date : reminderKey(message);
+  if (message.kind === "review") return 200;
+  const key = reminderKey(message);
   const settings = await settingsFor(userId);
   if (!settings.enabled) return 200;
   const entry = (await entriesFor(userId, date, date, message))[0] ?? null;

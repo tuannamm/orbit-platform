@@ -1,7 +1,6 @@
 "use client";
 
-import { formatTime } from "@/lib/i18n/format";
-import { useLocale, useMessages } from "@/lib/i18n/provider";
+import { useMessages } from "@/lib/i18n/provider";
 
 import { useUndo } from "@/components/undo-toast";
 import { usePathname } from "next/navigation";
@@ -32,10 +31,6 @@ function emitHealth(state: "ok" | "warning") {
       detail: { state, seq: healthSeq },
     }),
   );
-}
-
-function isCompleteTime(value: string): boolean {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
 async function getActiveSubscription() {
@@ -130,11 +125,9 @@ export function ReminderRefresh() {
 }
 
 export function ReminderSettings({ publicKey }: { publicKey: string }) {
-  const locale = useLocale();
   const m = useMessages();
   const { notify } = useUndo();
-  const [saved, setSaved] = useState<{ enabled: boolean; reviewTime: string } | null>(null);
-  const [draftTime, setDraftTime] = useState("");
+  const [saved, setSaved] = useState<{ enabled: boolean } | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus>("checking");
   const [healthStatus, setHealthStatus] = useState<"checking" | "ok" | "warning">("checking");
@@ -160,7 +153,6 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
     try {
       const data = await reminderSettings();
       setSaved(data);
-      setDraftTime(data.reviewTime);
     } catch {
       setLoadError(true);
     }
@@ -215,7 +207,7 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
 
     try {
       const raced = await raceWithTimeout(
-        saveReminderSettings(nextEnabled, prev.reviewTime),
+        saveReminderSettings(nextEnabled),
       );
       if (raced.timedOut) {
         setSaved(prev);
@@ -230,41 +222,6 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
       setStatusMessage({
         kind: "error",
         text: m.reminderSettings.saveFailed,
-      });
-    } finally {
-      inFlightRef.current = false;
-      setSaving(false);
-    }
-  }
-
-  async function saveTime(nextTime: string) {
-    if (!saved || inFlightRef.current) return;
-    if (!isCompleteTime(nextTime)) return;
-    if (nextTime === saved.reviewTime) {
-      setStatusMessage((cur) => (cur?.kind === "error" ? null : cur));
-      return;
-    }
-
-    inFlightRef.current = true;
-    setSaving(true);
-    setStatusMessage(null);
-
-    try {
-      const raced = await raceWithTimeout(
-        saveReminderSettings(saved.enabled, nextTime),
-      );
-      if (raced.timedOut) {
-        setStatusMessage({ kind: "error", text: m.reviewContract.timeout });
-        return;
-      }
-      const result = raced.value;
-      setSaved({ ...saved, reviewTime: nextTime });
-      if (result?.reminderWarning) setStatusMessage({ kind: "warn", text: m.actionAlert.reminderWarning });
-      else notify(m.reminderSettings.reviewTimeSaved(formatTime(nextTime, locale)));
-    } catch {
-      setStatusMessage({
-        kind: "error",
-        text: m.reminderSettings.reviewTimeFailed,
       });
     } finally {
       inFlightRef.current = false;
@@ -440,37 +397,6 @@ export function ReminderSettings({ publicKey }: { publicKey: string }) {
                 className="pointer-events-none absolute left-1 size-5 rounded-full bg-ink transition-transform peer-checked:translate-x-5 peer-checked:bg-on-accent"
               />
             </span>
-          </label>
-
-          <label
-            className={`flex min-h-14 flex-wrap items-center justify-between gap-3 px-4 py-3 ${
-              saved.enabled ? "" : "opacity-65"
-            }`}
-          >
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-ink">{m.reminderSettings.dailyReview}</span>
-              <span className="block text-xs text-muted">
-                {m.reminderSettings.vietnamTimeHint}
-              </span>
-            </span>
-            <input
-              type="time"
-              required
-              aria-label={m.reminderSettings.dailyReview}
-              className="field w-32 font-normal"
-              value={draftTime}
-              onChange={(e) => {
-                setStatusMessage((cur) => (cur?.kind === "error" ? null : cur));
-                setDraftTime(e.target.value);
-              }}
-              onBlur={() => void saveTime(draftTime)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void saveTime(draftTime);
-                }
-              }}
-            />
           </label>
         </div>
 

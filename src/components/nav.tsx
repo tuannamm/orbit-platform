@@ -11,8 +11,6 @@ import { addUrgent, previewUrgent, undoUrgent } from "@/app/review-actions";
 import { UrgentForm } from "@/components/urgent-form";
 
 const links = [
-  { href: "/overview", label: "overview" as const, icon: <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7" /></svg> },
-  { href: "/calendar", label: "calendar" as const, icon: <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> },
   {
     href: "/plan",
     label: "today" as const,
@@ -20,15 +18,6 @@ const links = [
       <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
         <rect x="4" y="4" width="16" height="16" rx="1" />
         <line x1="4" y1="9" x2="20" y2="9" />
-      </svg>
-    ),
-  },
-  {
-    href: "/projects",
-    label: "projects" as const,
-    icon: (
-      <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
       </svg>
     ),
   },
@@ -42,17 +31,17 @@ const links = [
       </svg>
     ),
   },
+  { href: "/calendar", label: "calendar" as const, icon: <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> },
   {
-    href: "/review",
-    label: "review" as const,
+    href: "/projects",
+    label: "projects" as const,
     icon: (
       <svg className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M9 11l3 3L22 4" />
-        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
       </svg>
     ),
   },
-
+  { href: "/overview", label: "overview" as const, icon: <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7" /></svg> },
 ];
 
 function isNavActive(path: string, href: string) {
@@ -154,10 +143,10 @@ export function BottomNav() {
       aria-label={m.nav.mobileNavigation}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-6 px-0.5 py-1">
+      <div className="mx-auto grid max-w-lg grid-cols-5 px-0.5 py-1">
         {links.map(({ href, label, icon }) => {
           const fullLabel = label === "inbox" ? "Inbox" : m.nav[label];
-          const shortLabel = label === "overview" ? m.nav.overviewShort : label === "review" ? m.nav.reviewShort : fullLabel;
+          const shortLabel = label === "overview" ? m.nav.overviewShort : fullLabel;
           return (
             <Link
               key={href}

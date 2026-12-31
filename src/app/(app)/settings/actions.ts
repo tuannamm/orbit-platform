@@ -10,7 +10,6 @@ import { allowed, revoke, send, startRun, subscription } from "@/lib/push";
 import { ensureDaily, publish } from "@/lib/qstash";
 
 import { settingsFor, scheduleUser, planOnOpen } from "@/lib/reminders";
-import { parseRequiredTime } from "@/lib/tasks";
 import { createClearDataActions } from "@/lib/clear-data";
 
 const clearDataActions = createClearDataActions({ getUser, revalidate: () => revalidatePath("/", "layout") });
@@ -85,13 +84,12 @@ export async function checkDailySchedule() {
   }
 }
 
-export async function saveReminderSettings(enabled: boolean, time: string) {
+export async function saveReminderSettings(enabled: boolean) {
   const { id: userId } = await requireUser();
   if (typeof enabled !== "boolean") throw Error("switchInvalid");
-  const reviewTime = parseRequiredTime(time);
   const old = await settingsFor(userId).catch(redactFailure);
-  await db.insert(userSettings).values({ userId, enabled, reviewTime })
-    .onConflictDoUpdate({ target: userSettings.userId, set: { enabled, reviewTime } }).catch(redactFailure);
-  if (!enabled || (old.enabled && old.reviewTime === reviewTime)) return {};
-  return scheduleUser(userId, new Date(), old.enabled ? { kind: "review" } : undefined);
+  await db.insert(userSettings).values({ userId, enabled })
+    .onConflictDoUpdate({ target: userSettings.userId, set: { enabled } }).catch(redactFailure);
+  if (!enabled || old.enabled) return {};
+  return scheduleUser(userId, new Date());
 }

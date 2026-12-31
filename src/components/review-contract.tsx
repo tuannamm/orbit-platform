@@ -1,33 +1,11 @@
-import type { Task } from "@/db/schema";
 import type {
-  Decision,
-  TaskUndo,
   UrgentInput,
   UrgentPreview,
   UrgentUndo,
 } from "@/lib/review";
-import type { DayData } from "@/lib/schedule";
 import type { ActionResult } from "@/lib/tasks";
 
-export type { Decision, TaskUndo, UrgentInput, UrgentPreview, UrgentUndo };
-
-export type ReviewData = {
-  reviewDay: string;
-  nextDay: string;
-  tasks: Task[];
-};
-
-export type PlanningData = {
-  day: DayData;
-  inbox: Task[];
-  projectTasks: Task[];
-};
-
-export type ReviewActions = {
-  decideTask: (id: string, decision: Decision) => Promise<ActionResult<{ undo: TaskUndo }>>;
-  undoDecision: (undo: TaskUndo) => Promise<ActionResult>;
-  updateTask: (id: string, form: FormData) => Promise<ActionResult>;
-};
+export type { UrgentInput, UrgentPreview, UrgentUndo };
 
 export type UrgentActions = {
   previewUrgent: (durationMinutes: number) => Promise<ActionResult<UrgentPreview>>;

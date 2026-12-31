@@ -181,7 +181,7 @@ dialog.dp-dialog::backdrop {
   }
   .quick-add-trigger { display: flex; bottom: calc(5rem + env(safe-area-inset-bottom) + var(--toast-space, 0px)); }
   .app-content:has(.quick-add-trigger) .app-main { padding-bottom: 4.5rem; }
-  .app-content:has(.form-actions, [data-review-actions]) .quick-add-trigger { display: none; }
+  .app-content:has(.form-actions) .quick-add-trigger { display: none; }
   @media (min-width: 960px) {
     .app-content:has(.quick-add-trigger) .app-main:has(.day-workspace) { padding-bottom: 0; }
     .app-content:has(.day-workspace) .quick-add-trigger { bottom: calc(1.5rem + var(--toast-space, 0px)); }

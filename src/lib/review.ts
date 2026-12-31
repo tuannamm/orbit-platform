@@ -1,6 +1,6 @@
 import { checkCategory } from "./categories.ts";
 import { runReminderAction, scheduleUser } from "./reminders.ts";
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { courseForTask, projectSuggestions, taskColumns } from "./projects.ts";
 import { accountWrite, db, redactFailure } from "../db/index.ts";
 import { events, tasks, type Task } from "../db/schema.ts";
@@ -15,6 +15,7 @@ import {
 } from "./tasks.ts";
 
 export type Decision = { to: "date"; date: string } | { to: "inbox" } | { to: "drop" } | { to: "done" };
+export type BulkDecision = Exclude<Decision, { to: "drop" }>;
 export type TaskState = {
   plannedDate: string | null;
   startTime: string | null;
@@ -216,6 +217,33 @@ export function createReviewActions(deps: {
   const now = deps.now ?? (() => new Date());
   const common = { getUser: deps.getUser, fallbackError: ACTION_ERROR.update };
   return {
+    updateTodayTasks(ids: string[], today: string, decision: BulkDecision) {
+      return runDataAction({
+        ...common,
+        parse: () => {
+          if (!Array.isArray(ids) || !ids.length || ids.length > 1000) invalid();
+          if (decision?.to === "date") {
+            if (parseRequiredDate(decision.date) <= today) invalid("reviewDateInvalid");
+          } else if (decision?.to !== "done" && decision?.to !== "inbox") invalid();
+          return ids.map(parseTaskId);
+        },
+        run: async (user, taskIds) => {
+          const at = now();
+          if (today !== localDate(at)) invalid("taskReload");
+          await accountWrite(user.id, async tx => {
+            const patch = decision.to === "done" ? { completedAt: at }
+              : { plannedDate: decision.to === "date" ? decision.date : null, startTime: null };
+            const updated = await tx.update(tasks).set(patch).where(and(
+              open(user.id), inArray(tasks.id, taskIds),
+              sql`coalesce(${tasks.plannedDate}, ${tasks.dueDate}) <= ${today}`,
+            )).returning({ id: tasks.id });
+            if (updated.length !== taskIds.length) invalid("taskReload");
+          });
+          deps.revalidate();
+          return taskIds.length;
+        },
+      });
+    },
     decideTask(id: string, decision: Decision) {
       return runDataAction({
         ...common,

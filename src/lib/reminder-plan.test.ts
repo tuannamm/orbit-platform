@@ -120,19 +120,11 @@ test("replanning is stable and delivery rejects stale items and disabled reminde
   assert.deepEqual(planReminders([task()], off, from, new Date(+to + 1)), []);
 });
 
-test("reviews run every day including weekends and reject obsolete times", () => {
-  const messages = planReminders([], settings, to, new Date("2028-03-07T15:30Z"));
-  assert.equal(messages.length, 7);
-  assert.deepEqual(messages[0], { kind: "review", date, at: to.toISOString() });
-  assert.equal(messages[6].date, "2028-03-06");
-  assert.equal(isCurrent(messages[0], null, settings), true);
-  assert.equal(isCurrent(messages[0], null, off), false);
-  assert.equal(isCurrent(messages[0], null, { ...settings, reviewTime: "22:31" }), false);
-  assert.deepEqual(reminderText(messages[0], null, "vi"), {
-    title: "Chốt ngày và lên kế hoạch ngày mai",
-    body: "",
-    url: "/review",
-  });
+test("retired review notifications are neither scheduled nor delivered", () => {
+  assert.deepEqual(planReminders([], settings, to, new Date("2028-03-07T15:30Z")), []);
+  const old = { kind: "review" as const, date, at: to.toISOString() };
+  assert.equal(isCurrent(old, null, settings), false);
+  assert.equal(deliveryText(old, null, to), null);
 });
 
 test("absolute text works for every lead and long Unicode titles", () => {
@@ -166,24 +158,10 @@ test("item TTL reaches start plus five minutes and delayed text stays accurate",
   });
 });
 
-test("review TTL reaches the next Vietnam 03:00 with a 60-second floor", () => {
-  const cutoff = new Date("2028-02-29T20:00Z");
-  const [review] = planReminders([], settings, to, cutoff);
-  assert.equal(deliveryText(review, null, to)?.ttl, 16200);
-  assert.equal(deliveryText(review, null, new Date(+cutoff - 1000))?.ttl, 60);
-  assert.equal(deliveryText(review, null, cutoff), null);
-  const before = new Date("2028-02-29T19:30Z");
-  const [early] = planReminders([], { enabled: true, reviewTime: "02:30" }, before, cutoff);
-  assert.equal(deliveryText(early, null, before)?.ttl, 1800);
-});
 
 test("every reminder payload uses English or Vietnamese and preserves user titles and locations", () => {
   const message = { kind: "task" as const, id: "1", date, at: from.toISOString() };
   for (const locale of ["en", "vi"] as const) {
-    const review = reminderText({ kind: "review", date, at: to.toISOString() }, null, locale);
-    assert.equal(review.title, locale === "en" ? "Review today and plan tomorrow" : "Chốt ngày và lên kế hoạch ngày mai");
-    assert.equal(review.body, "");
-    assert.equal(review.url, "/review");
     for (const kind of ["task", "event"] as const) {
       for (const travel of [0, 40, 90]) {
         const entry: TimedEntry = kind === "task" ? task({ travelMinutes: travel }) : { kind, event: { ...event, travelMinutes: travel }, date, done: false };
@@ -198,5 +176,4 @@ test("every reminder payload uses English or Vietnamese and preserves user title
       }
     }
   }
-  assert.equal(reminderText({ kind: "review", date, at: to.toISOString() }, null).title, "Review today and plan tomorrow");
 });

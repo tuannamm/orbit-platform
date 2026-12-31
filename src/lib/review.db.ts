@@ -247,3 +247,26 @@ test("opposite displacement orders commit exactly one complete urgent draft", as
   assert(undo && (await actions.undoUrgent(undo)).ok);
   for (const row of rows) assert.deepEqual(await read(row.id), row);
 });
+
+test("today bulk actions are atomic, owner scoped and use the calendar date before 03:00", async t => {
+  const { b, actions, insert, read, setNow } = await setup(t);
+  setNow(vietnamInstant(today, 30));
+  const a = await insert(timed);
+  const old = await insert({ plannedDate: "2026-12-30" });
+  const foreign = await insert({ userId: b, plannedDate: today });
+  const ids = [a.id, old.id];
+  const done = { to: "done" } as const;
+  assert.equal((await actions.updateTodayTasks([...ids, foreign.id], today, done)).ok, false);
+  assert.equal((await read(a.id)).completedAt, null);
+  assert.equal((await actions.updateTodayTasks(ids, today, { to: "date", date: today })).ok, false);
+  assert.ok((await actions.updateTodayTasks(ids, today, { to: "date", date: tomorrow })).ok);
+  assert.equal((await read(a.id)).startTime, null);
+  assert.equal((await read(old.id)).plannedDate, tomorrow);
+  assert.equal((await actions.updateTodayTasks(ids, today, done)).ok, false);
+  setNow(vietnamInstant(tomorrow, 30));
+  assert.equal((await actions.updateTodayTasks(ids, today, done)).ok, false);
+  assert.ok((await actions.updateTodayTasks([a.id], tomorrow, done)).ok);
+  assert.deepEqual((await read(a.id)).completedAt, vietnamInstant(tomorrow, 30));
+  assert.ok((await actions.updateTodayTasks([old.id], tomorrow, { to: "inbox" })).ok);
+  assert.equal((await read(old.id)).plannedDate, null);
+});

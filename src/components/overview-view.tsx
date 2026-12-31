@@ -209,7 +209,7 @@ export async function OverviewView({ data }: { data: Overview }) {
               <div className="bloc-heading-row"><h2 id="overview-attention" className="bloc-heading">{m.overviewView.needsAttention}</h2><span className="bloc-count">{attentionCount}</span></div>
               <div className={`${surface} divide-y divide-line`}>
                 {([
-                  { count: attention.overdueCount, tasks: attention.overdue, title: m.overviewView.overdue, all: m.common.allOverdue, href: "/review" },
+                  { count: attention.overdueCount, tasks: attention.overdue, title: m.overviewView.overdue, all: m.common.allOverdue, href: "/plan?tab=tasks" },
                   { count: attention.oldInboxCount, tasks: attention.oldInbox, title: m.overviewView.oldInbox, all: m.common.allOldInbox, href: "/inbox" },
                 ]).filter((group) => group.count > 0).map((group) => <div key={group.href} className="px-4 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-x-2"><h3 className="text-sm font-semibold">{group.title}</h3><Link href={group.href} aria-label={group.all(group.count)} className={linkClass}>{m.common.showAll(group.count)}</Link></div>

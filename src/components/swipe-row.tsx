@@ -85,7 +85,7 @@ export function SwipeRow({ task, courseId, reorder, children, id, title, kind, e
   }
 
   const canHold = reorder && !editing && !pending;
-  return <li ref={row} data-project-task={reorder ? id : undefined}
+  return <li ref={row} data-task-id={task && !editing && !pending ? id : undefined} data-project-task={reorder ? id : undefined}
     aria-describedby={canHold ? "project-drag-hint" : undefined}
     onContextMenu={canHold ? event => event.preventDefault() : undefined}
     onPointerDown={canHold ? event => {

@@ -49,7 +49,7 @@ test("delivery rechecks scoped rows, retries only failures and skips accepted de
   await scheduleUser(userId, now, undefined, async (message) => {
     planned.push(message);
   });
-  assert.equal(planned.length, 4);
+  assert.equal(planned.length, 2);
   assert.ok(
     planned.some(
       (x) =>
@@ -135,7 +135,7 @@ test("delivery rechecks scoped rows, retries only failures and skips accepted de
       },
     );
   }
-  assert.equal(reviews, 2);
+  assert.equal(reviews, 0);
   const { createActions } = await import("./day.ts");
   const actions = createActions({ getUser: async () => ({ id: userId }), now: () => now, revalidate() {} });
   const form = new FormData();
@@ -328,7 +328,7 @@ for (const count of [10, 30]) test(`weekly quota and concurrency for ${count} ti
   }
   t.diagnostic(`items=${count} totals=${totals} peak=${peak}`);
   assert.ok(peak <= 16);
-  assert.deepEqual(totals, Array(7).fill((4 + 8) * (2 * count + 2) + 4));
+  assert.deepEqual(totals, Array(7).fill((4 + 8) * (2 * count) + 4));
 });
 
 test("delivery reads current account locale after scheduling and old writers retain locale", async t => {
@@ -339,7 +339,8 @@ test("delivery reads current account locale after scheduling and old writers ret
   await db.insert(pushSubscriptions).values({ userId, endpoint, auth: "a", p256dh: "p" });
   const date = "2028-03-01";
   const now = new Date("2028-03-01T15:30:00Z");
-  const message = { userId, kind: "review" as const, date, at: now.toISOString() };
+  const [task] = await db.insert(tasks).values({ userId, title: "Test", plannedDate: date, startTime: "23:15", durationMinutes: 30, travelMinutes: 30, remindMinutes: 15 }).returning();
+  const message = { userId, kind: "task" as const, id: task.id, date, at: now.toISOString() };
   await db.insert(userSettings).values({ userId, locale: "vi" });
   // The previous release writes only its known settings columns.
   await db.insert(userSettings).values({ userId, enabled: true, reviewTime: "22:30" })
@@ -347,11 +348,12 @@ test("delivery reads current account locale after scheduling and old writers ret
   const titles: string[] = [];
   const transport = async (_device: unknown, payload: { title: string }) => { titles.push(payload.title); return 201; };
   assert.equal(await deliverReminder(message, () => now, transport), 200);
-  assert.equal(titles[0], "Chốt ngày và lên kế hoạch ngày mai");
+  assert.match(titles[0], /^Đi lúc /);
   await db.update(userSettings).set({ locale: "en" }).where(eq(userSettings.userId, userId));
   const next = new Date(+now + 86400000);
+  await db.update(tasks).set({ plannedDate: "2028-03-02" }).where(eq(tasks.id, task.id));
   assert.equal(await deliverReminder({ ...message, date: "2028-03-02", at: next.toISOString() }, () => next, transport), 200);
-  assert.equal(titles[1], "Review today and plan tomorrow");
+  assert.match(titles[1], /^Leave at /);
 });
 
 test("course tasks are neither planned nor delivered, even with an old lead time", async t => {

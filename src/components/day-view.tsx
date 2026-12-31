@@ -29,7 +29,7 @@ import {
 } from "@/components/action-alert";
 import { DatePickerDialog } from "@/components/date-picker";
 import { eventDraftKey, useDraftStore } from "@/components/draft-store";
-import { decidedStorageKey, readDecidedIds } from "@/components/review-storage";
+import { BulkTasks, useBulkPress } from "./bulk-tasks";
 import { EventForm } from "@/components/event-form";
 import { ItemRow, TaskItem } from "@/components/task-item";
 import { TaskList } from "@/components/task-list";
@@ -113,24 +113,15 @@ export function DayView({
   data,
   initialNowMs,
   contained = false,
-  review = null,
 }: {
   data: DayData;
   initialNowMs: number;
   contained?: boolean;
-  review?: { userId: string; day: string; taskIds: string[] } | null;
 }) {
   const m = useMessages();
   const locale = useLocale();
   const router = useRouter();
   const { notify } = useUndo();
-
-  const [decided, setDecided] = useState<{ key: string; ids: string[] } | null>(null);
-  const reviewKey = review ? decidedStorageKey(review.userId, review.day) : null;
-  useEffect(() => {
-    if (reviewKey) queueMicrotask(() => setDecided({ key: reviewKey, ids: readDecidedIds(reviewKey) }));
-  }, [reviewKey]);
-  const hasOpenReview = Boolean(review && decided?.key === reviewKey && review.taskIds.some((id) => !decided.ids.includes(id)));
 
   const [nowMs, setNowMs] = useState(initialNowMs);
   const [addingEvent, setAddingEvent] = useState(false);
@@ -268,12 +259,14 @@ export function DayView({
   const parsed = parseIsoDate(data.date);
   const isSunday = parsed.dayOfWeek === 0;
   const contents = dayTabContents(data);
+  const openTasks = [...contents.tasks, ...contents.schedule.flatMap(item => item.kind === "task" ? [item.task] : [])];
   const tabs = dayTabs(showOverview, desktop);
   const rawTab = resolveDayTab(params.get("tab"), showOverview);
   const tab = resolveDayTab(params.get("tab"), showOverview, desktop);
   const overlaps = uniqueOverlaps(contents.schedule);
   const rows = mergeTimelineRows(contents.schedule, data.gaps);
   const saveDrafts = useSaveDrafts(data.today, setRowError);
+  const bulk = useBulkPress(isToday ? openTasks : [], saveDrafts);
   const previousLocations = useRef<{ date: string; locations: Map<string, DayTab> } | null>(null);
   useEffect(() => {
     const locations = new Map<string, DayTab>();
@@ -490,7 +483,7 @@ export function DayView({
         {rowError && <ActionAlert error={rowError} />}
         {showOverview && <div id="day-panel-overview" role="tabpanel" aria-labelledby="day-tab-overview" tabIndex={0} className={`${panelClass("overview")} space-y-3`}>
           <DayStats data={data} />
-          <MatrixView tasks={[...contents.tasks, ...contents.schedule.flatMap(item => item.kind === "task" ? [item.task] : [])]} today={data.today} overview={isToday ? "today" : "day"} listTarget={matrixListTarget} beforeNavigate={async () => newEventSave.current ? newEventSave.current() : true} />
+          <MatrixView tasks={openTasks} today={data.today} overview={isToday ? "today" : "day"} listTarget={matrixListTarget} beforeNavigate={async () => newEventSave.current ? newEventSave.current() : true} />
         </div>}
 
         {jumpOpen && (
@@ -532,7 +525,7 @@ export function DayView({
             {addingEvent ? m.dayView.close : m.dayView.addAppointment}
           </button>
         </div>
-        <div ref={agendaRef} role={contained && desktop ? "region" : undefined} aria-label={contained && desktop ? (hasSelectedQuadrant ? isToday ? m.todayMatrix.title : m.todayMatrix.dayTitle : m.dayTabs[tab]) : undefined} tabIndex={contained && desktop ? 0 : undefined} data-day-scroll={contained ? "" : undefined} className="day-agenda-body flex min-w-0 flex-col gap-5 sm:gap-6 min-[960px]:min-h-0 min-[960px]:flex-1 min-[960px]:overflow-y-auto min-[960px]:overflow-x-hidden">
+        <div ref={agendaRef} {...bulk.handlers} role={contained && desktop ? "region" : undefined} aria-label={contained && desktop ? (hasSelectedQuadrant ? isToday ? m.todayMatrix.title : m.todayMatrix.dayTitle : m.dayTabs[tab]) : undefined} tabIndex={contained && desktop ? 0 : undefined} data-day-scroll={contained ? "" : undefined} className="day-agenda-body flex min-w-0 flex-col gap-5 sm:gap-6 min-[960px]:min-h-0 min-[960px]:flex-1 min-[960px]:overflow-y-auto min-[960px]:overflow-x-hidden">
         <div ref={setMatrixListTarget} className="empty:hidden" />
         <div id="day-panel-schedule" role="tabpanel" aria-labelledby="day-tab-schedule" tabIndex={0} className={`${panelClass("schedule")} space-y-4 min-[960px]:space-y-2`}>
           {!showOverview && <DayStats data={data} />}
@@ -645,7 +638,6 @@ export function DayView({
           }
         />
 
-        {isToday && hasOpenReview && <Link href="/review" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">{m.dayView.pendingReview}</Link>}
         </div>
         <div id="day-panel-done" role="tabpanel" aria-labelledby="day-tab-done" tabIndex={0} className={panelClass("done")}>
           {contents.doneEvents.length > 0 && <section className="mb-4">
@@ -659,6 +651,7 @@ export function DayView({
         </div>
         </div>
       </div>
+      {isToday && bulk.first && <BulkTasks first={bulk.first} tasks={openTasks} today={data.today} close={bulk.close} />}
     </div>
   );
 }
