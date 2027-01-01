@@ -9,6 +9,7 @@ function webUrl(value: unknown) {
 }
 
 export function validMedia(name: string, a: Attrs) {
+  if (name === "imageLink") return webUrl(a.url) && new URL(a.url).protocol === "https:";
   if (name === "youtube") return typeof a.id === "string" && /^[\w-]{11}$/.test(a.id);
   if (name === "bookmark") return webUrl(a.url) && typeof a.title === "string" && !!a.title.trim() &&
     a.title.length <= 200 && typeof a.description === "string" && a.description.length <= 500 &&
@@ -34,6 +35,9 @@ function layout(name: string, a: Attrs): DOMOutputSpec {
     return ["figure", root, ["a", { ...external, href: a.url }, ...image,
       ["span", ["strong", a.title], ["small", a.description], ["em", new URL(a.url).hostname]]]];
   }
+  if (name === "imageLink") return ["figure", { ...root, "data-image-url": a.url },
+    ["button", { type: "button", "data-preview": "", "aria-haspopup": "dialog" },
+      ["img", { src: a.url, alt: messagesFor("en").notes.editor.imageLink, loading: "lazy", referrerpolicy: "no-referrer" }]]];
   const url = "/api/notes/files/" + a.id;
   if (name === "image") return ["figure", root, ["button", { type: "button", "data-preview": "", "aria-haspopup": "dialog" },
     ["img", { src: url, alt: a.name, loading: "lazy" }]]];
@@ -42,21 +46,33 @@ function layout(name: string, a: Attrs): DOMOutputSpec {
     ["strong", a.name], ["small", Math.ceil(a.size / 1024) + " KB " + (name === "pdf" ? "↗" : "↓")]]];
 }
 
-export const mediaNodes = ["image", "pdf", "attachment", "youtube", "bookmark"].map(name => Node.create({
+export const mediaNodes = ["image", "imageLink", "pdf", "attachment", "youtube", "bookmark"].map(name => Node.create({
   name, group: "block", atom: true,
   addAttributes() {
+    if (name === "imageLink") return { url: { default: null, parseHTML: element => element.getAttribute("data-image-url") } };
     const keys = name === "youtube" ? ["id"] : name === "bookmark" ? ["url", "title", "description", "image"] : ["id", "name", "mime", "size"];
     return Object.fromEntries(keys.map(key => [key, { default: null }]));
   },
+  parseHTML: () => name === "imageLink" ? [{ tag: 'figure[data-media="imageLink"]',
+    getAttrs: element => validMedia(name, { url: element.getAttribute("data-image-url") }) ? {} : false }] : [],
   renderText: ({ node: { attrs } }) => name === "youtube" ? "https://youtu.be/" + attrs.id :
-    name === "bookmark" ? [attrs.title, attrs.description, attrs.url].filter(Boolean).join(" ") : attrs.name,
+    name === "imageLink" ? attrs.url : name === "bookmark" ? [attrs.title, attrs.description, attrs.url].filter(Boolean).join(" ") : attrs.name,
   renderHTML: ({ node }) => layout(name, node.attrs),
   addNodeView() {
     return ({ editor, node, getPos }) => {
       const dom = DOMSerializer.renderSpec(document, layout(name, node.attrs)).dom as HTMLElement;
+      const m = messagesFor(document.documentElement.lang === "vi" ? "vi" : "en").notes.editor;
+      if (name === "imageLink") {
+        const image = dom.querySelector("img")!;
+        image.alt = m.imageLink;
+        image.onerror = () => {
+          const fallback = DOMSerializer.renderSpec(document, ["a", { ...external, href: node.attrs.url }, m.imageLinkError]).dom;
+          image.parentElement?.replaceWith(fallback);
+        };
+      }
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.ariaLabel = messagesFor(document.documentElement.lang === "vi" ? "vi" : "en").notes.editor.removeMedia;
+      remove.ariaLabel = m.removeMedia;
       remove.onclick = () => {
         const from = getPos();
         if (editor.isEditable && from != null) editor.chain().focus().deleteRange({ from, to: from + node.nodeSize }).run();

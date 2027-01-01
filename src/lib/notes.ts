@@ -96,7 +96,7 @@ export async function notePage(userId: string, request: NotePageRequest, client:
     const day = sql`(${filters.dateField === "createdAt" ? notes.createdAt : notes.updatedAt} at time zone 'Asia/Ho_Chi_Minh')::date`;
     if (filters.from) where.push(sql`${day} >= ${filters.from}::date`);
     if (filters.to) where.push(sql`${day} <= ${filters.to}::date`);
-    if (parsed.image) where.push(sql`${notes.document} @? '$.**.type ? (@ == "image")'`);
+    if (parsed.image) where.push(sql`${notes.document} @? '$.**.type ? (@ == "image" || @ == "imageLink")'`);
     if (parsed.code) where.push(sql`case when ${notes.document} is null then ${notes.body} ~* ${"(?n)^[ \\t]*(```|\\w+ *:= *make\\(|(explain +analyze +)?select +.+ +from +\\S)"}
       else ${notes.document} @? '$.**.type ? (@ == "codeBlock" || @ == "code")' end`);
     terms = parsed.terms;

@@ -2,14 +2,15 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { Bookmark, FileText, ImageIcon, Paperclip, Video, X } from "lucide-react";
 import { previewBookmark } from "@/app/notes/bookmark";
+import { validMedia } from "@/lib/notes-media";
 import { youtubeIds } from "@/lib/course";
 import { documentMimeForFile, isImageInputFile, prepareImageForUpload } from "@/lib/image-resize";
 import { useMessages } from "@/lib/i18n/provider";
 
-const icons = { image: ImageIcon, file: Paperclip, pdf: FileText, youtube: Video, bookmark: Bookmark };
+const icons = { image: ImageIcon, imageLink: ImageIcon, file: Paperclip, pdf: FileText, youtube: Video, bookmark: Bookmark };
 export const mediaKeys = Object.keys(icons) as (keyof typeof icons)[];
 export type MediaKey = keyof typeof icons;
-type Panel = "youtube" | "bookmark" | "media" | "uploading" | "uploadError";
+type Panel = "imageLink" | "youtube" | "bookmark" | "media" | "uploading" | "uploadError";
 
 async function upload(account: string, file: File): Promise<JSONContent> {
   const data = new FormData();
@@ -55,7 +56,7 @@ export function useMedia(account: string) {
   }
 
   function open(editor: Editor, key: MediaKey | "media") {
-    if (key === "bookmark" || key === "youtube" || key === "media") return setPanel(key);
+    if (key === "imageLink" || key === "bookmark" || key === "youtube" || key === "media") return setPanel(key);
     const picker = document.createElement("input");
     picker.type = "file";
     picker.accept = key === "image" ? "image/*" : key === "pdf" ? "application/pdf" : ".docx,.xlsx,.txt,.md,.csv,.pdf,image/*";
@@ -83,9 +84,13 @@ export function MediaDialog({ editor, media }: { editor: Editor; media: ReturnTy
   }, [panel]);
 
   async function submit() {
-    const url = input.current?.value.trim();
-    if (!url || pending) return;
-    if (panel === "youtube") {
+    const url = input.current?.value.trim() ?? "";
+    if (pending) return;
+    if (!url && panel !== "imageLink") return;
+    if (panel === "imageLink") {
+      if (!validMedia("imageLink", { url })) return setError(m.invalidImageLink);
+      media.insert(editor, { type: "imageLink", attrs: { url } });
+    } else if (panel === "youtube") {
       const [id] = youtubeIds(url);
       if (!id) return setError(m.invalidVideo);
       media.insert(editor, { type: "youtube", attrs: { id } });
@@ -112,7 +117,7 @@ export function MediaDialog({ editor, media }: { editor: Editor; media: ReturnTy
         <Icon size={18} className="text-accent"/>{m[key]}
       </button>;
     })}
-    {(panel === "youtube" || panel === "bookmark") && <>
+    {(panel === "imageLink" || panel === "youtube" || panel === "bookmark") && <>
       <input ref={input} type="url" placeholder="https://" aria-label="URL" autoComplete="off" maxLength={2048}
         className="field" disabled={busy} onChange={() => setError("")}
         onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} />

@@ -134,7 +134,7 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
 }) {
   const locale = useLocale();
   const { body: label, editor: m } = useMessages().notes;
-  const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null);
+  const [photo, setPhoto] = useState<{ src: string; name: string; linked: boolean } | null>(null);
   const media = useMedia(account);
   const sizeKey = "orbit:notes:font-size:" + account;
   const [size, setSize] = useState(() => {
@@ -171,7 +171,7 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
     {editor && !disabled && <Toolbar size={size} resize={resize} editor={editor} m={m} openMedia={() => media.open(editor, "media")} />}
     {editor && media.panel && <MediaDialog editor={editor} media={media} />}
     {photo && <ImageLightbox images={[photo]} index={0} src={image => image.src}
-      closeOnBackground onClose={() => setPhoto(null)} />}
+      referrerPolicy={photo.linked ? "no-referrer" : undefined} closeOnBackground onClose={() => setPhoto(null)} />}
     <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-none lg:contents">
       <EditorContent editor={editor} style={editor ? { fontSize: `${size / 16}rem` } : undefined} data-note-id={noteId} className="notes-editor flex min-h-48 flex-auto flex-col"
         onPasteCapture={event => {
@@ -187,7 +187,7 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
           if (image) {
             event.preventDefault();
             event.stopPropagation();
-            setPhoto({ src: image.src, name: image.alt });
+            setPhoto({ src: image.src, name: image.alt, linked: !!image.closest('[data-media="imageLink"]') });
             return;
           }
           const id = target.closest<HTMLElement>("[data-wiki-id]")?.dataset.wikiId;

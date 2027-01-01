@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { validMedia } from "./notes-media.ts";
 import { parseNotesChange } from "./notes-input.ts";
 
 const id = crypto.randomUUID();
@@ -58,4 +59,26 @@ test("media blocks require typed, bounded attributes and safe URLs", () => {
   assert.equal(parse("bookmark", { ...bookmark, image: "data:text/html,test" }), null);
   assert(parse("youtube", { id: "abc-DEF_123" }));
   assert.equal(parse("youtube", { id: "//bad.url/x" }), null);
+});
+
+
+test("image links use the same HTTPS validation in the editor and server parser", () => {
+  const parse = (url: unknown) => parseNotesChange({ ...note,
+    document: { type: "doc", content: [{ type: "imageLink", attrs: { url } }] },
+  });
+  const prefix = "https://example.com/";
+  for (const url of [prefix + "image.png?size=2#photo", "https://例え.jp/画像.png", "HTTPS://example.com/image",
+    prefix + "a".repeat(2048 - prefix.length)]) {
+    assert.equal(validMedia("imageLink", { url }), true);
+    const parsed = parse(url);
+    assert(parsed && parsed.kind === "note");
+    assert.deepEqual(JSON.parse(JSON.stringify(parsed.document)), { type: "doc", content: [{ type: "imageLink", attrs: { url } }] });
+  }
+  for (const url of ["", null, 12, "/image.png", "//example.com/image.png", "https://", "http://example.com/image.png",
+    "data:image/png;base64,a", "blob:https://example.com/id", "javascript:alert(1)", "ftp://example.com/a",
+    "https://user@example.com/a", "https://:pass@example.com/a", "https://user:pass@example.com/a",
+    prefix + "a".repeat(2049 - prefix.length)]) {
+    assert.equal(validMedia("imageLink", { url }), false);
+    assert.equal(parse(url), null);
+  }
 });

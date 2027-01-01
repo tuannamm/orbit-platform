@@ -28,7 +28,7 @@ function hasLegacyCode(body: string) {
 }
 
 function contains(node: JSONContent, type: "image" | "codeBlock"): boolean {
-  return node.type === type || (type === "codeBlock" && !!node.marks?.some(mark => mark.type === "code")) ||
+  return node.type === type || (type === "image" && node.type === "imageLink") || (type === "codeBlock" && !!node.marks?.some(mark => mark.type === "code")) ||
     !!node.content?.some(child => contains(child, type));
 }
 

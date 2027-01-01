@@ -5,6 +5,7 @@ import { useMessages } from "@/lib/i18n/provider";
 
 export function ImageLightbox<T extends { name: string }>({
   src,
+  referrerPolicy,
   closeOnBackground,
   images,
   index,
@@ -16,6 +17,7 @@ export function ImageLightbox<T extends { name: string }>({
   onClose,
 }: {
   src: (image: T) => string;
+  referrerPolicy?: React.HTMLAttributeReferrerPolicy;
   closeOnBackground?: boolean;
   images: T[];
   index: number;
@@ -281,6 +283,7 @@ export function ImageLightbox<T extends { name: string }>({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            referrerPolicy={referrerPolicy}
             src={src(current)}
             alt={current.name}
             draggable={false}

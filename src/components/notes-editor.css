@@ -87,8 +87,8 @@
   & small { color: var(--muted); margin-left: auto; flex-shrink: 0; }
   & em { font-style: normal; font-size: .75rem; }
   & [data-preview] { display: flex; width: 100%; justify-content: center; cursor: zoom-in; outline-offset: -3px; }
-  &[data-media=image] img { max-height: 60dvh; object-fit: contain; }
-  &[data-media=image] button:not([data-preview]) { background: #111b; color: white; border-top-left-radius: .75rem; }
+  &:is([data-media=image],[data-media=imageLink]) img { max-height: 60dvh; object-fit: contain; }
+  &:is([data-media=image],[data-media=imageLink]) button:not([data-preview]) { background: #111b; color: white; border-top-left-radius: .75rem; }
   &[data-media=bookmark] img { width: 22%; max-width: 8rem; aspect-ratio: 1; object-fit: cover; border-radius: .5rem; }
   &[data-media=bookmark] small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-block: .25rem; }
 }

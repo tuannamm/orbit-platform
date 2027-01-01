@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { eq } from "drizzle-orm";
-import { notes, user, noteFolders, noteTags, noteTagLinks } from "../db/schema.ts";
+import { notes, user, noteFolders, noteTags, noteTagLinks, noteFiles } from "../db/schema.ts";
 import type { NotesChange } from "./notes-types.ts";
 import { createIsolatedTestDatabase } from "./test-db.ts";
 
@@ -225,4 +225,41 @@ test("folder order is scoped to siblings, survives renaming and keeps descendant
   assert.deepEqual(await editNotes("b", move), { error: "conflict" });
   const restored = await save({ ...move, after: true });
   assert.deepEqual(restored.data.folders.filter(f => f.parentId === parent).map(f => f.id), [a, b]);
+});
+
+
+test("linked images round trip, join the image filter and never enter file cleanup", async t => {
+  const { parseNotesChange } = await import("./notes-input.ts");
+  const { defaultStorage } = await import("./storage.ts");
+  const { deleteStorageFile } = await import("./delete-storage-file.ts");
+  const { pruneNoteFiles } = await import("./note-files.ts");
+  const removed = t.mock.method(defaultStorage, "deleteObject", async () => {});
+  t.mock.method(defaultStorage, "isConfigured", () => true);
+  const requested = t.mock.method(globalThis, "fetch", async () => { throw Error("Unexpected image fetch"); });
+  const [file] = await db.insert(noteFiles).values({ userId: "a", name: "photo.png", mime: "image/png", size: 123 }).returning();
+  const url = "https://example.com/" + file.id + ".png?original=1#photo";
+  const document = { type: "doc", content: [{ type: "blockquote", content: [{ type: "imageLink", attrs: { url } }] }] };
+  const change = parseNotesChange({ ...note, title: "Linked image", document });
+  assert(change);
+  const linked = await save(change);
+  assert.deepEqual((await readNote("a", linked.id))?.document, document);
+  assert.equal((await db.select().from(noteFiles)).length, 1);
+  const uploaded = await save({ ...note, title: "Uploaded image", document: { type: "doc", content: [
+    { type: "image", attrs: { id: file.id, name: file.name, mime: file.mime, size: file.size } },
+  ] } });
+  assert.deepEqual(new Set((await notePage("a", { query: "has:image", offset: 0, filters: {} })).notes.map(n => n.id)),
+    new Set([linked.id, uploaded.id]));
+  assert.equal((await notePage("b", { query: "has:image", offset: 0, filters: {} })).total, 0);
+  await pruneNoteFiles(Date.now() + 8 * 86400000);
+  assert.equal(removed.mock.callCount(), 0);
+  assert.equal(await deleteStorageFile("a", { app: "Notes", id: file.id, name: file.name }), "deleted");
+  assert.equal(removed.mock.callCount(), 1);
+  const saved = await readNote("a", linked.id);
+  assert.deepEqual(saved?.document, document);
+  assert.equal(saved?.revision, 1);
+  await save({ ...note, id: linked.id, revision: 1, document: { type: "doc", content: [{ type: "paragraph" }] } });
+  await save({ kind: "deleteNote", id: linked.id, revision: 2 });
+  await pruneNoteFiles(Date.now() + 8 * 86400000);
+  assert.equal(removed.mock.callCount(), 1);
+  assert.equal(requested.mock.callCount(), 0);
 });

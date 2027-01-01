@@ -68,3 +68,11 @@ test("image and favorite operators check actual data, ignoring absent fields", (
   assert.deepEqual(searchNotes({ ...data, notes }, "is:favorite has:image").map(hit => hit.note.id), ["a"]);
   assert.equal(searchNotes({ ...data, notes }, "has:code").length, 0);
 });
+
+
+test("image filter finds uploaded and linked images inside nested blocks", () => {
+  const notes = ["image", "imageLink", "bookmark"].map((type, i) => ({ ...data.notes[i],
+    document: { type: "doc", content: [{ type: "blockquote", content: [{ type, attrs: { url: "https://example.com/a.png" } }] }] },
+  }));
+  assert.deepEqual(searchNotes({ ...data, notes }, "has:image").map(hit => hit.note.id), ["a", "b"]);
+});
