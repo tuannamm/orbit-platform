@@ -1,6 +1,10 @@
 import type { Messages } from "./en.ts";
 
 export const vi: Messages = {
+  knowledge: {
+    noMatches: "Không có kiến thức nào khớp.", invalid: "Kiểm tra tiêu đề, độ dài nội dung và từ liên quan. Một từ có thể đã bị xóa ở nơi khác.", entryLimit: "Bạn có thể lưu tối đa 1.000 kiến thức và chọn tối đa 50 từ liên quan.", missing: "Kiến thức này không còn tồn tại.", removeWord: (term: string) => `Bỏ ${term}`,
+    title: "Kiến thức", add: "Thêm kiến thức", name: "Tiêu đề", kind: "Loại", grammar: "Ngữ pháp", pattern: "Mẫu câu", mistake: "Lỗi hay sai", idea: "Ý tưởng", allKinds: "Mọi loại kiến thức", search: "Tìm tiêu đề", empty: "Chưa có kiến thức nào", related: "Từ liên quan", relatedEntries: "Kiến thức liên quan", back: "Kiến thức", content: "Nội dung", imageOnly: "Kiến thức chỉ nhận ảnh bằng link.", conflict: "Nội dung đã thay đổi ở nơi khác. Bản đang nhập vẫn được giữ lại.", reload: "Tải bản đã lưu", reloadConfirm: "Bỏ bản đang nhập và tải bản đã lưu?", deleteTitle: "Xóa vĩnh viễn kiến thức này?", limit: "Chọn tối đa 50 từ.",
+  },
   lingo: {
     imageUrl: "Link ảnh", imageInvalid: "Dùng link HTTPS đầy đủ, không có tên đăng nhập hoặc mật khẩu, tối đa 2.048 ký tự.", imageFailed: "Link có thể không trỏ thẳng đến ảnh hoặc trang web chặn ảnh.", openImage: "Mở link ảnh", imageAlt: (term: string) => `Ảnh minh họa cho ${term}`,
     exam: "Kỳ thi", review: "Ôn tập", words: "Từ vựng", termToMeaning: "Từ → Nghĩa", meaningToTerm: "Nghĩa → Từ",

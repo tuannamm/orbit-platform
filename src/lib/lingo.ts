@@ -1,3 +1,5 @@
+import type { JSONContent } from "@tiptap/core";
+
 export type Exam = "ielts" | "hsk";
 export const SKILLS = ["writing", "speaking", "reading", "listening"] as const;
 export type Skill = (typeof SKILLS)[number];
@@ -68,3 +70,10 @@ export function imageAddress(raw: string): string | null {
     return null;
   }
 }
+
+export const KINDS = ["grammar", "pattern", "mistake", "idea"] as const;
+export type Kind = (typeof KINDS)[number];
+export type EntrySummary = { id: string; exam: Exam; kind: Kind; title: string; topic: string; level: number | null; wordIds: string[]; revision: number; updatedAt: string };
+export type Entry = EntrySummary & { body: string; document: JSONContent };
+export type EntryInput = { id?: string; revision: number; exam: Exam; kind: Kind; title: string; topic: string; level: number | null; wordIds: string[]; body: string; document: JSONContent };
+export const ENTRY_LIMITS = { title: 200, topic: 80, body: 100000, words: 50, entries: 1000 };

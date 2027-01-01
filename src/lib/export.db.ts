@@ -106,7 +106,7 @@ test("Lingo exports only account words, includes images, and names the private d
     { userId: b, exam: "ielts", term: "private", meaning: "private", dueOn: "2027-01-01" },
   ]);
   const data = await exportLingoData(a, new Date("2026-12-31T18:00:00Z"));
-  assert.equal(data.formatVersion, 1);
+  assert.equal(data.formatVersion, 2);
   assert.equal(data.exportedAt, "2027-01-01T01:00:00.000+07:00");
   assert.equal(data.words.length, 1);
   assert.equal(data.words[0].imageUrl, "https://example.com/image.png");

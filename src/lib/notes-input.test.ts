@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { validMedia } from "./notes-media.ts";
-import { parseNotesChange } from "./notes-input.ts";
+import { parseDocument, parseNotesChange } from "./notes-input.ts";
 
 const id = crypto.randomUUID();
 const note = { kind: "note", revision: 0, title: "", body: "  code\n", folderId: null, tagIds: [id] };
@@ -80,5 +80,25 @@ test("image links use the same HTTPS validation in the editor and server parser"
     prefix + "a".repeat(2049 - prefix.length)]) {
     assert.equal(validMedia("imageLink", { url }), false);
     assert.equal(parse(url), null);
+  }
+});
+
+test("Knowledge document restrictions apply at every depth without changing Notes", () => {
+  const refused = ["image", "pdf", "attachment", "wikiLink"];
+  for (const type of refused) {
+    const attrs = type === "wikiLink" ? { id, label: "Note" } : { id, name: "file", mime: "text/plain", size: 10 };
+    let node: import("@tiptap/core").JSONContent = { type, attrs };
+    if (type === "wikiLink") node = { type: "paragraph", content: [node] };
+    for (let depth = 0; depth < 5; depth++) {
+      const document = { type: "doc", content: [node] };
+      assert(parseDocument(document));
+      assert.equal(parseDocument(document, refused), null);
+      node = { type: "blockquote", content: [node] };
+    }
+  }
+  for (const node of [{ type: "imageLink", attrs: { url: "https://example.com/image.png" } },
+    { type: "youtube", attrs: { id: "abc-DEF_123" } },
+    { type: "bookmark", attrs: { url: "https://example.com", title: "Page", description: "", image: "" } }]) {
+    assert(parseDocument({ type: "doc", content: [node] }, refused));
   }
 });

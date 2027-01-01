@@ -32,9 +32,9 @@ function normalize(text: string) {
   return text.normalize("NFD").replace(/\p{M}|\s/gu, "").toLowerCase().replace(/\u0111/g, "d");
 }
 
-export function notesSlash(locale: Locale, open: (editor: Editor, key: MediaKey) => void) {
+export function notesSlash(locale: Locale, open: (editor: Editor, key: MediaKey) => void, knowledge = false) {
   const m = messagesFor(locale).notes;
-  const commands = blocks.map(block => {
+  const commands = blocks.filter(block => !knowledge || !["image", "file", "pdf"].includes(block.key)).map(block => {
     const { key, hint } = block;
     const names = [m.editor[key], key, hint, messagesFor("en").notes.editor[key]];
     if (key === "taskList") names.push("todo");

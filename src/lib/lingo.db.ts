@@ -1,3 +1,4 @@
+import pg from "pg";
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { eq, sql } from "drizzle-orm";
@@ -158,7 +159,7 @@ test("delete, clear and export preserve the other account and image URLs", async
   const own = saved(await first.saveWord({ ...fields, imageUrl: "https://example.com/image.png" }));
   saved(await second.saveWord(fields));
   const exported = await exportLingoData(a, new Date("2026-12-31T18:00:00Z"));
-  assert.equal(exported.formatVersion, 1);
+  assert.equal(exported.formatVersion, 2);
   assert.equal(exported.exportedAt, "2027-01-01T01:00:00.000+07:00");
   assert.deepEqual(exported.words, [own]);
   assert.equal(JSON.stringify(exported).includes("userId"), false);
@@ -170,4 +171,125 @@ test("delete, clear and export preserve the other account and image URLs", async
   const another = saved(await first.saveWord(fields));
   assert.deepEqual(await first.deleteWord(another.id), { ok: true });
   assert.deepEqual(await first.deleteWord(another.id), { ok: false, error: "missing" });
+});
+
+const entryInput = { revision: 0, exam: "ielts" as const, kind: "grammar" as const, title: "Grammar", topic: "", level: null,
+  wordIds: [] as string[], body: "Text", document: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Text" }] }] } };
+
+test("Knowledge isolates every action and rejects cross-account and cross-exam word links", async t => {
+  const { first, second, anonymous, a, b } = await setup(t);
+  const own = saved(await first.saveWord(fields));
+  const foreign = saved(await second.saveWord(fields));
+  const hsk = saved(await first.saveWord({ ...fields, exam: "hsk" }));
+  const result = await first.saveEntry({ ...entryInput, wordIds: [own.id] });
+  if (!result.ok) assert.fail(JSON.stringify(result));
+  for (const actions of [second, anonymous]) {
+    assert.deepEqual(await actions.loadEntry(result.entry.id), { ok: false, error: "missing" });
+    assert.deepEqual(await actions.deleteEntry(result.entry.id), { ok: false, error: "missing" });
+    assert.deepEqual(await actions.saveEntry({ ...entryInput, id: result.entry.id, revision: 1 }), { ok: false, error: "missing" });
+  }
+  assert.deepEqual(await anonymous.saveEntry(entryInput), { ok: false, error: "missing" });
+  for (const wordId of [foreign.id, hsk.id]) assert.deepEqual(await first.saveEntry({ ...entryInput, wordIds: [wordId] }), { ok: false, error: "invalid" });
+  const { getEntries } = await import("./lingo-data.ts");
+  assert.equal((await getEntries(a)).length, 1);
+  assert.deepEqual(await getEntries(b), []);
+  assert.deepEqual((await getEntries(a))[0].wordIds, [own.id]);
+  const { lingoEntries, lingoEntryWords } = await import("../db/schema.ts");
+  const exported = await exportLingoData(a);
+  assert.deepEqual(exported.entries[0].wordIds, [own.id]);
+  assert.deepEqual(exported.entries[0].document, entryInput.document);
+  await db.delete(user).where(eq(user.id, a));
+  assert.equal((await db.select().from(lingoEntries).where(eq(lingoEntries.userId, a))).length, 0);
+  assert.equal((await db.select().from(lingoEntryWords).where(eq(lingoEntryWords.userId, a))).length, 0);
+  assert.equal((await getWords(b)).length, 1);
+});
+
+test("Knowledge validates input and refuses forbidden document nodes at nested depths", async t => {
+  const { first } = await setup(t);
+  for (const input of [null, {}, { ...entryInput, title: " " }, { ...entryInput, title: "x".repeat(201) },
+    { ...entryInput, body: "x".repeat(100001) }, { ...entryInput, topic: "x".repeat(81) }, { ...entryInput, body: "\0" },
+    { ...entryInput, level: 8 }, { ...entryInput, revision: 1 }, { ...entryInput, kind: "unknown" },
+    { ...entryInput, exam: "hsk", kind: "idea" }, { ...entryInput, wordIds: ["bad"] },
+    { ...entryInput, wordIds: Array(51).fill(crypto.randomUUID()) }, { ...entryInput, document: { type: "script" } }]) {
+    assert.deepEqual(await first.saveEntry(input as typeof entryInput), { ok: false, error: "invalid" });
+  }
+  for (const type of ["image", "pdf", "attachment", "wikiLink"]) {
+    for (const wrap of [false, true]) {
+      const node = { type, attrs: { id: crypto.randomUUID(), src: "https://example.com/a", label: "Test", name: "Test" } };
+      const content = type === "wikiLink" ? { type: "paragraph", content: [node] } : node;
+      const document = { type: "doc", content: [wrap ? { type: "blockquote", content: [content] } : content] };
+      assert.deepEqual(await first.saveEntry({ ...entryInput, document }), { ok: false, error: "invalid" });
+    }
+  }
+  assert.deepEqual(await first.loadEntry("bad"), { ok: false, error: "invalid" });
+  assert.deepEqual(await first.deleteEntry("bad"), { ok: false, error: "invalid" });
+});
+
+test("Knowledge conflicts serialize concurrent saves and preserve stored content and links", async t => {
+  const { first } = await setup(t);
+  const created = await first.saveEntry(entryInput);
+  if (!created.ok) assert.fail(JSON.stringify(created));
+  const input = { ...entryInput, id: created.entry.id, revision: 1 };
+  const results = await Promise.all([first.saveEntry({ ...input, title: "One" }), first.saveEntry({ ...input, title: "Two" })]);
+  assert.equal(results.filter(result => result.ok).length, 1);
+  assert.equal(results.filter(result => !result.ok && result.error === "conflict").length, 1);
+  assert.deepEqual(await first.saveEntry(input), { ok: false, error: "conflict" });
+  const loaded = await first.loadEntry(created.entry.id);
+  assert.equal(loaded.ok && loaded.entry.revision, 2);
+  assert.equal(loaded.ok && loaded.entry.body, entryInput.body);
+});
+
+test("Knowledge enforces 50 links and 1000 entries, cascades links and clears and exports entries", async t => {
+  const { first, second, a, b } = await setup(t);
+  const { lingoEntries, lingoEntryWords } = await import("../db/schema.ts");
+  const { getEntries } = await import("./lingo-data.ts");
+  const bulk = await first.saveWords("ielts", Array.from({ length: 51 }, (_, i) => `w${i} - meaning`).join("\n"));
+  if (!bulk.ok) assert.fail(JSON.stringify(bulk));
+  assert.deepEqual(await first.saveEntry({ ...entryInput, wordIds: bulk.words.map(word => word.id) }), { ok: false, error: "invalid" });
+  const created = await first.saveEntry({ ...entryInput, wordIds: bulk.words.slice(0, 50).map(word => word.id) });
+  if (!created.ok) assert.fail(JSON.stringify(created));
+  assert.equal(created.entry.wordIds.length, 50);
+  await first.deleteWord(bulk.words[0].id);
+  assert.equal((await getEntries(a))[0].wordIds.length, 49);
+  await first.deleteEntry(created.entry.id);
+  assert.equal((await getWords(a)).length, 50);
+  assert.equal((await db.select().from(lingoEntryWords)).length, 0);
+  await db.insert(lingoEntries).values(Array.from({ length: 1000 }, (_, i) => ({ userId: a, exam: "ielts" as const, kind: "grammar" as const, title: `Entry ${i}`, body: "", document: entryInput.document })));
+  assert.deepEqual(await first.saveEntry(entryInput), { ok: false, error: "limit" });
+  const summary = (await getEntries(a))[0];
+  assert.equal((await first.saveEntry({ ...entryInput, id: summary.id, revision: summary.revision })).ok, true);
+  assert.equal((await second.saveEntry(entryInput)).ok, true);
+  const exported = await exportLingoData(a);
+  assert.equal(exported.formatVersion, 2);
+  assert.equal(exported.entries.length, 1000);
+  assert.deepEqual(exported.entries.find(entry => entry.id === summary.id)?.document, entryInput.document);
+  assert.equal(JSON.stringify(exported).includes("userId"), false);
+  await clearAppData(a, "Lingo", "sample");
+  assert.equal((await getEntries(a)).length, 1000);
+  await clearAppData(a, "Lingo", "all");
+  assert.deepEqual(await getEntries(a), []);
+  assert.equal((await getEntries(b)).length, 1);
+});
+
+test("Knowledge summaries never select body or document and composite keys reject foreign links", async t => {
+  const { first, second, a, b } = await setup(t);
+  const { lingoEntryWords } = await import("../db/schema.ts");
+  const { getEntries } = await import("./lingo-data.ts");
+  const created = await first.saveEntry(entryInput);
+  if (!created.ok) assert.fail(JSON.stringify(created));
+  const foreign = saved(await second.saveWord(fields));
+  await assert.rejects(db.insert(lingoEntryWords).values({ userId: a, entryId: created.entry.id, wordId: foreign.id }));
+  await assert.rejects(db.insert(lingoEntryWords).values({ userId: b, entryId: created.entry.id, wordId: foreign.id }));
+  const queries: string[] = [];
+  const original = pg.Client.prototype.query;
+  t.mock.method(pg.Client.prototype, "query", function (this: pg.Client, ...args: Parameters<typeof original>) {
+    queries.push(typeof args[0] === "string" ? args[0] : (args[0] as { text?: string }).text ?? "");
+    return original.apply(this, args);
+  });
+  const summaries = await getEntries(a);
+  assert.equal(summaries.length, 1);
+  assert.equal("body" in summaries[0], false);
+  assert.equal("document" in summaries[0], false);
+  assert.equal(queries.some(query => /select.*from "lingo_entries"/i.test(query)), true);
+  for (const query of queries.filter(query => /select.*from "lingo_entries"/i.test(query))) assert.doesNotMatch(query, /"body"|"document"/);
 });

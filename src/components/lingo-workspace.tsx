@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { ArrowLeftRight, Plus } from "lucide-react";
 import { deleteWord, rateWord } from "@/app/lingo/actions";
-import { matchesWord, rated, wordStatus, type Exam, type Word, type WordStatus } from "@/lib/lingo";
+import { matchesWord, rated, wordStatus, type EntrySummary, type Exam, type Word, type WordStatus } from "@/lib/lingo";
 import { useMessages } from "@/lib/i18n/provider";
 import { OrbitBrand } from "./orbit-brand";
 import { PageTabs } from "./page-tabs";
@@ -12,12 +13,19 @@ import { useUndo } from "./undo-toast";
 import { LingoEditor } from "./lingo-editor";
 import { LingoDetails, LingoListen } from "./lingo-word";
 
-export function LingoWorkspace({ initial, today }: { initial: Word[]; today: string }) {
+const LingoKnowledge = dynamic(() => import("./lingo-knowledge"));
+
+export function LingoWorkspace({ initial, today, account, initialEntries }: { initial: Word[]; today: string; account: string; initialEntries: EntrySummary[] }) {
   const m = useMessages();
   const { hasToasts } = useUndo();
   // shortcut: load and search up to 5,000 words locally; paginate on the server if the account limit grows.
   const [words, setWords] = useState(initial);
   const [exam, setExam] = useState<Exam>("ielts");
+  const [entries, setEntries] = useState(initialEntries);
+  const [entryId, setEntryId] = useState<string | null>(null);
+  const leaveGuard = useRef<(() => boolean) | null>(null);
+  const registerGuard = useCallback((guard: (() => boolean) | null) => { leaveGuard.current = guard; }, []);
+  const selectTab = (value: string) => { if (!leaveGuard.current || leaveGuard.current()) setTab(value); };
   const [tab, setTab] = useState("review");
   const [editor, setEditor] = useState<{ word?: Word } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -30,7 +38,9 @@ export function LingoWorkspace({ initial, today }: { initial: Word[]; today: str
     } catch { /* Storage may be disabled. */ }
   }, []);
   function selectExam(next: Exam) {
+    if (leaveGuard.current && !leaveGuard.current()) return;
     setExam(next);
+    setEntryId(null);
     setOpen(null);
     try { localStorage.setItem("orbit:lingo:exam", next); } catch { /* Storage may be disabled. */ }
   }
@@ -44,7 +54,7 @@ export function LingoWorkspace({ initial, today }: { initial: Word[]; today: str
   return <div className="min-h-dvh [--accent:var(--cat-pink)]">
     <header className="border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex min-h-14 max-w-xl flex-wrap items-center justify-between gap-x-2 px-4">
-        <h1><OrbitBrand app="Lingo" label={m.launcher.apps} /></h1>
+        <h1><OrbitBrand app="Lingo" label={m.launcher.apps} onNavigate={event => { if (leaveGuard.current && !leaveGuard.current()) event.preventDefault(); }} onHome={event => { if (leaveGuard.current && !leaveGuard.current()) event.preventDefault(); }} /></h1>
         <div role="group" aria-label={m.lingo.exam} className="my-1 flex rounded-xl border border-line p-0.5">
           {(["ielts", "hsk"] as const).map(value => <button key={value} type="button" aria-pressed={exam === value}
             className="min-h-11 rounded-lg px-3 text-sm text-muted aria-pressed:bg-surface-2 aria-pressed:font-semibold aria-pressed:text-accent"
@@ -53,13 +63,13 @@ export function LingoWorkspace({ initial, today }: { initial: Word[]; today: str
       </div>
     </header>
     <main id="main-content" className="mx-auto max-w-xl space-y-4 px-4 pt-4 pb-[calc(10rem+env(safe-area-inset-bottom)+var(--toast-space,0px))]">
-      <PageTabs label="Orbit Lingo" local={{ id: tab, select: setTab }} tabs={[
-        { id: "review", label: m.lingo.review }, { id: "words", label: m.lingo.words },
+      <PageTabs label="Orbit Lingo" local={{ id: tab, select: selectTab }} tabs={[
+        { id: "review", label: m.lingo.review }, { id: "words", label: m.lingo.words }, { id: "knowledge", label: m.knowledge.title },
       ]}>
         {tab === "review" ? <LingoReview key={exam} words={selected} today={today} done={done[exam]}
           onWord={word => update([word])} onRated={() => setDone(previous => ({ ...previous, [exam]: previous[exam] + 1 }))}
-          onWords={() => setTab("words")} /> : <LingoWords key={exam + navigation} exam={exam} words={selected} today={today} open={open} onOpen={setOpen}
-          onEdit={word => setEditor({ word })} onDelete={id => setWords(previous => previous.filter(word => word.id !== id))} />}
+          onWords={() => setTab("words")} /> : tab === "knowledge" ? <LingoKnowledge key={exam} account={account} exam={exam} entries={entries} words={selected} selected={entryId} onSelect={setEntryId} onEntries={setEntries} registerGuard={registerGuard} onWord={word => { setOpen(word.id); setNavigation(v => v + 1); setTab("words"); }} /> : <LingoWords key={exam + navigation} exam={exam} words={selected} today={today} open={open} onOpen={setOpen}
+          entries={entries} onEntry={id => { setEntryId(id); setTab("knowledge"); }} onEdit={word => setEditor({ word })} onDelete={id => setWords(previous => previous.filter(word => word.id !== id))} />}
       </PageTabs>
     </main>
     {tab === "words" && <div className="pointer-events-none fixed inset-x-0  z-10 mx-auto flex max-w-xl justify-end px-4" style={{ bottom: `calc(${hasToasts ? "4.75rem" : "1.25rem"} + env(safe-area-inset-bottom) + var(--toast-space, 0px))` }}>
@@ -165,8 +175,8 @@ function LingoReview({ words, today, done, onWord, onRated, onWords }: {
   </div>;
 }
 
-function LingoWords({ exam, words, today, open, onOpen, onEdit, onDelete }: {
-  exam: Exam; words: Word[]; today: string; open: string | null; onOpen: (id: string | null) => void;
+function LingoWords({ entries, onEntry, exam, words, today, open, onOpen, onEdit, onDelete }: {
+  entries: EntrySummary[]; onEntry: (id: string) => void; exam: Exam; words: Word[]; today: string; open: string | null; onOpen: (id: string | null) => void;
   onEdit: (word: Word) => void; onDelete: (id: string) => void;
 }) {
   const m = useMessages().lingo;
@@ -232,6 +242,7 @@ function LingoWords({ exam, words, today, open, onOpen, onEdit, onDelete }: {
         </button>
         {open === word.id && <div id={`word-${word.id}`} className="pb-3">
           <LingoDetails word={word} />
+          <LingoRelated entries={entries.filter(entry => entry.wordIds.includes(word.id))} onEntry={onEntry} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <LingoListen word={word} />
             <button type="button" className="button ml-auto" aria-label={`${m.edit} ${word.term}`} onClick={() => onEdit(word)}>{m.edit}</button>
@@ -255,4 +266,9 @@ function LingoWords({ exam, words, today, open, onOpen, onEdit, onDelete }: {
       </div>
     </dialog>
   </div>;
+}
+
+function LingoRelated({ entries, onEntry }: { entries: EntrySummary[]; onEntry: (id: string) => void }) {
+  const m = useMessages().knowledge;
+  return entries.length ? <div><h3 className="mt-3 text-sm font-semibold">{m.relatedEntries}</h3>{entries.map(entry => <button key={entry.id} className="min-h-11 w-full text-left text-sm text-accent wrap-anywhere" onClick={() => onEntry(entry.id)}>{entry.title}</button>)}</div> : null;
 }

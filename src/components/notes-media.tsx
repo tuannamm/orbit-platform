@@ -30,7 +30,7 @@ async function upload(account: string, file: File): Promise<JSONContent> {
   return { type, attrs };
 }
 
-export function useMedia(account: string) {
+export function useMedia(account: string, knowledge = false) {
   const [panel, setPanel] = useState<Panel | null>(null);
 
   function insert(editor: Editor, content: JSONContent) {
@@ -47,6 +47,7 @@ export function useMedia(account: string) {
   }
 
   async function send(editor: Editor, file: File) {
+    if (knowledge) return;
     setPanel("uploading");
     try {
       insert(editor, await upload(account, file));
@@ -57,6 +58,7 @@ export function useMedia(account: string) {
 
   function open(editor: Editor, key: MediaKey | "media") {
     if (key === "imageLink" || key === "bookmark" || key === "youtube" || key === "media") return setPanel(key);
+    if (knowledge) return;
     const picker = document.createElement("input");
     picker.type = "file";
     picker.accept = key === "image" ? "image/*" : key === "pdf" ? "application/pdf" : ".docx,.xlsx,.txt,.md,.csv,.pdf,image/*";
@@ -67,7 +69,7 @@ export function useMedia(account: string) {
     picker.click();
   }
 
-  return { open, send, insert, panel, close: () => setPanel(null) };
+  return { open, send, insert, panel, knowledge, close: () => setPanel(null) };
 }
 
 export function MediaDialog({ editor, media }: { editor: Editor; media: ReturnType<typeof useMedia> }) {
@@ -110,7 +112,7 @@ export function MediaDialog({ editor, media }: { editor: Editor; media: ReturnTy
       <h2 className="font-semibold" role="status">{m[panel]}</h2>
       {!pending && <button type="button" className="row-toggle" aria-label={close} onClick={media.close}><X size={18}/></button>}
     </div>
-    {panel === "media" && mediaKeys.map(key => {
+    {panel === "media" && mediaKeys.filter(key => !media.knowledge || !["image", "file", "pdf"].includes(key)).map(key => {
       const Icon = icons[key];
       return <button type="button" key={key} onClick={() => media.open(editor, key)}
         className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-2 text-left hover:bg-surface-2">

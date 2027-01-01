@@ -225,6 +225,13 @@
       "when": 1798804976372,
       "tag": "0031_right_namorita",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798806332686,
+      "tag": "0032_fine_black_knight",
+      "breakpoints": true
     }
   ]
 }

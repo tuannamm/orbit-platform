@@ -539,3 +539,29 @@ export const lingoWords = pgTable("lingo_words", {
   check("lingo_words_term_check", sql`length(trim(${t.term})) > 0`),
   check("lingo_words_meaning_check", sql`length(trim(${t.meaning})) > 0`),
 ]);
+
+export const lingoEntries = pgTable("lingo_entries", {
+  userId: userId(), id: uuid("id").notNull().defaultRandom(),
+  exam: text("exam").$type<"ielts" | "hsk">().notNull(),
+  kind: text("kind").$type<"grammar" | "pattern" | "mistake" | "idea">().notNull(),
+  title: text("title").notNull(), body: text("body").notNull(), document: jsonb("document").$type<JSONContent>().notNull(),
+  topic: text("topic").notNull().default(""), level: smallint("level"),
+  revision: integer("revision").notNull().default(1), createdAt, updatedAt,
+}, t => [
+  primaryKey({ columns: [t.userId, t.id] }),
+  index("lingo_entries_user_exam_updated_idx").on(t.userId, t.exam, t.updatedAt),
+  check("lingo_entries_exam_check", sql`${t.exam} in ('ielts', 'hsk')`),
+  check("lingo_entries_kind_check", sql`${t.kind} in ('grammar', 'pattern', 'mistake', 'idea') and (${t.exam} = 'ielts' or ${t.kind} <> 'idea')`),
+  check("lingo_entries_title_check", sql`length(trim(${t.title})) between 1 and 200`),
+  check("lingo_entries_body_check", sql`length(${t.body}) <= 100000`),
+  check("lingo_entries_level_check", sql`${t.level} is null or ${t.level} between 1 and 7`),
+]);
+
+export const lingoEntryWords = pgTable("lingo_entry_words", {
+  userId: text("user_id").notNull(), entryId: uuid("entry_id").notNull(), wordId: uuid("word_id").notNull(),
+}, t => [
+  primaryKey({ columns: [t.userId, t.entryId, t.wordId] }),
+  foreignKey({ columns: [t.userId, t.entryId], foreignColumns: [lingoEntries.userId, lingoEntries.id] }).onDelete("cascade"),
+  foreignKey({ columns: [t.userId, t.wordId], foreignColumns: [lingoWords.userId, lingoWords.id] }).onDelete("cascade"),
+  index("lingo_entry_words_user_word_idx").on(t.userId, t.wordId),
+]);

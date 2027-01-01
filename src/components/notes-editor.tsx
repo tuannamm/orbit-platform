@@ -126,7 +126,8 @@ function Toolbar({ editor, m, openMedia, size, resize }: { size: number; resize:
   </div>;
 }
 
-export function NotesEditor({ body, document: doc, disabled, onChange, account, noteId, onNavigate, children }: {
+export function NotesEditor({ body, document: doc, disabled, onChange, account, noteId, onNavigate, children, knowledge = false }: {
+  knowledge?: boolean;
   children: React.ReactNode;
   account: string; noteId: string; onNavigate: (id: string) => void;
   body: string; document: JSONContent | null; disabled: boolean;
@@ -135,7 +136,9 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
   const locale = useLocale();
   const { body: label, editor: m } = useMessages().notes;
   const [photo, setPhoto] = useState<{ src: string; name: string; linked: boolean } | null>(null);
-  const media = useMedia(account);
+  const media = useMedia(account, knowledge);
+  const [pasteNotice, setPasteNotice] = useState(false);
+  const knowledgeLabels = useMessages().knowledge;
   const sizeKey = "orbit:notes:font-size:" + account;
   const [size, setSize] = useState(() => {
     if (typeof window === "undefined") return 16;
@@ -150,8 +153,8 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
   }
   const [initial] = useState(() => ({
     extensions: [
-      ...noteExtensions.map(extension => extension === CodeBlockLowlight ? codeBlocks(m) : extension),
-      Placeholder.configure({ placeholder: m.hint }), notesSlash(locale, media.open), notesWiki(locale, account),
+      ...noteExtensions.filter(extension => !knowledge || !["image", "pdf", "attachment", "wikiLink"].includes(extension.name)).map(extension => extension === CodeBlockLowlight ? codeBlocks(m) : extension),
+      Placeholder.configure({ placeholder: m.hint }), notesSlash(locale, media.open, knowledge), ...(!knowledge ? [notesWiki(locale, account)] : []),
     ],
     editorProps: { attributes: { role: "textbox", "aria-label": label, "aria-multiline": "true" } },
     content: doc ?? { type: "doc", content: body.split(/\r?\n/).map(text =>
@@ -168,6 +171,7 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
     if (editor && editor.isEditable === disabled) editor.setEditable(!disabled, false);
   }, [editor, disabled]);
   return <>
+    {pasteNotice && <p role="status" className="p-3 text-sm text-muted">{knowledgeLabels.imageOnly}</p>}
     {editor && !disabled && <Toolbar size={size} resize={resize} editor={editor} m={m} openMedia={() => media.open(editor, "media")} />}
     {editor && media.panel && <MediaDialog editor={editor} media={media} />}
     {photo && <ImageLightbox images={[photo]} index={0} src={image => image.src}
@@ -176,10 +180,11 @@ export function NotesEditor({ body, document: doc, disabled, onChange, account, 
       <EditorContent editor={editor} style={editor ? { fontSize: `${size / 16}rem` } : undefined} data-note-id={noteId} className="notes-editor flex min-h-48 flex-auto flex-col"
         onPasteCapture={event => {
           const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith("image/"));
-          if (!image || !editor?.isEditable || editor.isActive("codeBlock")) return;
+          if (!image || !editor?.isEditable || (!knowledge && editor.isActive("codeBlock"))) return;
           event.preventDefault();
           event.stopPropagation();
-          void media.send(editor, image);
+          if (knowledge) setPasteNotice(true);
+          else void media.send(editor, image);
         }}
         onClickCapture={event => {
           const target = event.target as HTMLElement;

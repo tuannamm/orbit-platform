@@ -1,4 +1,8 @@
 export const en = {
+  knowledge: {
+    noMatches: "No matching entries.", invalid: "Check the title, content length and related words. A linked word may have been deleted elsewhere.", entryLimit: "You can save up to 1,000 entries. Choose at most 50 related words.", missing: "This entry is no longer available.", removeWord: (term: string) => `Remove ${term}`,
+    title: "Knowledge", add: "Add entry", name: "Title", kind: "Kind", grammar: "Grammar", pattern: "Pattern", mistake: "Common mistake", idea: "Idea", allKinds: "All kinds", search: "Search titles", empty: "No entries yet", related: "Related words", relatedEntries: "Related knowledge", back: "Knowledge", content: "Content", imageOnly: "Knowledge accepts images by link only.", conflict: "This entry changed elsewhere. Your draft is still here.", reload: "Load stored version", reloadConfirm: "Discard your draft and load the stored version?", deleteTitle: "Delete this entry permanently?", limit: "Choose at most 50 words.",
+  },
   lingo: {
     imageUrl: "Image link", imageInvalid: "Use an absolute HTTPS link without a username or password, up to 2,048 characters.", imageFailed: "The link may not point directly to an image, or the site may block it.", openImage: "Open image link", imageAlt: (term: string) => `Illustration for ${term}`,
     exam: "Exam", review: "Review", words: "Words", termToMeaning: "Term → Meaning", meaningToTerm: "Meaning → Term",

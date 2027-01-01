@@ -11,7 +11,7 @@ function text(value: unknown, max: number): value is string {
 
 const schema = getSchema(noteExtensions);
 
-function parseDocument(input: unknown): JSONContent | null {
+export function parseDocument(input: unknown, refused: readonly string[] = []): JSONContent | null {
   try {
     if (!input || typeof input !== "object" || Buffer.byteLength(JSON.stringify(input)) > 500000) return null;
     const doc = schema.nodeFromJSON(input);
@@ -19,6 +19,7 @@ function parseDocument(input: unknown): JSONContent | null {
     doc.check();
     let valid = true;
     doc.descendants(node => {
+      if (refused.includes(node.type.name)) valid = false;
       for (const [key, value] of Object.entries(node.attrs)) {
         if (value == null) continue;
         if (key === "colwidth") {

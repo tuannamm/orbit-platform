@@ -1,6 +1,8 @@
-import { and, count, desc, eq, lte } from "drizzle-orm";
+import { parseDocument } from "./notes-input.ts";
+import { ENTRY_LIMITS, KINDS, type EntryInput, type EntrySummary, type Entry } from "./lingo.ts";
+import { and, count, desc, eq, inArray, lte } from "drizzle-orm";
 import { accountWrite, db, type Tx } from "../db/index.ts";
-import { lingoWords } from "../db/schema.ts";
+import { lingoEntries, lingoEntryWords, lingoWords } from "../db/schema.ts";
 import { BULK_LIMIT, LIMITS, SKILLS, imageAddress, findDuplicate, parseBulk, rated, type Exam, type Word, type WordFields } from "./lingo.ts";
 import { formatLogError, localDate, parseRequiredDate, parseTaskId, ValidationError } from "./tasks.ts";
 
@@ -76,6 +78,57 @@ export function createLingoActions(deps: { getUser: () => Promise<{ id: string }
     }
   }
   return {
+
+    loadEntry(id: string): Promise<{ ok: true; entry: Entry } | Failure> {
+      return run(async (tx, userId) => {
+        parseTaskId(id);
+        const [row] = await tx.select().from(lingoEntries).where(entryOwned(userId, id));
+        if (!row) return { ok: false, error: "missing" } as Failure;
+        return { ok: true, entry: { ...await entrySummary(tx, row), body: row.body, document: row.document } } as const;
+      }, false);
+    },
+    saveEntry(input: EntryInput): Promise<{ ok: true; entry: EntrySummary } | Failure | { ok: false; error: "conflict" }> {
+      return run(async (tx, userId) => {
+        if (!input || typeof input !== "object") invalid();
+        const exam = examOf(input.exam);
+        if (!KINDS.includes(input.kind) || (exam === "hsk" && input.kind === "idea")) invalid();
+        const title = entryText(input.title, ENTRY_LIMITS.title).trim();
+        const topic = entryText(input.topic, ENTRY_LIMITS.topic).trim();
+        const body = entryText(input.body, ENTRY_LIMITS.body);
+        if (!title || !Number.isSafeInteger(input.revision) || (input.id ? input.revision < 1 : input.revision !== 0)) invalid();
+        if (input.level !== null && (!Number.isInteger(input.level) || input.level < 1 || input.level > 7)) invalid();
+        if (!Array.isArray(input.wordIds) || input.wordIds.length > ENTRY_LIMITS.words || new Set(input.wordIds).size !== input.wordIds.length) invalid();
+        const wordIds = input.wordIds.map(parseTaskId);
+        const document = parseDocument(input.document, ["image", "pdf", "attachment", "wikiLink"]);
+        if (!document) invalid();
+        if (wordIds.length) {
+          const linked = await tx.select({ id: lingoWords.id }).from(lingoWords).where(and(eq(lingoWords.userId, userId), eq(lingoWords.exam, exam), inArray(lingoWords.id, wordIds)));
+          if (linked.length !== wordIds.length) invalid();
+        }
+        const id = input.id === undefined ? undefined : parseTaskId(input.id);
+        if (id) {
+          const [current] = await tx.select({ revision: lingoEntries.revision }).from(lingoEntries).where(entryOwned(userId, id));
+          if (!current) return { ok: false, error: "missing" } as Failure;
+          if (current.revision !== input.revision) return { ok: false, error: "conflict" } as const;
+        } else {
+          const [total] = await tx.select({ value: count() }).from(lingoEntries).where(eq(lingoEntries.userId, userId));
+          if (total.value >= ENTRY_LIMITS.entries) return { ok: false, error: "limit" } as Failure;
+        }
+        const values = { exam, kind: input.kind, title, body, document, topic: exam === "ielts" ? topic : "", level: exam === "hsk" ? input.level : null, revision: input.revision + 1, updatedAt: new Date() };
+        const [row] = id ? await tx.update(lingoEntries).set(values).where(entryOwned(userId, id)).returning()
+          : await tx.insert(lingoEntries).values({ ...values, userId }).returning();
+        await tx.delete(lingoEntryWords).where(and(eq(lingoEntryWords.userId, userId), eq(lingoEntryWords.entryId, row.id)));
+        if (wordIds.length) await tx.insert(lingoEntryWords).values(wordIds.map(wordId => ({ userId, entryId: row.id, wordId })));
+        return { ok: true, entry: await entrySummary(tx, row) } as const;
+      });
+    },
+    deleteEntry(id: string): Promise<{ ok: true } | Failure> {
+      return run(async (tx, userId) => {
+        parseTaskId(id);
+        const rows = await tx.delete(lingoEntries).where(entryOwned(userId, id)).returning({ id: lingoEntries.id });
+        return rows.length ? { ok: true } as const : { ok: false, error: "missing" } as Failure;
+      });
+    },
     saveWord(input: WordFields & { id?: string }): Promise<Saved> {
       return run<Saved>(async (tx, userId) => {
         const value = fields(input);
@@ -130,4 +183,26 @@ export function createLingoActions(deps: { getUser: () => Promise<{ id: string }
       }, false);
     },
   };
+}
+
+const entryOwned = (userId: string, id: string) => and(eq(lingoEntries.userId, userId), eq(lingoEntries.id, id));
+function entryText(value: unknown, limit: number): string {
+  if (typeof value !== "string" || value.includes("\0") || value.length > limit) invalid();
+  return value;
+}
+const summaryColumns = { id: lingoEntries.id, exam: lingoEntries.exam, kind: lingoEntries.kind, title: lingoEntries.title,
+  topic: lingoEntries.topic, level: lingoEntries.level, revision: lingoEntries.revision, updatedAt: lingoEntries.updatedAt };
+async function entrySummary(tx: Tx, row: Pick<typeof lingoEntries.$inferSelect, keyof typeof summaryColumns | "userId">): Promise<EntrySummary> {
+  const links = await tx.select({ wordId: lingoEntryWords.wordId }).from(lingoEntryWords)
+    .where(and(eq(lingoEntryWords.userId, row.userId), eq(lingoEntryWords.entryId, row.id)));
+  return { id: row.id, exam: row.exam, kind: row.kind, title: row.title, topic: row.topic, level: row.level,
+    revision: row.revision, updatedAt: row.updatedAt.toISOString(), wordIds: links.map(link => link.wordId) };
+}
+export async function getEntries(userId: string): Promise<EntrySummary[]> {
+  return db.transaction(async tx => {
+    const rows = await tx.select({ ...summaryColumns, userId: lingoEntries.userId }).from(lingoEntries)
+      .where(eq(lingoEntries.userId, userId)).orderBy(desc(lingoEntries.updatedAt), desc(lingoEntries.id));
+    const links = await tx.select({ entryId: lingoEntryWords.entryId, wordId: lingoEntryWords.wordId }).from(lingoEntryWords).where(eq(lingoEntryWords.userId, userId));
+    return rows.map(({ userId: owner, ...row }) => { void owner; return { ...row, updatedAt: row.updatedAt.toISOString(), wordIds: links.filter(link => link.entryId === row.id).map(link => link.wordId) }; });
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

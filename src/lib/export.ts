@@ -113,8 +113,16 @@ export async function exportResponse(getUser: () => Promise<{ id: string } | nul
 }
 
 export async function exportLingoData(userId: string, now = new Date()) {
-  const { getWords } = await import("./lingo-data.ts");
-  return { formatVersion: 1, exportedAt: vietnamMoment(now), words: await getWords(userId) };
+  const { db } = await import("../db/index.ts");
+  const { lingoEntries, lingoEntryWords, lingoWords } = await import("../db/schema.ts");
+  return db.transaction(async tx => {
+    const words = await tx.select().from(lingoWords).where(eq(lingoWords.userId, userId));
+    const entries = await tx.select().from(lingoEntries).where(eq(lingoEntries.userId, userId));
+    const links = await tx.select().from(lingoEntryWords).where(eq(lingoEntryWords.userId, userId));
+    return { formatVersion: 2, exportedAt: vietnamMoment(now),
+      words: words.map(({ userId, createdAt, updatedAt, ...word }) => { void userId; void createdAt; void updatedAt; return word; }),
+      entries: entries.map(({ userId, ...entry }) => { void userId; return { ...entry, wordIds: links.filter(link => link.entryId === entry.id).map(link => link.wordId) }; }) };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 export async function exportLingoResponse(getUser: () => Promise<{ id: string } | null | undefined>) {

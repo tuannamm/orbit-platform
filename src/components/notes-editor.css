@@ -92,3 +92,8 @@
   &[data-media=bookmark] img { width: 22%; max-width: 8rem; aspect-ratio: 1; object-fit: cover; border-radius: .5rem; }
   &[data-media=bookmark] small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-block: .25rem; }
 }
+
+.knowledge-editor .tiptap { min-height: 40dvh; padding-inline: 12px; }
+.knowledge-editor button { min-height: 44px; min-width: 44px; }
+
+.knowledge-readonly figure[data-media] button:not([data-preview]) { display: none; }
