@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { accountWrite } from "../db/index.ts";
-import { habits, habitSamples, journalEntries, notes, noteFiles, noteFolders, noteTags } from "../db/schema.ts";
+import { habits, habitSamples, lingoWords, journalEntries, notes, noteFiles, noteFolders, noteTags } from "../db/schema.ts";
 import { clearHabitData } from "./habit-data.ts";
 import { clearJournalSamples, photoKey } from "./journal.ts";
 import { editNotes } from "./notes.ts";
@@ -8,10 +8,14 @@ import { noteFileKey } from "./note-files.ts";
 import { deleteObjectsBestEffort } from "./files.ts";
 import type { StorageClient } from "./storage.ts";
 
-export type DataApp = "Habits" | "Journal" | "Notes";
+export type DataApp = "Habits" | "Journal" | "Notes" | "Lingo";
 
 export async function clearAppData(userId: string, app: DataApp, mode: "sample" | "all", storage?: StorageClient) {
   if (mode !== "sample" && mode !== "all") throw Error("Invalid mode");
+  if (app === "Lingo") {
+    if (mode === "all") await accountWrite(userId, tx => tx.delete(lingoWords).where(eq(lingoWords.userId, userId)));
+    return { timers: [], remaining: 0 };
+  }
   if (app === "Habits") {
     const timers = await accountWrite(userId, async tx => {
       const ids = mode === "all"

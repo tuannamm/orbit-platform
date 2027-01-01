@@ -111,3 +111,23 @@ export async function exportResponse(getUser: () => Promise<{ id: string } | nul
     return new Response("Export failed", { status: 500, headers });
   }
 }
+
+export async function exportLingoData(userId: string, now = new Date()) {
+  const { getWords } = await import("./lingo-data.ts");
+  return { formatVersion: 1, exportedAt: vietnamMoment(now), words: await getWords(userId) };
+}
+
+export async function exportLingoResponse(getUser: () => Promise<{ id: string } | null | undefined>) {
+  const headers = { "Cache-Control": "no-store" };
+  try {
+    const user = await getUser();
+    if (!user) return new Response("Unauthorized", { status: 401, headers });
+    const data = await exportLingoData(user.id);
+    return new Response(JSON.stringify(data, null, 2), { headers: { ...headers,
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="orbit-lingo-${data.exportedAt.slice(0, 10)}.json"` } });
+  } catch (error) {
+    console.error(formatLogError("export.lingo", error));
+    return new Response("Export failed", { status: 500, headers });
+  }
+}

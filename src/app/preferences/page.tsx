@@ -140,7 +140,7 @@ export default async function Preferences() {
             <span className="mr-auto font-medium">Orbit Plan</span>
             <ClearDataButton userId={user.id} />
           </div>
-          <AppDataControls userId={user.id} samples={samples} />
+          <AppDataControls userId={user.id} samples={{ ...samples, Lingo: false }} />
         </div>
       </section>
     </UndoProvider>

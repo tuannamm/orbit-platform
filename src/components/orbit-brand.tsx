@@ -1,7 +1,7 @@
 import Link, { type LinkProps } from "next/link";
 
 export function OrbitBrand({ app, label, onNavigate, onHome }: {
-  app: "Plan" | "Habits" | "Journal" | "Notes";
+  app: "Plan" | "Habits" | "Journal" | "Notes" | "Lingo";
   label: string;
   onNavigate?: LinkProps["onNavigate"];
   onHome?: LinkProps["onNavigate"];

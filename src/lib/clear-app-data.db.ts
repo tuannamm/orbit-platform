@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { categories, habits, journalEntries, noteFiles, noteFolders, notes, noteTags, noteTagLinks, tasks, user } from "../db/schema.ts";
+import { categories, habits, journalEntries, lingoWords, noteFiles, noteFolders, notes, noteTags, noteTagLinks, tasks, user } from "../db/schema.ts";
 import { defaultStorage } from "./storage.ts";
 import { createIsolatedTestDatabase } from "./test-db.ts";
 
@@ -54,4 +54,22 @@ test("clearing each app preserves other accounts, Plan and shared categories", a
   }
   assert.equal((await db.select().from(categories)).length, 2);
   assert.equal((await db.select().from(tasks)).length, 2);
+});
+
+test("Lingo sample cleanup is empty and full cleanup preserves other accounts and apps", async () => {
+  const a = crypto.randomUUID(), b = crypto.randomUUID();
+  await db.insert(user).values([a, b].map(id => ({ id, name: id, email: `${id}@example.test` })));
+  try {
+    await db.insert(lingoWords).values([a, b].map(userId => ({ userId, exam: "ielts" as const, term: "keep", meaning: "meaning", dueOn: "2027-01-01" })));
+    await db.insert(tasks).values({ userId: a, title: "Keep Plan" });
+    await clearAppData(a, "Lingo", "sample");
+    assert.equal((await db.select().from(lingoWords)).filter(row => row.userId === a).length, 1);
+    assert.deepEqual(await clearAppData(a, "Lingo", "all"), { timers: [], remaining: 0 });
+    assert.equal((await db.select().from(lingoWords)).filter(row => row.userId === a).length, 0);
+    assert.equal((await db.select().from(lingoWords)).filter(row => row.userId === b).length, 1);
+    assert.equal((await db.select().from(tasks)).filter(row => row.userId === a).length, 1);
+  } finally {
+    const { eq } = await import("drizzle-orm");
+    for (const id of [a, b]) await db.delete(user).where(eq(user.id, id));
+  }
 });

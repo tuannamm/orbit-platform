@@ -18,6 +18,7 @@ export function AppDataControls({ userId, samples }: { userId: string; samples: 
     Habits: sample ? m.habitStats.sampleHint : m.habitStats.allHint,
     Journal: sample ? m.journal.confirmSamples : m.clearData.journal,
     Notes: sample ? m.notes.confirmSamples : m.clearData.notes,
+    Lingo: m.lingo.clearHint,
   };
 
   function open(app: DataApp, sample: boolean) {
@@ -44,9 +45,10 @@ export function AppDataControls({ userId, samples }: { userId: string; samples: 
   }
 
   return <>
-    {(["Habits", "Journal", "Notes"] as const).map(name => (
+    {(["Habits", "Journal", "Notes", "Lingo"] as const).map(name => (
       <div key={name} className="flex flex-wrap items-center gap-x-3 px-3 py-1 text-sm">
         <span className="mr-auto font-medium">Orbit {name}</span>
+        {name === "Lingo" && <a href="/api/export?app=lingo" download className="flex min-h-11 items-center text-accent">{m.lingo.download}</a>}
         {samples[name] && <button className="min-h-11 cursor-pointer text-muted" disabled={pending}
           onClick={() => open(name, true)}>{m.habitStats.removeSample}</button>}
         <button className="min-h-11 cursor-pointer text-danger" disabled={pending}

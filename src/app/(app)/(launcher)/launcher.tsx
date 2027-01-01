@@ -1,16 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { BookOpen, ListChecks, NotebookPen, Settings } from "lucide-react";
+import { BookOpen, Languages, ListChecks, NotebookPen, Settings } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useMessages } from "@/lib/i18n/provider";
 import { formatCompactDate, formatScheduledDuration } from "@/lib/i18n/format";
 
 type Stats = { today: string; doneOfDay: number; all: number; minutes: number;
-  met: number; missing: number; written: boolean; note: { id: string; title: string } | null;
+  lingoDue: number; met: number; missing: number; written: boolean; note: { id: string; title: string } | null;
 };
 
-const apps = ["Plan", "Habits", "Journal", "Notes"];
+const apps = ["Plan", "Habits", "Journal", "Notes", "Lingo"];
 const card = "flex w-full shrink-0 snap-start items-center justify-between gap-2 rounded-3xl p-4 min-[375px]:p-5 text-white transition-colors sm:p-7 focus-visible:outline-offset-[-4px]";
 
 export default function Launcher({ stats }: { stats?: Stats }) {
@@ -73,6 +73,8 @@ export default function Launcher({ stats }: { stats?: Stats }) {
             content: <p className="mt-5 text-lg font-semibold">{!stats ? "—" : stats.written ? m.launcher.written : m.launcher.blank}</p> },
           { name: "Notes", href: stats?.note ? `/notes?note=${stats.note.id}` : "/notes", color: "bg-[#794221] hover:bg-[#894d29]", Icon: BookOpen,
             content: <p className="mt-5 line-clamp-2 text-lg font-semibold wrap-anywhere">{!stats ? "—" : stats.note ? stats.note.title || m.notes.untitled : m.launcher.noNotes}</p> },
+          { name: "Lingo", href: "/lingo", color: "bg-[#783658] hover:bg-[#8a4066]", Icon: Languages,
+            content: <p className="mt-5 text-lg font-semibold">{stats ? m.lingo.due(stats.lingoDue) : "—"}</p> },
         ].map(({ name, href, color, Icon, content }) => (
           <Link key={name} href={href} className={`${card} ${color}`}>
             <div className="min-w-0" aria-busy={!stats}>
@@ -87,7 +89,7 @@ export default function Launcher({ stats }: { stats?: Stats }) {
       <div className="flex justify-center">
         {apps.map((name, index) => (
           <button key={name} type="button" aria-label={name} aria-pressed={active === index}
-            className="group grid h-10 w-8 cursor-pointer place-items-center rounded-lg"
+            className="group grid h-11 w-11 cursor-pointer place-items-center rounded-lg"
             onClick={() => track.current?.children[index].scrollIntoView({ block: "nearest", inline: "start" })}>
             <span className="h-1.5 w-1.5 rounded-full bg-muted/50 motion-safe:transition-all group-hover:bg-muted group-aria-pressed:w-5 group-aria-pressed:bg-accent" />
           </button>
@@ -99,6 +101,7 @@ export default function Launcher({ stats }: { stats?: Stats }) {
           { name: "Habits", href: "/habits", color: "bg-[#d6bcff] text-[#3c235f]", path: "M21 12a9 9 0 1 1-9-9m4 1 2 2 4-4M8 12l3 3 5-5" },
           { name: "Journal", href: "/journal", color: "bg-[#b7d7ff] text-[#163c67]", path: "M5 18V5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1 0-4h12M9 3v14m3-9h4" },
           { name: "Notes", href: "/notes", color: "bg-[#ffcf99] text-[#603410]", path: "M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 18v-6h6M8 8h8M8 12h4" },
+          { name: "Lingo", href: "/lingo", color: "bg-[#f6b9dc] text-[#682445]", path: "M4 5h12M10 3v2m4 0c-1 6-4 9-10 12m2-9c2 4 5 7 9 9m0 4 4-10 4 10m-6-3h4" },
           { name: "Money", color: "bg-[var(--cat-orange-soft)] text-[var(--cat-orange)]", path: "M20 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15v12H5a2 2 0 0 1-2-2V6m17 6h-5v4h5" },
         ].map(app => {
           const icon = <>

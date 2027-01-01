@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { eq, sql } from "drizzle-orm";
-import { eventCancellations, eventCompletions, events, tasks, user } from "../db/schema.ts";
-import { exportData, exportResponse } from "./export.ts";
+import { eventCancellations, eventCompletions, events, lingoWords, tasks, user } from "../db/schema.ts";
+import { exportData, exportResponse, exportLingoData, exportLingoResponse } from "./export.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname)) throw Error("Local TEST_DATABASE_URL required");
@@ -95,4 +95,28 @@ test("a failing query is logged without its title or SQL", async () => {
   } finally {
     console.error = original;
   }
+});
+
+test("Lingo exports only account words, includes images, and names the private download", async t => {
+  const a = crypto.randomUUID(), b = crypto.randomUUID();
+  await db.insert(user).values([a, b].map(id => ({ id, name: id, email: `${id}@example.test` })));
+  t.after(async () => { for (const id of [a, b]) await db.delete(user).where(eq(user.id, id)); });
+  await db.insert(lingoWords).values([
+    { userId: a, exam: "hsk", term: "你好", meaning: "xin chào", dueOn: "2027-01-01", imageUrl: "https://example.com/image.png" },
+    { userId: b, exam: "ielts", term: "private", meaning: "private", dueOn: "2027-01-01" },
+  ]);
+  const data = await exportLingoData(a, new Date("2026-12-31T18:00:00Z"));
+  assert.equal(data.formatVersion, 1);
+  assert.equal(data.exportedAt, "2027-01-01T01:00:00.000+07:00");
+  assert.equal(data.words.length, 1);
+  assert.equal(data.words[0].imageUrl, "https://example.com/image.png");
+  assert.equal(JSON.stringify(data).includes("userId"), false);
+  assert.equal(JSON.stringify(data).includes("private"), false);
+  const response = await exportLingoResponse(async () => ({ id: a }));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.match(response.headers.get("content-disposition")!, /^attachment; filename="orbit-lingo-\d{4}-\d{2}-\d{2}\.json"$/);
+  assert.equal((await response.json()).words.length, 1);
+  assert.equal((await exportLingoResponse(async () => null)).status, 401);
+  assert.equal("words" in await exportData(a), false);
 });

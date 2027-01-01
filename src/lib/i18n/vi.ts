@@ -1,6 +1,24 @@
 import type { Messages } from "./en.ts";
 
 export const vi: Messages = {
+  lingo: {
+    imageUrl: "Link ảnh", imageInvalid: "Dùng link HTTPS đầy đủ, không có tên đăng nhập hoặc mật khẩu, tối đa 2.048 ký tự.", imageFailed: "Link có thể không trỏ thẳng đến ảnh hoặc trang web chặn ảnh.", openImage: "Mở link ảnh", imageAlt: (term: string) => `Ảnh minh họa cho ${term}`,
+    exam: "Kỳ thi", review: "Ôn tập", words: "Từ vựng", termToMeaning: "Từ → Nghĩa", meaningToTerm: "Nghĩa → Từ",
+    due: (n: number) => `${n} từ cần ôn`, progress: "Tiến độ ôn tập", showAnswer: "Xem đáp án", forget: "Quên", remember: "Nhớ",
+    interval: (n: number) => `ôn lại sau ${n} ngày`, done: "Đã ôn xong hôm nay", doneHint: "Ngày mai từ bạn chọn Quên sẽ quay lại.",
+    empty: "Chưa có từ nào", emptyHint: "Thêm từ để bắt đầu ôn tập.", viewWords: "Xem từ vựng", search: "Tìm từ", searchIelts: "Tìm từ hoặc nghĩa", searchHsk: "Tìm chữ, pinyin hoặc nghĩa",
+    allTopics: "Mọi chủ đề", allLevels: "Mọi cấp", allStatuses: "Mọi trạng thái", new: "Mới", learning: "Đang học", mastered: "Đã thuộc", noMatches: "Không có từ nào khớp.",
+    showMore: "Xem thêm", add: "Thêm từ", edit: "Sửa", delete: "Xóa", deleteTitle: "Xóa từ?", deleteHint: "Xóa vĩnh viễn từ này cùng tiến độ ôn tập.",
+    term: "Từ hoặc cụm từ", characters: "Chữ Hán", meaning: "Nghĩa", reading: "Phiên âm IPA", pinyin: "Pinyin", partOfSpeech: "Loại từ", topic: "Chủ đề", level: "Cấp HSK", skills: "Kỹ năng",
+    writing: "Viết", speaking: "Nói", readingSkill: "Đọc", listening: "Nghe", collocations: "Hay đi cùng", synonyms: "Đồng nghĩa", wordFamily: "Họ từ", measureWord: "Lượng từ",
+    example: "Ví dụ", exampleReading: "Pinyin ví dụ", exampleTranslation: "Dịch ví dụ", more: "Thêm chi tiết", bulk: "Dán nhiều từ", single: "Một từ",
+    bulkIelts: "Mỗi dòng một từ: từ - nghĩa", bulkHsk: "Mỗi dòng một từ: chữ - pinyin - nghĩa", bulkHint: "Dùng tab hoặc dấu gạch có khoảng trắng hai bên. Tối đa 200 dòng có nội dung.",
+    invalidLine: "Thiếu phần hoặc quá dài", duplicateLine: "Đã có", saveBulk: (n: number) => `Lưu ${n} từ mới`, save: "Lưu", saving: "Đang lưu…", cancel: "Hủy", close: "Đóng",
+    duplicate: "Từ này đã có trong sổ.", openStored: "Mở từ đã có", discard: "Bỏ các thay đổi chưa lưu?", saved: "Đã lưu.", deleted: "Đã xóa từ.",
+    failed: "Chưa lưu được. Kiểm tra kết nối rồi thử lại.", deleteFailed: "Chưa xóa được. Hãy thử lại.", rateFailed: "Chưa lưu được kết quả ôn. Hãy thử lại.",
+    stale: "Từ đã thay đổi. Đang hiển thị trạng thái hiện tại.", invalid: "Kiểm tra các phần bắt buộc và độ dài nội dung.", limit: "Bạn có thể lưu tối đa 5.000 từ.", missing: "Từ này không còn tồn tại.",
+    listen: (term: string) => `Nghe ${term}`, today: "Hôm nay", dueIn: (n: number) => `${n} ngày nữa`, dueOn: "Lần ôn tiếp", status: "Trạng thái", download: "Tải xuống", clearHint: "Xóa vĩnh viễn tất cả từ và tiến độ ôn tập trong Orbit Lingo.",
+  },
   notes: {
     graph: "Sơ đồ liên kết",
     backlinks: "Liên kết ngược",
@@ -23,6 +41,9 @@ export const vi: Messages = {
     results: (count: number) => `${count} kết quả`,
     editor: {
       image: "Hình ảnh",
+      imageLink: "Ảnh từ link",
+      invalidImageLink: "Hãy dùng link ảnh trực tiếp bắt đầu bằng https://.",
+      imageLinkError: "Không tải được ảnh. Mở ảnh",
       file: "Tệp",
       pdf: "PDF",
       youtube: "YouTube",

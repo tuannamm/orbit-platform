@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ColorKey } from "../lib/category-colors.ts";
 import { sql } from "drizzle-orm";
-import { foreignKey, jsonb, numeric, bigint, boolean, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { foreignKey, jsonb, numeric, bigint, boolean, check, date, index, integer, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -505,4 +505,37 @@ export const noteFiles = pgTable("note_files", {
   createdAt,
 }, t => [
   index("note_files_user_idx").on(t.userId),
+]);
+
+export const lingoWords = pgTable("lingo_words", {
+  userId: userId(),
+  id: uuid("id").notNull().defaultRandom(),
+  exam: text("exam").$type<"ielts" | "hsk">().notNull(),
+  term: text("term").notNull(),
+  reading: text("reading").notNull().default(""),
+  meaning: text("meaning").notNull(),
+  partOfSpeech: text("part_of_speech").notNull().default(""),
+  topic: text("topic").notNull().default(""),
+  level: smallint("level"),
+  skills: text("skills").array().$type<("writing" | "speaking" | "reading" | "listening")[]>().notNull().default([]),
+  collocations: text("collocations").notNull().default(""),
+  synonyms: text("synonyms").notNull().default(""),
+  wordFamily: text("word_family").notNull().default(""),
+  measureWord: text("measure_word").notNull().default(""),
+  example: text("example").notNull().default(""),
+  exampleReading: text("example_reading").notNull().default(""),
+  exampleTranslation: text("example_translation").notNull().default(""),
+  imageUrl: text("image_url").notNull().default(""),
+  box: smallint("box").notNull().default(0),
+  dueOn: date("due_on").notNull(),
+  createdAt,
+  updatedAt,
+}, t => [
+  primaryKey({ columns: [t.userId, t.id] }),
+  index("lingo_words_user_exam_due_idx").on(t.userId, t.exam, t.dueOn),
+  check("lingo_words_exam_check", sql`${t.exam} in ('ielts', 'hsk')`),
+  check("lingo_words_level_check", sql`${t.level} is null or ${t.level} between 1 and 7`),
+  check("lingo_words_box_check", sql`${t.box} between 0 and 6`),
+  check("lingo_words_term_check", sql`length(trim(${t.term})) > 0`),
+  check("lingo_words_meaning_check", sql`length(trim(${t.meaning})) > 0`),
 ]);

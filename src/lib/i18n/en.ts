@@ -1,4 +1,23 @@
 export const en = {
+  lingo: {
+    imageUrl: "Image link", imageInvalid: "Use an absolute HTTPS link without a username or password, up to 2,048 characters.", imageFailed: "The link may not point directly to an image, or the site may block it.", openImage: "Open image link", imageAlt: (term: string) => `Illustration for ${term}`,
+    exam: "Exam", review: "Review", words: "Words", termToMeaning: "Term → Meaning", meaningToTerm: "Meaning → Term",
+    due: (n: number) => `${n} ${n === 1 ? "word" : "words"} to review`, progress: "Review progress", showAnswer: "Show answer", forget: "Forget", remember: "Remember",
+    interval: (n: number) => `review in ${n} ${n === 1 ? "day" : "days"}`, done: "Done reviewing today", doneHint: "Words you chose Forget will return tomorrow.",
+    empty: "No words yet", emptyHint: "Add words to start reviewing.", viewWords: "View words", search: "Search words", searchIelts: "Find a word or meaning", searchHsk: "Find characters, pinyin or meaning",
+    allTopics: "All topics", allLevels: "All levels", allStatuses: "All statuses", new: "New", learning: "Learning", mastered: "Mastered", noMatches: "No matching words.",
+    showMore: "Show more", add: "Add word", edit: "Edit", delete: "Delete", deleteTitle: "Delete word?", deleteHint: "This permanently deletes the word and its review progress.",
+    term: "Word or phrase", characters: "Chinese characters", meaning: "Meaning", reading: "IPA pronunciation", pinyin: "Pinyin", partOfSpeech: "Part of speech", topic: "Topic", level: "HSK level", skills: "Skills",
+    writing: "Writing", speaking: "Speaking", readingSkill: "Reading", listening: "Listening", collocations: "Collocations", synonyms: "Synonyms", wordFamily: "Word family", measureWord: "Measure word",
+    example: "Example", exampleReading: "Example pinyin", exampleTranslation: "Example translation", more: "More details", bulk: "Paste multiple words", single: "One word",
+    bulkIelts: "One word per line: term - meaning", bulkHsk: "One word per line: characters - pinyin - meaning", bulkHint: "Use tabs or spaced dashes. Maximum 200 non-empty lines.",
+    invalidLine: "Missing part or too long", duplicateLine: "Already exists", saveBulk: (n: number) => `Save ${n} new words`, save: "Save", saving: "Saving…", cancel: "Cancel", close: "Close",
+    duplicate: "This word is already in your collection.", openStored: "Open stored word", discard: "Discard your unsaved changes?", saved: "Saved.", deleted: "Word deleted.",
+    failed: "Could not save. Check your connection and try again.", deleteFailed: "Could not delete. Please try again.", rateFailed: "Could not save your rating. Please try again.",
+    stale: "This word has changed. Its current state is shown.", invalid: "Check the required fields and their length.", limit: "You can save up to 5,000 words.", missing: "This word is no longer available.",
+    listen: (term: string) => `Listen to ${term}`, today: "Today", dueIn: (n: number) => `in ${n} ${n === 1 ? "day" : "days"}`, dueOn: "Next review", status: "Status", download: "Download", clearHint: "Permanently delete all words and review progress in Orbit Lingo.",
+  },
+
   notes: {
     graph: "Local graph",
     backlinks: "Backlinks",
@@ -21,6 +40,9 @@ export const en = {
     results: (count: number) => `${count} ${count === 1 ? "result" : "results"}`,
     editor: {
       image: "Image",
+      imageLink: "Image link",
+      invalidImageLink: "Use a direct image link that starts with https://.",
+      imageLinkError: "Image could not load. Open image",
       file: "File",
       pdf: "PDF",
       youtube: "YouTube",

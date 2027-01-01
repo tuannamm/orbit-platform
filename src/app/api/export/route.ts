@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
-import { exportResponse } from "@/lib/export";
+import { exportResponse, exportLingoResponse } from "@/lib/export";
 
 export async function GET(request: Request) {
-  return exportResponse(async () => (await auth.api.getSession({ headers: request.headers }))?.user);
+  const respond = new URL(request.url).searchParams.get("app") === "lingo" ? exportLingoResponse : exportResponse;
+  return respond(async () => (await auth.api.getSession({ headers: request.headers }))?.user);
 }
